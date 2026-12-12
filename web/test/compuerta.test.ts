@@ -1,17 +1,18 @@
 // Tests de la compuerta pura. Correr: npm test (node --test, sin dependencias).
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { aplicar, evaluar, pendienteDeResolver, semaforo, sobregiro, tope, PPM, type Estado, type Proveedor, type Solicitud } from "../lib/compuerta.ts";
+import { aplicar, evaluar, pendienteDeResolver, semaforo, sobregiro, tope, PPM, type Estado, type Linea, type Proveedor, type Solicitud } from "../lib/compuerta.ts";
 
 // Mismos valores que la semilla v1 de `parametros` (PARAMETROS §2 y §5).
 const prm = {
   umbral_alerta: 0.8, umbral_critico: 0.95, umbral_bloqueo: 1, aprobaciones_critico: 2, aprobaciones_reserva: 2,
-  aprobaciones_proveedor_alerta: 2, aprobaciones_sobregiro: 2, reserva_absorbe_reducciones_primero: 1, monto_max_temprano: 0.1, monto_max_tardio: 0.03, dias_inscripcion_temprana: 30, rubro_reserva: "RES",
+  aprobaciones_proveedor_alerta: 2, aprobaciones_sobregiro: 2, reserva_absorbe_reducciones_primero: 1,
+  sobreprecio_alerta: 1.2, sobreprecio_bloqueo: 1.5, tolerancia_cantidad: 0, monto_max_temprano: 0.1, monto_max_tardio: 0.03, dias_inscripcion_temprana: 30, rubro_reserva: "RES",
 };
 const PESOS = { AGUA: 200000, ALB: 250000, SAL: 200000, ALI: 200000, LOG: 100000, RES: 50000 };
 const base = (comprometido: Record<string, number> = {}): Estado =>
   ({ emergencia_id: "t", declaratoria: "2026-08-10", total: 2_000_000_000, pesos: { ...PESOS }, pesos_base: { ...PESOS }, comprometido,
-     sobregiro_aceptado: {}, asignaciones: {}, prm });
+     sobregiro_aceptado: {}, asignaciones: {}, facturas: {}, prm });
 const prov = (estado: Proveedor["estado"] = "VALIDADO", fecha_inscripcion = "2026-08-12"): Proveedor => ({ nit: "900", estado, fecha_inscripcion });
 const asig = (rubro: string, monto: number, extra = {}) =>
   ({ tipo: "ASIGNACION" as const, id: "a", rubro, monto, proveedor: prov(), usuario: "u1", motivo: "m", ...extra });
@@ -287,4 +288,192 @@ test("propiedad: 4.000 operaciones al azar (incluidas reprogramación, liberaci�
   for (const t of ["ASIGNACION", "ADICION", "REDUCCION", "REPROGRAMACION", "LIBERACION", "ACEPTAR_SOBREGIRO"])
     assert.ok((aceptados[t] ?? 0) > 5, `la corrida acepta ${t}: ${aceptados[t] ?? 0}`);
   assert.ok(recuperaciones > 10, `adiciones que recuperaron la reserva: ${recuperaciones}`);
+});
+
+// ── Ciclo factura → recibido → pago (PARAMETROS §2 inv. 2–4, §3 D1–D3, §4 sobreprecio, §6 constancia, §17 R1) ──────
+
+// Líneas tal como las completa libro.ts (techo del catálogo de demo).
+const carpa = (cantidad: number, precio: number, linea = 1): Linea =>
+  ({ linea, item: "CARPA_4P", nombre: "Carpa familiar 4 personas", cantidad, precio_unitario: precio, techo: 980_000 });
+type Fac = Extract<Solicitud, { tipo: "FACTURA" }>;
+const fac = (extra: Partial<Fac> = {}): Fac => ({ tipo: "FACTURA", id: "ev-f1", factura_id: "f1", asignacion_id: "a1", nit: "900100001",
+  numero: "FE-1001", cufe: "cufe-1001", sha256: "sha-1001", fecha_emision: "2026-08-11", lineas: [carpa(20, 980_000)], usuario: "compras1", motivo: "factura", ...extra });
+const rec = (cantidades: Record<number, number> = { 1: 20 }, extra = {}): Solicitud => ({ tipo: "RECIBIDO", id: "ev-r1", factura_id: "f1", lugar: "Bodega Quibdó",
+  evidencia: "foto-1001.jpg", cantidades, lineas: [carpa(20, 980_000)], usuario: "receptor1", motivo: "recibido", ...extra });
+const pago = (monto: number, extra = {}): Solicitud => ({ tipo: "PAGO", id: "ev-p1", factura_id: "f1", monto, lineas: [carpa(20, 980_000)], usuario: "pagador1", motivo: "giro", ...extra });
+const conAsignacion = () => {
+  const e = base({ ALB: 50_000_000 });
+  e.asignaciones = { a1: { rubro: "ALB", proveedor_nit: "900100001", monto: 50_000_000, facturado: 0, causado: 0, pagado: 0 } };
+  return e;
+};
+
+test("ciclo feliz: factura → recibido → pago mueve facturado, causado y pagado de la asignación y la factura", () => {
+  let e = paso(conAsignacion(), fac());
+  assert.equal(e.asignaciones.a1.facturado, 19_600_000);
+  e = paso(e, rec());
+  assert.equal(e.facturas.f1.causado, 19_600_000);
+  assert.deepEqual(e.facturas.f1.receptores, ["receptor1"]);
+  e = paso(e, pago(19_600_000));
+  assert.equal(e.facturas.f1.pagado, 19_600_000);
+  assert.equal(e.asignaciones.a1.pagado, 19_600_000);
+  const d = evaluar(e, pago(1, { id: "ev-p2" }));
+  assert.equal(d.regla, "I3");
+  assert.match(d.motivo, /pago \$1 > causado sin pagar \$0/);
+});
+
+test("invariantes 2 y 4 en FACTURA: asignación existente, mismo proveedor y Σ facturas ≤ asignado", () => {
+  const e = conAsignacion();
+  const casos: [Fac, string, RegExp][] = [
+    [fac({ asignacion_id: "no-existe" }), "I4", /no cuelga de ninguna asignación existente/],
+    [fac({ nit: "800999999" }), "I4", /NIT 800999999 y la asignación a1 es del proveedor 900100001/],
+    [fac({ lineas: [carpa(60, 980_000)] }), "I2", /facturado \$0 \+ esta factura \$58\.800\.000 = \$58\.800\.000 > asignado \$50\.000\.000/],
+    [fac({ cufe: " " }), "FACTURA", /exige número y CUFE/],
+    [fac({ lineas: [] }), "FACTURA", /no trae líneas/],
+    [fac({ lineas: [carpa(0, 980_000)] }), "FACTURA", /línea 1 inválida/],
+  ];
+  for (const [s, regla, re] of casos) {
+    const d = evaluar(e, s);
+    assert.equal(d.regla, regla, d.motivo);
+    assert.match(d.motivo, re);
+    assert.equal(d.eventos[0].tipo, "RECHAZO");
+    assert.equal(d.eventos[0].factura_id, "f1", "el rechazo queda colgado de la factura intentada");
+  }
+  // Dos facturas que juntas superan la asignación: la segunda se rechaza (I2 acumulado).
+  const e2 = paso(e, fac({ lineas: [carpa(40, 980_000)] }));
+  assert.equal(evaluar(e2, fac({ id: "ev-f2", factura_id: "f2", numero: "FE-1002", cufe: "c2", sha256: "s2", lineas: [carpa(12, 980_000)] })).regla, "I2");
+});
+
+test("D1, D2, D3: CUFE, NIT + número y archivo repetidos se rechazan con alerta BLOQUEA", () => {
+  const e = paso(conAsignacion(), fac());
+  const otra = (x: Partial<Fac>) => fac({ id: "ev-f2", factura_id: "f2", numero: "FE-2000", cufe: "cufe-2000", sha256: "sha-2000", lineas: [carpa(1, 980_000)], ...x });
+  const casos: [Fac, string, RegExp][] = [
+    [otra({ cufe: "CUFE-1001" }), "D1", /CUFE repetido: la factura FE-2000 repite el CUFE de la FE-1001 \(f1\)/], // misma factura con otro número
+    [otra({ numero: "fe-1001" }), "D2", /Número \+ NIT repetido/],
+    [otra({ sha256: "sha-1001" }), "D3", /Archivo idéntico/],
+  ];
+  for (const [s, regla, re] of casos) {
+    const d = evaluar(e, s);
+    assert.equal(d.regla, regla, d.motivo);
+    assert.match(d.motivo, re);
+    assert.deepEqual(d.alertas?.map((a) => `${a.regla}:${a.nivel}:${a.entidad_id}`), [`${regla}:BLOQUEA:f2`]);
+  }
+  assert.ok(evaluar(e, otra({})).aceptado);
+  assert.ok(evaluar(e, otra({ sha256: "" })).aceptado, "sin hash no hay D3");
+});
+
+test("una factura rechazada no cuenta como previa para D1–D3", () => {
+  const e = conAsignacion();
+  assert.equal(evaluar(e, fac({ lineas: [carpa(60, 980_000)] })).regla, "I2");
+  assert.ok(evaluar(e, fac()).aceptado, "la corrección con el mismo número y CUFE pasa");
+});
+
+test("invariante 3 y constancia (§6): sin recibido no hay pago; constancia incompleta; recibido parcial causa solo lo recibido", () => {
+  let e = paso(conAsignacion(), fac());
+  const sin = evaluar(e, pago(19_600_000));
+  assert.equal(sin.regla, "I3");
+  assert.match(sin.motivo, /FE-1001 no tiene constancia de recibido \(PENDIENTE_SOPORTE\)/);
+  assert.equal(sin.eventos[0].rubro, "ALB");
+
+  assert.match(evaluar(e, rec({}, { lugar: "", evidencia: "" })).motivo, /falta dónde, foto o firma, cantidad recibida de la línea 1/);
+  assert.equal(evaluar(e, rec({ 1: 0 })).regla, "CONSTANCIA");
+  assert.equal(evaluar(e, rec({ 1: 20 }, { factura_id: "f9" })).regla, "FACTURA");
+
+  const parcial = evaluar(e, rec({ 1: 18 }));
+  assert.ok(parcial.aceptado);
+  assert.equal(parcial.eventos[0].monto, 17_640_000);
+  assert.match(parcial.eventos[0].motivo, /causa \$17\.640\.000 de \$19\.600\.000 · faltan 2 Carpa/);
+  assert.deepEqual(parcial.alertas?.map((a) => `${a.regla}:${a.nivel}`), ["CANTIDAD:ALERTA"]);
+  assert.equal(evaluar(e, rec({ 1: 25 })).eventos[0].monto, 19_600_000, "nunca causa más de lo facturado");
+
+  e = aplicar(e, parcial.eventos);
+  assert.equal(evaluar(e, rec({ 1: 2 }, { id: "ev-r2", usuario: "receptor2" })).regla, "RECIBIDO", "una constancia por factura");
+  assert.equal(evaluar(e, pago(19_600_000)).regla, "I3", "no se paga más que lo causado");
+  assert.ok(evaluar(e, pago(17_640_000)).aceptado);
+});
+
+test("separación de funciones: quien registró el recibido no paga (R1)", () => {
+  const e = paso(paso(conAsignacion(), fac()), rec({ 1: 20 }, { usuario: "multi1" }));
+  const d = evaluar(e, pago(19_600_000, { usuario: "multi1" }));
+  assert.equal(d.regla, "R1");
+  assert.match(d.motivo, /multi1 registró el recibido de la factura FE-1001 y no puede registrar su pago/);
+  assert.ok(evaluar(e, pago(19_600_000)).aceptado);
+});
+
+test("sobreprecio contra el techo: > sobreprecio_bloqueo retiene el pago con el número; > sobreprecio_alerta paga y alerta", () => {
+  const caro = [carpa(10, 1_850_000)];
+  let e = paso(conAsignacion(), fac({ lineas: caro }));
+  const f = evaluar(conAsignacion(), fac({ lineas: caro }));
+  assert.match(f.eventos[0].motivo, /pago retenido: Carpa familiar 4 personas a \$1\.850\.000; techo \$980\.000 \(\+89 %\)/);
+  assert.deepEqual(f.alertas?.map((a) => `${a.regla}:${a.nivel}:${a.valor}:${a.umbral}`), ["SOBREPRECIO:BLOQUEA:1.8878:1.5"]);
+  e = paso(e, rec({ 1: 10 }, { lineas: caro }));
+  const d = evaluar(e, pago(18_500_000, { lineas: caro }));
+  assert.equal(d.regla, "SOBREPRECIO");
+  assert.equal(d.motivo, "Carpa familiar 4 personas a $1.850.000; techo $980.000 (+89 %) > límite ×1,5: pago retenido hasta resolución autorizada");
+
+  const algo = [carpa(10, 1_200_000)]; // +22 %: entre alerta (1,2) y bloqueo (1,5)
+  let e2 = paso(paso(conAsignacion(), fac({ lineas: algo })), rec({ 1: 10 }, { lineas: algo }));
+  const ok = evaluar(e2, pago(12_000_000, { lineas: algo }));
+  assert.ok(ok.aceptado);
+  assert.match(ok.eventos[0].motivo, /alerta: Carpa familiar 4 personas a \$1\.200\.000; techo \$980\.000 \(\+22 %\)/);
+  assert.deepEqual(ok.alertas?.map((a) => `${a.regla}:${a.nivel}`), ["SOBREPRECIO:ALERTA"]);
+  // Sin techo vigente (SIN_REFERENCIA) no se retiene; con un umbral de emergencia más laxo, tampoco.
+  const sinTecho = [{ ...carpa(10, 1_850_000), techo: null }];
+  e2 = paso(paso(conAsignacion(), fac({ lineas: sinTecho })), rec({ 1: 10 }, { lineas: sinTecho }));
+  assert.ok(evaluar(e2, pago(18_500_000, { lineas: sinTecho })).aceptado);
+  assert.ok(evaluar({ ...e, prm: { ...prm, sobreprecio_bloqueo: 2 } }, pago(18_500_000, { lineas: caro })).aceptado);
+});
+
+test("alerta BLOQUEA abierta sobre la factura retiene el pago (I6)", () => {
+  const e = paso(paso(conAsignacion(), fac()), rec());
+  const d = evaluar(e, pago(1, { bloqueos: [{ regla: "D4", detalle: "casi duplicado de FE-0999" }] }));
+  assert.equal(d.regla, "D4");
+  assert.match(d.motivo, /alerta D4 abierta sobre la factura FE-1001: casi duplicado/);
+});
+
+test("propiedad: 3.000 pasos de asignación, factura, recibido, pago y liberación nunca rompen las invariantes 2–4", () => {
+  let seed = 11;
+  const rnd = () => ((seed = (seed * 1103515245 + 12345) % 2 ** 31) / 2 ** 31);
+  const elegir = <T,>(xs: T[]) => xs[Math.floor(rnd() * xs.length)];
+  const nits = ["900", "901"];
+  const usuarios = ["u1", "u2", "u3"];
+  let e = base();
+  const lineasDe: Record<string, Linea[]> = {};
+  const aceptados: Record<string, number> = {};
+  for (let i = 0; i < 3000; i++) {
+    const x = rnd();
+    const facs = Object.keys(e.facturas), asigs = Object.keys(e.asignaciones);
+    let s: Solicitud;
+    if (x < 0.2) s = asig(elegir(["AGUA", "ALB", "ALI"]), 1 + Math.floor(rnd() * 40_000_000), { id: `a${i}`, proveedor: { ...prov(), nit: elegir(nits) }, aprobaciones: ["u2"] });
+    else if (x < 0.5) {
+      const lineas = [carpa(1 + Math.floor(rnd() * 10), 500_000 + Math.floor(rnd() * 1_500_000))];
+      lineasDe[`f${i}`] = lineas;
+      s = fac({ id: `ef${i}`, factura_id: `f${i}`, asignacion_id: asigs.length && rnd() < 0.9 ? elegir(asigs) : "nada", nit: elegir(nits),
+        numero: `N${Math.floor(rnd() * 400)}`, cufe: `C${Math.floor(rnd() * 400)}`, sha256: rnd() < 0.5 ? `S${Math.floor(rnd() * 400)}` : "", lineas });
+    } else if (x < 0.7 && facs.length) {
+      const f = elegir(facs);
+      s = rec({ 1: Math.floor(rnd() * 12) }, { id: `er${i}`, factura_id: f, lineas: lineasDe[f], usuario: elegir(usuarios) });
+    } else if (x < 0.9 && facs.length) {
+      const f = elegir(facs);
+      s = pago(1 + Math.floor(rnd() * 15_000_000), { id: `ep${i}`, factura_id: f, lineas: lineasDe[f], usuario: elegir(usuarios) });
+    } else s = { tipo: "LIBERACION", id: `l${i}`, asignacion_id: asigs.length ? elegir(asigs) : "nada", monto: 1 + Math.floor(rnd() * 20_000_000), usuario: "u1", motivo: "m" };
+
+    const d = evaluar(e, s);
+    if (!d.aceptado) { assert.ok(d.regla && d.motivo && d.eventos[0].tipo === "RECHAZO"); continue; }
+    aceptados[s.tipo] = (aceptados[s.tipo] ?? 0) + 1;
+    e = aplicar(e, d.eventos);
+    for (const [id, a] of Object.entries(e.asignaciones)) {
+      assert.ok(a.causado <= a.facturado && a.facturado <= a.monto, `I2 en ${id}: causado ${a.causado}, facturado ${a.facturado}, asignado ${a.monto}`);
+      assert.ok(a.pagado <= a.causado, `I3 en ${id}`);
+    }
+    for (const [id, f] of Object.entries(e.facturas)) {
+      const a = e.asignaciones[f.asignacion_id];
+      assert.ok(a && a.proveedor_nit === f.nit, `I4 en ${id}`);
+      assert.ok(f.pagado <= f.causado && f.causado <= f.total, `I3 en ${id}`);
+      assert.ok(f.pagado === 0 || !f.receptores.includes(""), `R1 en ${id}`);
+    }
+    const cufes = Object.values(e.facturas).map((f) => f.cufe.toUpperCase());
+    assert.equal(new Set(cufes).size, cufes.length, "D1: ningún CUFE dos veces entre las aceptadas");
+    if (s.tipo === "PAGO") assert.ok(!e.facturas[s.factura_id].receptores.includes(s.usuario), "R1: quien recibió no pagó");
+  }
+  for (const t of ["ASIGNACION", "FACTURA", "RECIBIDO", "PAGO", "LIBERACION"]) assert.ok((aceptados[t] ?? 0) > 5, `la corrida acepta ${t}: ${aceptados[t] ?? 0}`);
 });

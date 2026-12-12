@@ -39,3 +39,22 @@ FROM values('id String, tipo String, monto Int64, ts String, actor String, motiv
     ('demo-add-priv', 'ADICION', 600000000, '2026-08-10 09:02:00', 'act-priv', 'Carta de compromiso 002', map()),
     ('demo-add-coop', 'ADICION', 400000000, '2026-08-10 09:03:00', 'act-coop', 'Convenio 003', map()))
 WHERE id NOT IN (SELECT id FROM eventos_libro WHERE emergencia_id = 'sismo-demo');
+
+-- Catalogo minimo con precio techo (PARAMETROS §4, referencia 3: limite de politica manual con responsable, soporte y
+-- vigencia). VALORES DE DEMO: ordenes de magnitud plausibles para Choco en 2026, sin cotizaciones reales detras; no
+-- usar como referencia de mercado. El catalogo es global (no por emergencia). Idempotente por codigo.
+INSERT INTO catalogo_items (codigo, nombre, rubro, unidad, unspsc_code, precio_techo, techo_responsable, techo_soporte,
+                            techo_vigente_desde, techo_vigente_hasta, alias, embedding, version)
+SELECT codigo, nombre, rubro, unidad, unspsc, techo, 'compras1 (REVISOR_COMPRAS, demo)',
+       'DEMO: techo sintetico para la demo, sin cotizaciones ni acto que lo respalde', toDate('2026-08-01'), toDate('2027-06-30'), alias, [], 1
+FROM values('codigo String, nombre String, rubro String, unidad String, unspsc String, techo Int64, alias Array(String)',
+    ('CARPA_4P', 'Carpa familiar 4 personas', 'ALB', 'unidad', '56101500', 980000, ['carpa familiar', 'tienda 4p']),
+    ('COLCHONETA', 'Colchoneta de espuma', 'ALB', 'unidad', '56101700', 120000, ['colchon espuma']),
+    ('COBIJA', 'Cobija termica', 'ALB', 'unidad', '52121500', 45000, ['frazada', 'manta']),
+    ('KIT_COCINA', 'Kit de cocina familiar', 'ALB', 'kit', '52151500', 210000, ['menaje', 'ollas']),
+    ('FILTRO_AGUA', 'Filtro de agua familiar', 'AGUA', 'unidad', '40161500', 260000, ['kit de agua', 'purificador']),
+    ('BOLSA_AGUA', 'Bolsa de agua potable 6 L', 'AGUA', 'unidad', '50202301', 6500, ['agua en bolsa']),
+    ('MERCADO', 'Mercado familiar 15 dias', 'ALI', 'kit', '50192100', 180000, ['racion', 'kit alimentario']),
+    ('KIT_PAUX', 'Kit de primeros auxilios', 'SAL', 'kit', '42172000', 95000, ['botiquin']),
+    ('FLETE_10T', 'Flete camion 10 t, viaje regional', 'LOG', 'viaje', '78101800', 3800000, ['transporte de carga']))
+WHERE codigo NOT IN (SELECT codigo FROM catalogo_items);

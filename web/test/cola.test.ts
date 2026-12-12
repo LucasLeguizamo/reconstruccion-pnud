@@ -3,6 +3,7 @@
 import { test, after } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
+import { readFileSync } from "node:fs";
 import { cliente } from "../lib/ch.ts";
 import { leerEstado, registrar, registrarRechazoAccion, type Pedido } from "../lib/libro.ts";
 import { pendienteDeResolver, sobregiro, tope } from "../lib/compuerta.ts";
@@ -84,4 +85,58 @@ test("reserva y salidas del sobregiro releídas del libro: recorte → aceptar �
   // El cuadre SQL (01) lee los mismos pesos que la compuerta.
   const [r] = await (await c.query({ query: `SELECT argMax(pesos, (ts, id))['RES'] AS res FROM eventos_libro WHERE emergencia_id = '${R}' AND tipo = 'REPROGRAMACION'`, format: "JSONEachRow" })).json<{ res: number }>();
   assert.equal(Number(r.res), e.pesos.RES);
+});
+
+test("ciclo de pago en la cola: misma factura dos veces a la vez → una sola pasa; I2 con 10 facturas simultáneas; R1; sobreprecio retiene", async () => {
+  const F = "facturas";
+  const sql = async <T,>(query: string) => (await c.query({ query, format: "JSONEachRow" })).json<T>();
+  await c.command({ query: `INSERT INTO emergencias (id, nombre, declaratoria_ts, version) VALUES ('${F}', 'prueba', '2026-08-10 08:00:00', 1)` });
+  await c.command({ query: `INSERT INTO proveedores (emergencia_id, nit, razon_social, fecha_inscripcion, estado, vinculos, version) VALUES ('${F}', '900100001', 'P', '2026-08-12', 'VALIDADO', [], 1)` });
+  await c.command({ query: `INSERT INTO eventos_libro (id, emergencia_id, rubro, tipo, ts, usuario, motivo, pesos) VALUES ('rep', '${F}', 'GLOBAL', 'REPROGRAMACION', '2026-08-10 09:00:00', 'u', 'inicial', map('AGUA', 200000, 'ALB', 250000, 'SAL', 200000, 'ALI', 200000, 'LOG', 100000, 'RES', 50000))` });
+  await c.command({ query: `INSERT INTO catalogo_items (codigo, nombre, rubro, unidad, unspsc_code, precio_techo, techo_responsable, techo_vigente_desde, alias, embedding, version)
+    VALUES ('CARPA_4P', 'Carpa familiar 4 personas', 'ALB', 'unidad', '56101500', 980000, 'compras1', '2026-01-01', [], [], 1)` });
+  const reg = (p: Record<string, unknown>) => registrar({ emergencia_id: F, motivo: "prueba", ...p } as unknown as Pedido, c);
+  assert.ok((await reg({ tipo: "ADICION", id: "f-add", monto: 2_000_000_000, usuario: "coord1" })).aceptado);
+  assert.ok((await reg({ tipo: "ASIGNACION", id: "f-a1", rubro: "ALB", monto: 50_000_000, proveedor_nit: "900100001", usuario: "coord1" })).aceptado);
+  assert.ok((await reg({ tipo: "ASIGNACION", id: "f-a2", rubro: "ALB", monto: 50_000_000, proveedor_nit: "900100001", usuario: "coord1" })).aceptado);
+  const factura = (id: string, numero: string, cufe: string, cantidad: number, precio = 980_000, asignacion_id = "f-a1") =>
+    ({ tipo: "FACTURA", id: `ev-${id}`, factura_id: id, asignacion_id, nit: "900100001", numero, cufe, fecha_emision: "2026-08-11",
+       lineas: [{ linea: 1, item: "CARPA_4P", cantidad, precio_unitario: precio }], usuario: "compras1" });
+
+  // Misma factura (mismo CUFE y número) cargada dos veces a la vez, con ids distintos: D1 se decide dentro de la cola.
+  const dos = await Promise.all([reg(factura("fx-1", "FE-1001", "cufe-1001", 10)), reg(factura("fx-2", "FE-1001", "cufe-1001", 10))]);
+  assert.deepEqual(dos.map((d) => d.aceptado).sort(), [false, true]);
+  assert.equal(dos.find((d) => !d.aceptado)!.regla, "D1");
+  const [al] = await sql<{ n: string }>(`SELECT count() AS n FROM alertas WHERE emergencia_id = '${F}' AND regla = 'D1' AND nivel = 'BLOQUEA'`);
+  assert.equal(Number(al.n), 1, "el D1 queda como alerta");
+  const est = await sql<{ estado: string }>(`SELECT estado FROM v_facturas_estado WHERE emergencia_id = '${F}' AND id IN ('fx-1', 'fx-2') ORDER BY estado`);
+  assert.deepEqual(est.map((x) => x.estado), ["PENDIENTE_SOPORTE", "RECHAZADA"], "las dos quedan cargadas; una aceptada sin soporte, otra rechazada");
+
+  // 10 facturas distintas de $9,8 M a la vez contra f-a2 ($50 M): caben 5 (invariante 2 por asignación).
+  const diez = await Promise.all(Array.from({ length: 10 }, (_, i) => reg(factura(`fy-${i}`, `FE-2${i}`, `cufe-2${i}`, 10, 980_000, "f-a2"))));
+  assert.equal(diez.filter((d) => d.aceptado).length, 5);
+  assert.ok(diez.filter((d) => !d.aceptado).every((d) => d.regla === "I2"));
+
+  // Pago sin recibido, recibido, receptor que paga (si tuviera el rol), pagador.
+  const aceptada = dos.find((d) => d.aceptado)!.eventos[0].factura_id!;
+  assert.equal((await reg({ tipo: "PAGO", id: "p-0", factura_id: aceptada, monto: 9_800_000, usuario: "pagador1" })).regla, "I3");
+  assert.ok((await reg({ tipo: "RECIBIDO", id: "r-1", factura_id: aceptada, lugar: "Bodega Quibdó", evidencia: "foto.jpg", cantidades: { 1: 10 }, usuario: "receptor1" })).aceptado);
+  assert.equal((await reg({ tipo: "PAGO", id: "p-1", factura_id: aceptada, monto: 9_800_000, usuario: "receptor1" })).regla, "R1");
+  assert.ok((await reg({ tipo: "PAGO", id: "p-2", factura_id: aceptada, monto: 9_800_000, usuario: "pagador1" })).aceptado);
+
+  // Sobreprecio: la factura entra con alerta BLOQUEA y el pago se retiene con el número.
+  assert.ok((await reg(factura("fz-1", "FE-1090", "cufe-1090", 10, 1_850_000))).aceptado);
+  assert.ok((await reg({ tipo: "RECIBIDO", id: "r-2", factura_id: "fz-1", lugar: "Bodega", evidencia: "firma", cantidades: { 1: 10 }, usuario: "receptor1" })).aceptado);
+  const sp = await reg({ tipo: "PAGO", id: "p-3", factura_id: "fz-1", monto: 18_500_000, usuario: "pagador1" });
+  assert.equal(sp.regla, "SOBREPRECIO");
+  assert.match(sp.motivo, /Carpa familiar 4 personas a \$1\.850\.000; techo \$980\.000 \(\+89 %\)/);
+
+  // El cuadre SQL ve lo mismo y la consulta de integridad (13) queda en verde.
+  const [cu] = await sql<{ caus: string; pag: string }>(`SELECT sum(causado) AS caus, sum(pagado) AS pag FROM cuadre_rubro WHERE emergencia_id = '${F}' AND rubro = 'ALB'`);
+  assert.deepEqual([Number(cu.caus), Number(cu.pag)], [9_800_000 + 18_500_000, 9_800_000]);
+  const q13 = readFileSync("../db/queries/13_integridad_libro.sql", "utf8");
+  const inv = await (await c.query({ query: q13, query_params: { emergencia_id: F }, format: "JSONEachRow" })).json<{ invariante: string; ok: number; entidad: string }>();
+  assert.deepEqual(inv.filter((r) => !r.ok), [], "13_integridad_libro en verde");
+  const [rech] = await sql<{ n: string }>(`SELECT count() AS n FROM eventos_libro WHERE emergencia_id = '${F}' AND tipo = 'RECHAZO' AND factura_id != ''`);
+  assert.equal(Number(rech.n), 1 + 5 + 1 + 1 + 1, "cada rechazo del ciclo queda en el libro colgado de su factura");
 });

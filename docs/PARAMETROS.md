@@ -93,6 +93,8 @@ Evento `ADICION(monto)` o `REDUCCION(monto)` sobre la emergencia:
 | D4 — Casi duplicado | 🟡 alerta | mismo NIT, total dentro de ±1 %, fecha dentro de ±3 días, ≥ 80 % de ítems iguales |
 | D5 — Fraccionamiento | 🟡 alerta | ≥ 3 facturas del mismo NIT en 7 días cuya suma supera el umbral de un proceso más exigente y cada una queda justo por debajo |
 
+En el control integrado, D1–D3 los decide la compuerta **dentro del turno de la cola** contra las facturas **aceptadas** (evento `FACTURA`): dos cargas simultáneas de la misma factura no pasan las dos. Una factura rechazada no cuenta como previa. El rechazo queda en el libro y como alerta `BLOQUEA` sobre la factura intentada. D4–D5 siguen como consultas de alerta (`db/queries/07`, `16`).
+
 | Parámetro | Valor |
 |---|---|
 | `dup_tolerancia_total` | 1 % |
@@ -130,6 +132,8 @@ Política objetivo: `z_robusto = (precio − referencia_ajustada) / (precio_mad_
 | `n_min_mediana_local` | 5 |
 | `ventana_referencia_meses` | 12 |
 | `prima_emergencia` | 1.10 (factor máximo de demo; solo con justificación aprobada y sin costos ya incluidos; por defecto efectivo = 1.00) |
+
+**En la compuerta (control integrado)** la retención del pago usa el **precio techo vigente** del catálogo (referencia 3): `precio / techo > sobreprecio_bloqueo` → `PAGO` rechazado con regla `SOBREPRECIO`; `> sobreprecio_alerta` → se paga con alerta. Sin prima ni z: un techo se evalúa por su propia regla (CONTROL_PRECIOS). La factura se acepta igual (con alerta `SOBREPRECIO` del nivel que corresponda); lo que se retiene es el giro. Sin techo vigente no se retiene (`SIN_REFERENCIA`). La mediana local y SECOP alertan por `db/queries/08` hasta cumplir las condiciones de §13 ([ADR 0006](adr/0006-ciclo-de-pago-en-la-compuerta.md)).
 
 Toda alerta muestra **el número**: "Carpa 4 personas a $1.850.000; mediana $980.000 (+89 %)". El jurado tiene que entender la alerta sin explicación.
 
@@ -182,6 +186,7 @@ La inscripción sigue abierta toda la emergencia; quien se inscribe tarde queda 
 - Una factura sin constancia queda `PENDIENTE_SOPORTE`: **no cuenta como causado y no se puede pagar.**
 - Constancia mínima: quién recibió, cuándo, dónde, cantidades recibidas, foto o firma.
 - Si `cantidad_recibida < cantidad_facturada` → se causa solo lo recibido y se alerta la diferencia.
+- En la compuerta: quién = el usuario de la sesión (`RECEPTOR`), cuándo = el instante del registro; dónde, cantidades por línea y foto o firma son obligatorios (si falta alguno, `RECHAZO` regla `CONSTANCIA`). Se causa `Σ min(recibida, facturada) × precio`; la diferencia sale como alerta `CANTIDAD`. Demo: **una constancia por factura** (un faltante no se completa con una segunda entrega).
 
 | Parámetro | Valor |
 |---|---|

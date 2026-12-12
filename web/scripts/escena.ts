@@ -106,6 +106,36 @@ const RECORTE = 400_000_000; // recorte del guion (PLAN §4)
 const sim = await simular({ emergencia_id: id, tipo: "REDUCCION", id: `${id}:simul`, monto: RECORTE, usuario: COORD, motivo: "simulación" }, c);
 const sobregiros = sim.eventos.filter((v) => v.tipo === "SOBREGIRO").map((v) => v.rubro);
 if (!sobregiros.includes("SAL")) throw new Error(`el recorte de ${RECORTE} no deja a SAL SOBREGIRADO (sobregiros: ${sobregiros.join(",") || "ninguno"})`);
+
+// ── Ciclo de pago precargado para los ataques en vivo (PLAN §4) ─────────────────────────────────────────────
+// Facturas reales de la compuerta (FACTURA/RECIBIDO pasan por registrar como compras1, receptor1 y pagador1) contra las
+// dos primeras asignaciones de ALB. El catálogo con precio techo es global y viene de db/semilla_demo.sql.
+const cat = await (await c.query({ query: "SELECT codigo, precio_techo AS techo FROM catalogo_items FINAL WHERE codigo IN ('CARPA_4P', 'COLCHONETA', 'KIT_COCINA') AND precio_techo IS NOT NULL", format: "JSONEachRow" })).json<{ codigo: string; techo: string }>();
+if (cat.length < 3) throw new Error("falta el catálogo con precio techo: cargá db/apply.sh pnud db/semilla_demo.sql");
+const techo = Object.fromEntries(cat.map((r) => [r.codigo, Number(r.techo)]));
+// pagador1 también es RECEPTOR, solo en esta escena: así el ataque «quien recibe no paga» llega a la regla de
+// separación de funciones (R1 de la compuerta) y no se queda en el control de rol.
+await ins("roles_asignados", [{ usuario_id: "pagador1", nombre: "Elena Pagadora", emergencia_id: id, rol: "RECEPTOR", accion: "OTORGA",
+  vigente_desde: ts(Date.now() - 60_000), otorgado_por: "sistema", motivo: "Escena de demo: rol doble para mostrar la separación de funciones", pin_hash: "" }]);
+const PROVEEDOR = "900100001", A0 = `${id}:ALB:0`, A1 = `${id}:ALB:1`;
+const cicloOk = async (p: Record<string, unknown>) => {
+  const r = await registrar({ emergencia_id: id, motivo: "escena de demo", ...p } as unknown as Parameters<typeof registrar>[0], c);
+  if (!r.aceptado) throw new Error(`${p.tipo} ${p.factura_id}: la compuerta rechazó: ${r.regla} ${r.motivo}`);
+};
+const factura = (sufijo: string, asignacion_id: string, numero: string, item: string, cantidad: number, precio: number) => cicloOk({
+  tipo: "FACTURA", id: `${id}:fac:${sufijo}`, factura_id: `${id}-${sufijo}`, asignacion_id, nit: PROVEEDOR, numero, cufe: `cufe-${id}-${numero}`,
+  fecha_emision: dia(Date.now()), lineas: [{ linea: 1, item, cantidad, precio_unitario: precio }], usuario: "compras1" });
+const recibido = (sufijo: string, cantidad: number, usuario: string) => cicloOk({
+  tipo: "RECIBIDO", id: `${id}:rec:${sufijo}`, factura_id: `${id}-${sufijo}`, lugar: "Bodega municipal de Quibdó", municipio_dane: "27001",
+  evidencia: "Firma de quien entrega · foto de demo", cantidades: { 1: cantidad }, usuario });
+await factura("fe1001", A0, "FE-1001", "CARPA_4P", 20, techo.CARPA_4P); // sana: se paga en vivo; recargarla dispara D1/D2
+await recibido("fe1001", 20, "receptor1");
+const caro = Math.round((techo.CARPA_4P * 1.888) / 10_000) * 10_000; // carpas a +89 % sobre el techo: entra con alerta BLOQUEA y retiene el pago
+await factura("fe1090", A0, "FE-1090", "CARPA_4P", 10, caro);
+await recibido("fe1090", 10, "receptor1");
+await factura("fe1100", A1, "FE-1100", "COLCHONETA", 100, techo.COLCHONETA); // sin recibido: pagarla viola la invariante 3
+await factura("fe1200", A1, "FE-1200", "KIT_COCINA", 20, techo.KIT_COCINA); // la recibe pagador1, que luego intenta pagarla
+await recibido("fe1200", 20, "pagador1");
 await c.close();
 
 const mm = (n: number) => (n / 1e6).toLocaleString("es-CO", { maximumFractionDigits: 1 });
@@ -114,3 +144,7 @@ for (const r of Object.keys(e.pesos)) console.log(`  ${r.padEnd(5)} ${est[r].pad
 console.log(`Máximo por asignación (temprana): ${prm.monto_max_temprano * 100} % del tope del rubro`);
 console.log(`Recorte del guion: $${mm(RECORTE)} M -> sobregiro en ${sobregiros.join(", ")}`);
 console.log(`Abrir: http://localhost:3000/cuadre?e=${id}`);
+console.log(`Ciclo de pago: http://localhost:3000/factura?e=${id}`);
+console.log(`  pagar FE-1001 (pagador1) → pasa · cargar (compras1, asignación ${A0}) el CUFE cufe-${id}-FE-1001 con otro número → D1 · número FE-1001 con otro CUFE → D2`);
+console.log(`  pagar FE-1090 → SOBREPRECIO (carpa a $${caro.toLocaleString("es-CO")}; techo $${techo.CARPA_4P.toLocaleString("es-CO")}) · pagar FE-1100 → I3 sin recibido`);
+console.log(`  pagar FE-1200 con pagador1 (registró su recibido) → R1 · registrar recibido o pagar con receptor1/compras1 sin el rol → R1 por rol`);

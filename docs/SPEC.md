@@ -128,7 +128,9 @@ evaluar(estado, evento) -> {aceptado, eventos_a_registrar[], motivo}
 | `REPROGRAMACION(pesos)` | Σ pesos = 100 %; ningún peso puede dejar un rubro con `tope < comprometido` salvo que se marque explícitamente; queda quién, cuándo, por qué |
 | `LIBERACION(asignación, monto)` | solo saldo no facturado de la asignación; puede desbloquear el rubro |
 | `ACEPTAR_SOBREGIRO(rubro)` | justificación + `aprobaciones_sobregiro` firmas; evento `SOBREGIRO` regla `ACEPTADO`; el rubro sigue bloqueado y sale de la cola |
-| `FACTURA` / `RECIBIDO` / `PAGO` | invariantes 2–4 de PARAMETROS §2 |
+| `FACTURA` | cuelga de una asignación existente del mismo NIT (inv. 4); Σ facturas ≤ asignado (inv. 2); D1 CUFE, D2 NIT + número y D3 SHA-256 contra las facturas aceptadas, decididos dentro de la cola; sobreprecio no rechaza: alerta y retiene el pago |
+| `RECIBIDO` | constancia mínima de PARAMETROS §6; causa solo lo recibido, hasta lo facturado; una constancia por factura |
+| `PAGO` | exige recibido y pagado ≤ causado (inv. 3); quien registró el recibido no paga (R1); precio > techo × `sobreprecio_bloqueo` retiene; alerta `BLOQUEA` abierta retiene |
 
 ### Qué pasa con el rubro por encima de su tope (`SOBREGIRADO`)
 
@@ -229,7 +231,7 @@ Se graba sobre la escena de `db/escena.sh` (ver PLAN §4 para el estado inicial 
 | 20–30 | asignación de 10 M a Albergue: aprobada, la barra sube | "Cupo disponible, proveedor validado: pasa." | invariante 1 |
 | 30–45 | asignación de 30 M a Agua: **BLOQUEADO** en grande; el panel «Lo que el sistema detuvo» marca 1 | "Agua está al 100 %. La compuerta lo detiene y lo deja en el libro." | `CUPO` |
 | 45–60 | recorte de 400 M: topes se recalculan, Reserva absorbe primero, **Salud SOBREGIRADO** con su monto | "Un actor retira 400 millones. Los topes se recalculan al instante; nada se cancela, pero Salud no puede asignar más." | reducción + `SOBREGIRO` |
-| 60–72 | *(pendiente: factura/pago)* factura repetida → 🔴 CUFE; carpas a +89 % → pago retenido | "Factura duplicada y sobreprecio, detenidos antes del giro." | D1, sobreprecio |
+| 60–72 | `/factura`: pagar FE-1100 sin recibido → 🔴 I3; cargar otra vez el CUFE de FE-1001 → 🔴 D1; pagar FE-1090, carpas a $1.850.000 con techo $980.000 → 🔴 «+89 %, pago retenido» | "Sin recibido no hay pago. Factura duplicada y sobreprecio, detenidos antes del giro." | I3, D1, sobreprecio |
 | 72–85 | panel de detenidos por regla y monto; consulta ClickHouse en vivo (cuadre a fecha) | "Libro completo en ClickHouse: quién bloqueó qué, y el cuadre a cualquier fecha. Las alertas son SQL sobre datos públicos." | libro append-only |
 | 85–90 | "Siguiente paso: lock distribuido e integración real con DIAN y RUES." / "Ningún peso sale sin pasar la compuerta." | cierre | |
 
