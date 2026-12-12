@@ -129,10 +129,10 @@ Score de riesgo 0–100 = suma de señales. Se calcula al **validar** el proveed
 | S2 — Actividad económica (CIIU) no relacionada con el rubro | 20 | RUES / RUT |
 | S3 — Sin contratos públicos previos | 15 | SECOP II |
 | S4 — Monto pedido > 5× su mayor contrato histórico | 15 | SECOP II |
-| S5 — Comparte dirección, teléfono, email o representante legal con otro proveedor de la emergencia | 25 | datos del propio registro |
+| S5 — Comparte dirección, teléfono, email o representante legal con otro proveedor de la emergencia | 25 | registro propio + `secop/profile` + `related_parties` de RUES |
 | S6 — Concentración: tendría > 30 % del rubro | 10 | libro |
 | S7 — Matrícula mercantil no renovada / cancelada | 40 | RUES |
-| S8 — Aparece en listas restrictivas (antecedentes, sanciones) | 100 | fuente manual en la demo |
+| S8 — Sanciones SECOP, responsable fiscal o antecedentes disciplinarios | 100 | Croma: `secop/profile`, `contraloria/fiscal-records`, `procuraduria/disciplinary-records` |
 
 | Score | Decisión |
 |---|---|
@@ -200,7 +200,7 @@ Sin soporte el compromiso queda `ANUNCIADO`: se muestra, pero no suma al total v
 | Parámetro | Valor |
 |---|---|
 | `ia_confianza_min_campo` | 0.90 (por debajo, el campo va a revisión humana) |
-| `ia_campos_nunca_inferidos` | CUFE, NIT, total (se leen literales y se validan contra DIAN/RUES simulados) |
+| `ia_campos_nunca_inferidos` | CUFE, NIT, total (se leen literales y se validan contra DIAN y RUES vía Croma) |
 
 ## 11. Croma (datos públicos)
 
@@ -209,3 +209,4 @@ Sin soporte el compromiso queda `ANUNCIADO`: se muestra, pero no suma al total v
 | `croma_cache_ttl_horas` | 24 (la demo nunca gasta créditos dos veces por la misma consulta) |
 | `croma_creditos_tope_demo` | 5.000 (alerta interna si se supera; plan Hobby = 20.000) |
 | `croma_per_page` | 100 |
+| `croma_monto_controles_completos` | 5 % del tope del rubro (por encima se consultan Contraloría y Procuraduría: +20 créditos) |

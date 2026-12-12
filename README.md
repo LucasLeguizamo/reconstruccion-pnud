@@ -15,7 +15,7 @@ Un **libro de compromisos** donde ningún peso sale sin pasar por una compuerta:
 | Impacto público | 30 % | sobrecosto, proveedor atípico y factura duplicada detenidos **antes del giro**; cuadre por rubro al instante | [`docs/SPEC.md`](docs/SPEC.md) §3 · `fraud-detector` |
 | Solución técnica | 25 % | **cupo dinámico**: % de un total que cambia con cada compromiso; qué pasa con el rubro sobre su tope | SPEC §2 · PARAMETROS §1–2 · `budget-engine` |
 | Innovación | 20 % | la regla impide gastar; no es un tablero de lo ejecutado | SPEC §4 |
-| Viabilidad | 15 % | complementa SECOP, DIAN/RUES simulados, cambios de topes auditables, Ley 1581 | SPEC §5 · `procurement-expert` |
+| Viabilidad | 15 % | complementa SECOP, DIAN y RUES verificados vía Croma (mock de respaldo), cambios de topes auditables, Ley 1581 | SPEC §5 · `procurement-expert` |
 | Pitch | 10 % | video 1–1,5 min con el ciclo completo y la alerta | SPEC §6 · `demo-director` |
 
 ## Mapa del repo
