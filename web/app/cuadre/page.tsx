@@ -1,0 +1,126 @@
+import { Suspense } from "react";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { q } from "@/lib/ch.ts";
+import { Badge } from "@/components/ui/badge";
+import { Card, CardContent, CardHeader, CardTitle, CardAction } from "@/components/ui/card";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { Asignar, Presupuesto } from "./formularios";
+
+// El cálculo del cuadre es el de db/queries/01_cuadre_actual.sql: una sola fuente, la misma que prueba verificar.sh.
+const CUADRE = readFileSync(join(process.cwd(), "../db/queries/01_cuadre_actual.sql"), "utf8");
+// Estado → color de la barra y del sello. El texto del estado siempre va escrito: el color nunca es la única señal.
+const COLOR: Record<string, string> = {
+  ABIERTO: "bg-emerald-600 text-white", ALERTA: "bg-yellow-400 text-yellow-950", CRITICO: "bg-orange-500 text-white",
+  BLOQUEADO: "bg-red-600 text-white", SOBREGIRADO: "bg-red-900 text-white",
+};
+const cop = (n: number | string) => "$" + Math.round(Number(n)).toLocaleString("es-CO");
+const mill = (n: number | string) => "$" + (Number(n) / 1e6).toLocaleString("es-CO", { maximumFractionDigits: 1 }) + " M";
+
+type SP = Record<string, string | string[] | undefined>;
+
+export default function Page({ searchParams }: { searchParams: Promise<SP> }) {
+  return (
+    <main className="w-full">
+      <Suspense fallback={<p className="mx-auto max-w-7xl px-6 py-10 text-muted-foreground">Leyendo el libro…</p>}>
+        <Cuadre searchParams={searchParams} />
+      </Suspense>
+    </main>
+  );
+}
+
+async function Cuadre({ searchParams }: { searchParams: Promise<SP> }) {
+  const sp = await searchParams;
+  const e = (Array.isArray(sp.e) ? sp.e[0] : sp.e) || "sismo-demo";
+  const [rubros, proveedores, libro] = await Promise.all([
+    q<{ rubro: string; nombre: string; total_vigente: string; tope: string; comprometido: string; causado: string; pagado: string; disponible: string; sobregiro: string; uso_pct: number; estado: string }>(CUADRE, { emergencia_id: e }),
+    q<{ nit: string; razon_social: string; estado: string }>(
+      `SELECT nit, razon_social, toString(e) AS estado FROM (SELECT nit, razon_social, estado AS e FROM proveedores FINAL WHERE emergencia_id = {e:String}) ORDER BY e, nit`, { e }),
+    q<{ ts: string; tipo: string; rubro: string; monto: string; regla: string; motivo: string; usuario: string }>(
+      `SELECT toString(ts) AS ts, toString(tipo) AS tipo, rubro, monto, regla, motivo, usuario FROM eventos_libro
+       WHERE emergencia_id = {e:String} ORDER BY ts DESC, id DESC LIMIT 12`, { e }),
+  ]);
+  if (!rubros.length) return <p className="mx-auto max-w-7xl px-6 py-10">No hay emergencia «{e}». Cargar la demo: <code>db/apply.sh pnud db/semilla_demo.sql</code></p>;
+  const bloqueados = rubros.filter((r) => r.estado === "BLOQUEADO" || r.estado === "SOBREGIRADO").length;
+
+  return (
+    <>
+      {/* Franja de color: el vidrio de los controles necesita algo que refractar. Las cifras van en paneles planos. */}
+      <section className="bg-gradient-to-br from-[#0468B1] via-[#0b4f8a] to-[#0f766e] text-white">
+        <div className="mx-auto max-w-7xl px-6 pt-8 pb-6">
+          <p className="text-sm font-medium tracking-wide text-white/75 uppercase">Control integrado · la regla impide gastar · {e}</p>
+          <div className="mt-2 flex flex-wrap items-end justify-between gap-6">
+            <div>
+              <h1 className="text-3xl font-semibold">Cuadre por rubro</h1>
+              <p className="mt-1 max-w-xl text-white/80">Cada tope es el total vigente por el peso del rubro, calculado desde el libro en cada lectura.</p>
+            </div>
+            <dl className="flex gap-10 tabular-nums">
+              <div><dt className="text-sm text-white/75">Total vigente</dt><dd className="text-4xl font-semibold">{cop(rubros[0].total_vigente)}</dd></div>
+              <div><dt className="text-sm text-white/75">Rubros bloqueados</dt><dd className="text-4xl font-semibold">{bloqueados} / {rubros.length}</dd></div>
+            </dl>
+          </div>
+          <div className="mt-6 grid grid-cols-1 gap-3 lg:grid-cols-2">
+            <Asignar e={e} rubros={rubros.map((r) => ({ value: r.rubro, label: `${r.rubro} · ${r.nombre}${r.estado === "ABIERTO" ? "" : ` · ${r.estado}`}` }))} proveedores={proveedores} />
+            <Presupuesto e={e} />
+          </div>
+        </div>
+      </section>
+
+      <div className="mx-auto max-w-7xl space-y-8 px-6 py-8">
+        <section aria-label="Rubros" className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3">
+          {rubros.map((r) => (
+            <Card key={r.rubro}>
+              <CardHeader>
+                <CardTitle className="text-base">{r.rubro} · {r.nombre}</CardTitle>
+                <CardAction><Badge className={COLOR[r.estado]}>{r.estado}</Badge></CardAction>
+              </CardHeader>
+              <CardContent className="space-y-3">
+                <div className="h-3 w-full overflow-hidden rounded-full bg-muted" role="meter" aria-label={`Uso del tope de ${r.nombre}`} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.min(100, r.uso_pct)}>
+                  <div className={`h-full rounded-full ${COLOR[r.estado]}`} style={{ width: `${Math.min(100, r.uso_pct)}%` }} />
+                </div>
+                <dl className="grid grid-cols-2 gap-y-1 text-sm tabular-nums">
+                  <dt className="text-muted-foreground">Tope</dt><dd className="text-right">{mill(r.tope)}</dd>
+                  <dt className="text-muted-foreground">Comprometido</dt><dd className="text-right">{mill(r.comprometido)} · {r.uso_pct} %</dd>
+                  <dt className="text-muted-foreground">Disponible</dt><dd className="text-right font-medium">{mill(r.disponible)}</dd>
+                  {Number(r.sobregiro) > 0 && (<><dt className="text-destructive">Sobregiro</dt><dd className="text-right font-medium text-destructive">{mill(r.sobregiro)}</dd></>)}
+                </dl>
+              </CardContent>
+            </Card>
+          ))}
+        </section>
+
+        <section aria-labelledby="libro">
+          <h2 id="libro" className="mb-3 text-lg font-semibold">Libro · últimos movimientos, rechazos incluidos</h2>
+          <Card className="py-0">
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>Hora</TableHead><TableHead>Evento · regla</TableHead><TableHead>Rubro</TableHead>
+                  <TableHead className="text-right">Monto</TableHead><TableHead>Motivo</TableHead><TableHead>Usuario</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {libro.map((v, i) => {
+                  const malo = v.tipo === "RECHAZO" || v.tipo === "SOBREGIRO";
+                  return (
+                    <TableRow key={i} className={malo ? "bg-destructive/5" : ""}>
+                      <TableCell className="whitespace-nowrap text-muted-foreground tabular-nums">{v.ts.slice(11, 19)}</TableCell>
+                      <TableCell className="whitespace-nowrap">
+                        <Badge variant={malo ? "destructive" : "secondary"}>{v.tipo}</Badge>
+                        {v.regla && <span className="ml-2 font-mono text-xs">{v.regla}</span>}
+                      </TableCell>
+                      <TableCell>{v.rubro}</TableCell>
+                      <TableCell className="text-right tabular-nums">{Number(v.monto) ? cop(v.monto) : ""}</TableCell>
+                      <TableCell className="max-w-md whitespace-normal">{v.motivo}</TableCell>
+                      <TableCell className="text-muted-foreground">{v.usuario}</TableCell>
+                    </TableRow>
+                  );
+                })}
+              </TableBody>
+            </Table>
+          </Card>
+        </section>
+      </div>
+    </>
+  );
+}

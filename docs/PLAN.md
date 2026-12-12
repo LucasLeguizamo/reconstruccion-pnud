@@ -1,10 +1,12 @@
 # Plan óptimo
 
+> Actualización de alcance: SPEC §1.2 define observación automática externa y control integrado por app/API. CONTROL_PRECIOS.md define la política objetivo de precios y sus condiciones de evidencia; prevalece sobre el bloqueo simplificado de este plan. La vigilancia externa solo alerta. Los datos DIAN/RUES se consultan vía Croma según SPEC; los mocks son respaldo.
+
 ## 1. Principio rector
 
 **Validar antes de asignar, no auditar después de girar.** Todo el producto es una compuerta: cada peso pasa por `proveedor validado → cupo disponible → reserva → factura con recibido → pago`. Si una etapa no se cumple, la siguiente no existe.
 
-Lo que **no** construimos (y lo decimos en el pitch si preguntan): flujo real de pagos bancarios, login real, integración en vivo con DIAN/RUES. Se simulan con datos semilla realistas y fuentes abiertas descargadas.
+Fuera del alcance de la demo: ejecución real de pagos bancarios y login de producción. Se usan datos semilla identificados como sintéticos y fuentes públicas; DIAN/RUES vía Croma según SPEC. La integración con sistemas de entidades se especifica, sin afirmar un despliegue operativo.
 
 ## 2. Arquitectura
 

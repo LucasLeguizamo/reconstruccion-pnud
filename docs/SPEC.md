@@ -32,7 +32,7 @@ Este documento manda sobre `PLAN.md` donde se contradigan. Los números viven en
 | Similaridad de ítems | ClickHouse (`ngramDistance` / `cosineDistance` sobre embeddings) | no hace falta una vector DB aparte |
 | UI | Tailwind v4 + shadcn con `--base ui-sdk` (UI SDK) + Liquid Glass UI | una sola base de primitivas; controles de vidrio en WebGL2 con fallback CSS; datos en componentes planos, que se leen bien proyectados |
 | Deploy | un servicio Node persistente (Railway/Fly) o local + video de respaldo | Vercel serverless rompe la cola en memoria |
-| Datos públicos | **Croma API** (`https://api.croma.run`, plan Hobby del evento) | SECOP I+II, proveedores, sanciones y RUES con una sola llave; ver §1.1 |
+| Datos públicos | **Croma API** (`https://api.croma.run`; la cuenta hoy tiene el plan gratuito, 1.500 créditos/mes) | SECOP I+II, proveedores, sanciones y RUES con una sola llave; ver §1.1 |
 | DIAN (CUFE) | **Croma** `dian/electronic-document` (live, 10 cr.) | el reto asumía que había que simularla; Croma ya la expone. Mock solo de respaldo |
 | Respaldo | datos.gov.co (Socrata, `jbjy-vk9h`) y mocks de RUES/DIAN con los mismos campos | si se acaban los créditos o cae la red |
 | Entrega | hack.usecroma.com: video, post LinkedIn/X, repo | plataforma del evento |
@@ -60,9 +60,32 @@ Embudo y costos según la skill `croma` (repo `LucasLeguizamo/croma-skill`, `ref
 3. Cada señal del score guarda la fuente y el `as_of` de Croma: "S1: matrícula 2026-07-29 (RUES vía Croma, al 2026-12-11)". Explicable y auditable.
 4. Si Croma falla → mock con los mismos campos, y la alerta lo dice ("fuente simulada").
 
-**Presupuesto de créditos (Hobby = 20.000):** 12 proveedores × 12 = 144 (× 32 con controles completos = 384); ~60 facturas × 10 = 600 (las duplicadas salen de caché: 0); precios 20 ítems × 6 regiones = 120. Total ≈ 1.100; con 5 ensayos sobre caché, casi 0 extra. `CROMA_BUDGET=5000`.
+**Presupuesto de créditos (1.500/mes, plan gratuito; `CROMA_BUDGET=1000`):** usar proveedores **reales** de SECOP (validar uno cuesta 12: `secop/profile` 1 + RUES 10 + PEP 1; prueba real del 12 dic: 15 créditos con una búsqueda incluida). 12 proveedores ≈ 150; precios 20 ítems × 6 regiones = 120. La DIAN solo se consulta con un CUFE real: con facturas sintéticas, mock (consultar un CUFE inventado gasta 10 y devuelve `found: false`). Ensayos sobre caché ≈ 0.
 
 **Viabilidad (lo decimos en el pitch):** SECOP, RUES y la factura electrónica DIAN por CUFE se verifican en vivo vía Croma; nada del control previo depende de un mock.
+
+---
+
+## 1.2 Enfoque híbrido: observación automática y control previo
+
+**Decisión de producto:** descubrir procesos y contratos sin exigir adopción de nuestra app; aplicar controles preventivos cuando la entidad use la compuerta desde la app o desde su sistema conectado a nuestra API.
+
+| Modalidad | Entrada | Resultado | Límite |
+|---|---|---|---|
+| Observación externa | procesos y contratos públicos SECOP I/II, vía datos abiertos y Croma según cobertura verificada | descubrimiento, candidatos vinculados a la emergencia, comparación y alertas | no bloquea operaciones externas ni garantiza observarlas antes de la firma |
+| Control integrado | solicitud de compra con líneas, proveedor, cantidades, destino y condiciones | evaluación previa de precio, proveedor y cupo; reserva o revisión/rechazo | requiere que el flujo de aprobación consulte nuestra API y respete su resultado |
+
+**Fuentes iniciales:** SECOP II procesos (`p6dx-8zbt`) y contratos (`jbjy-vk9h`). El conector de procesos usa datos abiertos; no se asume que el endpoint de contratos de Croma cubra procesos precontractuales. SECOP I queda como extensión de cobertura. Los documentos y líneas se obtienen solo cuando están disponibles; el total de un contrato no se convierte artificialmente en precio unitario.
+
+**Ingesta:** consultas periódicas por entidad, fechas, territorio y categoría; lectura paginada con orden estable, ventana solapada y deduplicación por fuente + identificador + versión/hash. Guardar publicación, fecha del dato, fecha de ingesta y última consulta exitosa. Los datos abiertos tienen actualización diaria según CCE; consultar más frecuentemente no elimina ese desfase. Mostrar cobertura y retraso, y permitir reintentos sin duplicar observaciones.
+
+**Vinculación a una emergencia:** identificador explícito cuando exista; en su ausencia, reglas y un modelo de lenguaje proponen candidatos usando objeto, entidad, lugar de ejecución y fechas. Guardar evidencias y estado `CANDIDATO` / `CONFIRMADO` / `DESCARTADO`. El domicilio de la entidad no demuestra el lugar de ejecución. El revisor confirma los casos ambiguos.
+
+**Separación contable:** importar un contrato no crea una `ADICION`, `ASIGNACION`, `FACTURA` ni `PAGO`. La observación externa vive fuera del libro; un responsable concilia y vincula IDs cuando corresponde, sin duplicar recursos ni interpretar el valor contratado como aporte a la bolsa. Privados y cooperantes necesitan registro voluntario o un conector autorizado: SECOP no representa todo su gasto.
+
+**Contrato de integración a diseñar:** evaluar una solicitud identificada por clave de idempotencia y hash del contenido devuelve decisión, motivos, evidencia, versión de política y vigencia. Una evaluación favorable no reserva recursos por sí sola: la aprobación vuelve a validar precio y cupo y registra la reserva dentro de la cola por emergencia. Cambiar líneas, precio o condiciones invalida la evaluación anterior. La respuesta identifica claramente `OBSERVACION` o `CONTROL_INTEGRADO` y si existe capacidad efectiva de bloqueo.
+
+El marco de precios y el papel del modelo están definidos en [CONTROL_PRECIOS.md](CONTROL_PRECIOS.md); los números configurables están en PARAMETROS §4 y §13.
 
 ---
 
@@ -118,7 +141,7 @@ Test de propiedades: secuencias aleatorias de eventos → después de cada uno, 
 
 ### F1 — Libro y cupo dinámico (~30 %) · **no se recorta**
 1. `eventos_libro` (MergeTree, append-only, `insert_deduplication_token = id`).
-2. Función `evaluar()` de §2 + cola por emergencia.
+2. Función `evaluar()` de §2 + cola por emergencia. En el flujo integrado, exigir evaluación de precio vigente y resuelta según CONTROL_PRECIOS antes de reservar; repetir controles si cambia la solicitud. La cola cubre la revalidación de cupo y la reserva.
 3. Vista materializada `mv_cuadre_rubro` (comprometido, causado, pagado por rubro) — el tope se calcula al leer: `total_vigente × peso`.
 4. Rechazos también se insertan como `RECHAZO` con motivo.
 5. Tests de invariantes y concurrencia.
@@ -131,12 +154,12 @@ Test de propiedades: secuencias aleatorias de eventos → después de cada uno, 
 
 ### F3 — Alertas (~15 %)
 1. Duplicados D1–D5 (PARAMETROS §3).
-2. Sobreprecio contra mediana local / SECOP / techo (PARAMETROS §4), con el número visible.
+2. Control de precios por línea antes de reservar y al aceptar factura: comparables verificados, calidad de evidencia y revisión según CONTROL_PRECIOS; parámetros en PARAMETROS §4 y §13. En observación externa solo genera alertas.
 3. Proveedor atípico S1–S8 (PARAMETROS §5).
 4. **D6 — gasto duplicado entre actores** (deseable): mismo municipio + rubro + ítem por dos actores en la ventana → alerta (PARAMETROS §9). Base del "quién hace qué dónde" (3W).
 
 ### F4 — Datos y UI (~15 %)
-1. Ingesta SECOP vía Croma filtrada por ítems del catálogo (carpas, kits, agua, mercados) → `precios_referencia` (con caché).
+1. Ingesta automática de procesos y contratos SECOP II según §1.2 → observaciones externas y candidatos a la emergencia. Extraer líneas documentadas para `precios_referencia`; conservar trazabilidad y caché. Una cabecera sin desglose no alimenta precios unitarios.
 2. Semilla sintética con fraudes plantados conocidos (PARAMETROS §7).
 3. Pantallas: Cuadre (home), Proveedor, Asignar, Factura+Recibido, Alertas, Auditoría (línea de tiempo del libro).
 
@@ -161,7 +184,8 @@ Test de propiedades: secuencias aleatorias de eventos → después de cada uno, 
 - **El tope no es un número guardado, es una consecuencia del libro**: cambia el total, cambian todos los topes, en el mismo evento.
 - **Compuerta, no tablero**: el tablero de la Contraloría y el del Fondo Milagro muestran lo ejecutado; aquí la asignación que rompe una regla no existe.
 - **Todos los actores en un libro**: los compromisos privados (> $1 billón por fuera del Estado) entran como actores voluntarios y suman al total sobre el que se calculan los topes.
-- **IA donde quita digitación** (extracción), **reglas donde se decide** (explicables).
+- **Modelo de lenguaje para extraer, proponer equivalencias y explicar evidencias**; cálculos y decisiones en reglas versionadas. El modelo puede abstenerse y el revisor resuelve ambigüedades.
+- **Observación sin adopción obligatoria**: SECOP alimenta vigilancia automática; la API permite insertar el control previo en los sistemas existentes.
 
 ---
 
@@ -199,6 +223,9 @@ Test de propiedades: secuencias aleatorias de eventos → después de cada uno, 
 - [ ] Invariantes y concurrencia con test en verde.
 - [ ] Adición y reducción en vivo mueven todos los topes sin recargar.
 - [ ] Cada alerta muestra su regla y su número.
-- [ ] Extracción IA de una factura real de ejemplo con confianza por campo.
+- [ ] Extracción IA de una factura real de ejemplo con evidencia por campo y revisión de incertidumbre.
+- [ ] Ingesta externa idempotente, con fecha de actualización y separación del libro.
+- [ ] Demostrar observación externa que alerta y solicitud integrada que queda retenida por precio; nunca afirmar bloqueo externo.
+- [ ] Comparación de precios reproducible y casos de aceptación de CONTROL_PRECIOS cubiertos antes de activar decisiones automáticas.
 - [ ] Video ≤ 90 s, post publicado, entrega en Croma.
 - [ ] `jury-simulator` ≥ 4/5 en los 5 criterios reales.

@@ -1,0 +1,160 @@
+#!/usr/bin/env bash
+# Verificacion end to end: crea pnud_test desde cero, aplica schema.sql (dos veces), carga el escenario,
+# corre cada consulta de db/queries contra resultados esperados, prueba dedup y constraints y BORRA pnud_test.
+# Uso: db/test/verificar.sh        (nunca toca la base pnud)
+set -uo pipefail
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
+T=pnud_test; E=sismo-2026
+set -a; . "$ROOT/.env"; set +a
+ch() { # sql [setting=valor ...] -> stdout, usa base $T
+  local sql="$1"; shift; local q="database=${DB:-$T}"; for kv in "$@"; do q="$q&$kv"; done
+  curl -sS --fail-with-body --config <(printf 'user = "%s:%s"\n' "$CLICKHOUSE_USER" "$CLICKHOUSE_PASSWORD") \
+    "$CLICKHOUSE_URL/?$q&default_format=TSVRaw" --data-binary "$sql" 2>&1
+}
+fail=0; n=0
+check() { n=$((n+1)); if [[ "$2" == "$3" ]]; then echo "PASS  $1"; else echo "FAIL  $1"; echo "      esperado: $3"; echo "      obtenido: $2"; fail=$((fail+1)); fi; }
+# qs <archivo> <expresion sobre el resultado> [clave=valor ...]: envuelve la consulta y devuelve un escalar
+qs() { local f="$1" expr="$2"; shift 2; local tmp; tmp=$(mktemp)
+  { echo "SELECT $expr FROM ("; cat "$ROOT/db/queries/$f.sql"; echo ") AS r"; } > "$tmp"
+  FORMAT=TSVRaw "$ROOT/db/query.sh" "$T" "$tmp" "$@" 2>&1; rm -f "$tmp"; }
+cleanup() { DB=default ch "DROP DATABASE IF EXISTS $T" >/dev/null; }
+trap cleanup EXIT
+
+echo "== 0. base limpia"
+DB=default ch "DROP DATABASE IF EXISTS $T" >/dev/null
+"$ROOT/db/apply.sh" "$T" || exit 1
+"$ROOT/db/apply.sh" "$T" || exit 1   # idempotencia
+check "schema idempotente: 61 parametros, sin duplicar" "$(ch "SELECT count() FROM parametros")" "61"
+check "24 objetos (23 tablas y vistas + MV)" "$(ch "SELECT count() FROM system.tables WHERE database='$T'")" "24"
+"$ROOT/db/apply.sh" "$T" "$ROOT/db/test/escenario.sql" || exit 1
+
+echo "== 1. cuadre"
+check "01 semaforo actual" "$(qs 01_cuadre_actual "arrayStringConcat(groupArray(concat(rubro,':',estado)),',')" emergencia_id=$E)" "AGUA:ABIERTO,ALB:ABIERTO,SAL:CRITICO,ALI:ABIERTO,LOG:ALERTA,RES:BLOQUEADO"
+check "01 topes actuales (total 1.900 M)" "$(qs 01_cuadre_actual "arrayStringConcat(groupArray(toString(tope)),',')" emergencia_id=$E)" "399999400,500002100,399999400,399999400,199999700,0"
+check "02 a 11:59 (antes del recorte): total y topes" "$(qs 02_cuadre_a_fecha "concat(toString(any(total_vigente)),' ',arrayStringConcat(groupArray(toString(tope)),','))" emergencia_id=$E "as_of=2026-08-12 11:59:00")" "2000000000 400000000,500000000,400000000,200000000,100000000,400000000"
+check "02 a 11:59: semaforo (RES abierta, SAL critico)" "$(qs 02_cuadre_a_fecha "arrayStringConcat(groupArray(concat(rubro,':',estado)),',')" emergencia_id=$E "as_of=2026-08-12 11:59:00")" "AGUA:ABIERTO,ALB:ABIERTO,ALI:ABIERTO,LOG:ALERTA,RES:ABIERTO,SAL:CRITICO"
+check "02 a 12:00 (tras recorte): SAL sobregirado en 43.158.400, LOG bloqueado" "$(qs 02_cuadre_a_fecha "concat(toString(any(total_vigente)),' ',arrayStringConcat(groupArray(concat(rubro,':',estado)),','),' ',toString(sumIf(sobregiro, rubro='SAL')))" emergencia_id=$E "as_of=2026-08-12 12:00:00")" "1600000000 AGUA:ABIERTO,ALB:ALERTA,ALI:ABIERTO,LOG:BLOQUEADO,RES:BLOQUEADO,SAL:SOBREGIRADO 43158400"
+check "02 ahora = 01 (libro y vista materializada coinciden)" "$(qs 02_cuadre_a_fecha "arrayStringConcat(groupArray(concat(rubro,':',toString(tope),':',toString(comprometido))),',')" emergencia_id=$E "as_of=2030-01-01 00:00:00")" "$(qs 01_cuadre_actual "arrayStringConcat(arraySort(groupArray(concat(rubro,':',toString(tope),':',toString(comprometido)))),',')" emergencia_id=$E)"
+check "03 disponible AGUA" "$(qs 03_disponible_rubro "concat(toString(disponible),' ',estado,' firmas=',toString(firmas_requeridas))" emergencia_id=$E rubro=AGUA)" "399999400 ABIERTO firmas=1"
+check "03 disponible SAL (critico exige 2 firmas)" "$(qs 03_disponible_rubro "concat(toString(disponible),' ',estado,' firmas=',toString(firmas_requeridas))" emergencia_id=$E rubro=SAL)" "19999400 CRITICO firmas=2"
+check "03 disponible RES (reserva exige 2 firmas)" "$(qs 03_disponible_rubro "concat(estado,' firmas=',toString(firmas_requeridas),' reserva=',toString(es_reserva))" emergencia_id=$E rubro=RES)" "BLOQUEADO firmas=2 reserva=1"
+check "03 rubro inexistente falla cerrado (BLOQUEADO)" "$(qs 03_disponible_rubro "estado" emergencia_id=$E rubro=XXX)" "BLOQUEADO"
+
+echo "== 2. alertas"
+check "D1 CUFE repetido" "$(qs 04_d1_cufe "arrayStringConcat(groupArray(concat(entidad_id,'<-',original_id)),',')" emergencia_id=$E factura_id=)" "fac-1001-dup<-fac-1001"
+check "D1 modo compuerta (una factura limpia no dispara)" "$(qs 04_d1_cufe "count()" emergencia_id=$E factura_id=fac-n2)" "0"
+check "D2 NIT + numero" "$(qs 05_d2_nit_numero "arrayStringConcat(groupArray(concat(entidad_id,'<-',original_id)),',')" emergencia_id=$E factura_id=)" "fac-2002<-fac-2001"
+check "D3 sha256" "$(qs 06_d3_sha256 "arrayStringConcat(groupArray(concat(entidad_id,'<-',original_id)),',')" emergencia_id=$E factura_id=)" "fac-3002<-fac-3001"
+check "D4 casi duplicado (100 % items, total 0 %)" "$(qs 07_d4_casi_duplicado "arrayStringConcat(groupArray(concat(entidad_id,'<-',original_id,' ',toString(valor))),',')" emergencia_id=$E factura_id=)" "fac-1001-dup<-fac-1001 1"
+check "sobreprecio: carpas +89 % (local, bloquea) y colchoneta (SECOP, bloquea)" "$(qs 08_sobreprecio "arrayStringConcat(groupArray(concat(entidad_id,':',nivel,':',fuente_ref,':',toString(pct_sobre_referencia))),',')" emergencia_id=$E factura_id= "as_of=2026-08-12 13:00:00")" "fac-colch:BLOQUEA:SECOP:75,fac-over:BLOQUEA:LOCAL:88.8"
+check "sobreprecio: texto legible" "$(qs 08_sobreprecio "detalle" emergencia_id=$E factura_id=fac-over "as_of=2026-08-12 13:00:00")" 'Carpa 4 personas a $1.850.000; mediana de esta emergencia $980.000 (n=7) (+89 %), z robusto 29.3, limite con prima 1.1 = $1.078.000'
+check "sobreprecio: factura sana no dispara" "$(qs 08_sobreprecio "count()" emergencia_id=$E factura_id=fac-n3 "as_of=2026-08-12 13:00:00")" "0"
+check "S5 vinculos compartidos" "$(qs 09_s5_vinculos "arrayStringConcat(groupArray(concat(entidad_id,'~',arrayStringConcat(vinculado_con,','),' ',toString(puntos))),';')" emergencia_id=$E nit=)" "900100003~900100004 25;900100004~900100003 25"
+check "D6 duplicidad entre actores (350 vs 300 x 1.10)" "$(qs 10_d6_duplicidad_actores "concat(entidad_id,' ',toString(valor))" emergencia_id=$E "as_of=2026-08-12 00:00:00")" "27001/ALB/CARPA_4P 1.1667"
+check "D6 fuera de la ventana de 15 dias no dispara" "$(qs 10_d6_duplicidad_actores "count()" emergencia_id=$E "as_of=2026-09-30 00:00:00")" "0"
+
+echo "== 3. auditoria, wow, integridad, proveedor, croma"
+check "11 auditoria: 5 eventos del recorte y la adicion" "$(qs 11_auditoria_linea_tiempo "count()" emergencia_id=$E "desde=2026-08-12 11:00:00" "hasta=2026-08-12 13:00:00")" "5"
+check "11 auditoria: total vigente corrido tras la adicion" "$(qs 11_auditoria_linea_tiempo "max(total_vigente_despues)" emergencia_id=$E "desde=2026-08-12 11:00:00" "hasta=2026-08-12 13:00:00")" "1900000000"
+check "11 auditoria: los rechazos aparecen" "$(qs 11_auditoria_linea_tiempo "countIf(detalle LIKE 'RECHAZADO%')" emergencia_id=$E "desde=2026-01-01 00:00:00" "hasta=2027-01-01 00:00:00")" "2"
+check "12 wow: 7 cambios de semaforo (4 al recorte, 3 al adicionar)" "$(qs 12_wow_cuadre_minuto_a_minuto "count()" emergencia_id=$E "desde=2026-08-12 11:58:00" "hasta=2026-08-12 12:32:00" paso_s=60 solo_cambios=1)" "7"
+check "12 wow: SAL pasa de CRITICO a SOBREGIRADO a las 12:00" "$(qs 12_wow_cuadre_minuto_a_minuto "anyIf(concat(estado_anterior,'>',estado), rubro='SAL' AND t = toDateTime64('2026-08-12 12:00:00',3,'UTC'))" emergencia_id=$E "desde=2026-08-12 11:58:00" "hasta=2026-08-12 12:32:00" paso_s=60 solo_cambios=1)" "CRITICO>SOBREGIRADO"
+check "13 integridad: todas las invariantes en verde" "$(qs 13_integridad_libro "concat(toString(min(ok)),' en ',toString(count()),' chequeos')" emergencia_id=$E)" "1 en 21 chequeos"
+check "D5 fraccionamiento: 3 facturas de 900100002 justo bajo 20 M" "$(qs 16_d5_fraccionamiento "arrayStringConcat(groupArray(concat(entidad_id,' ',toString(valor))),',')" emergencia_id=$E factura_id=)" "fac-f3 3"
+check "D5 modo compuerta: la segunda factura aun no completa el grupo" "$(qs 16_d5_fraccionamiento "count()" emergencia_id=$E factura_id=fac-f2)" "0"
+check "sobreprecio a fecha no mira facturas futuras (a las 10:15 la mediana local tiene n=1, cae a SECOP/techo)" "$(qs 08_sobreprecio "countIf(fuente_ref='LOCAL')" emergencia_id=$E factura_id=fac-1001-dup "as_of=2026-08-11 10:15:00")" "0"
+check "14 score del proveedor C (90, NO_VALIDADO, 8 senales)" "$(qs 14_score_proveedor "concat(toString(any(score_total)),' ',any(decision_calculada),' ',toString(count()),' ',toString(any(estado_registrado)))" emergencia_id=$E nit=900100003)" "90 NO_VALIDADO 8 NO_VALIDADO"
+check "14 decision calculada = estado registrado para todos" "$(qs 14_score_proveedor "countIf(toString(estado_registrado) != decision_calculada)" emergencia_id=$E nit=)" "0"
+check "15 croma: gastado 20, ahorrado 20, 2 % del tope" "$(qs 15_croma_creditos "concat(toString(creditos_gastados),' ',toString(creditos_ahorrados),' ',toString(pct_del_tope_demo))" emergencia_id= | tail -1)" "20 20 2"
+
+echo "== 4. motores y versionado"
+check "proveedor C: ReplacingMergeTree deja la version 2" "$(ch "SELECT estado, score FROM proveedores FINAL WHERE nit='900100003' FORMAT TSV")" $'NO_VALIDADO\t90'
+check "actor cooperante RETIRADO, ONG solo ANUNCIADA" "$(ch "SELECT arrayStringConcat(groupArray(concat(id,':',toString(estado))),',') FROM (SELECT id, estado FROM actores FINAL WHERE emergencia_id='$E' ORDER BY id)")" "act-coop:RETIRADO,act-gob:VERIFICADO,act-ong:ANUNCIADO,act-priv:VERIFICADO"
+check "total vigente = solo actores verificados (ADICION - REDUCCION)" "$(ch "SELECT sum(total_delta) FROM cuadre_rubro WHERE emergencia_id='$E'")" "1900000000"
+check "v_facturas_estado: duplicada RECHAZADA y pago de la factura con sobreprecio bloqueado" "$(ch "SELECT arrayStringConcat(groupArray(concat(id,':',estado,':',toString(pago_bloqueado))),',') FROM (SELECT id, estado, pago_bloqueado FROM v_facturas_estado WHERE id IN ('fac-1001','fac-1001-dup','fac-over') ORDER BY id)")" "fac-1001:PAGADA:0,fac-1001-dup:RECHAZADA:1,fac-over:RECIBIDA:1"
+
+echo "== 5. idempotencia de inserts (insert_deduplication_token)"
+INS="INSERT INTO eventos_libro (id,emergencia_id,rubro,tipo,monto,ts,usuario,motivo) VALUES ('dd-1','dedup','ALB','ASIGNACION',1000,'2026-08-10 10:00:00','u','prueba')"
+for i in 1 2 3; do ch "$INS" async_insert=0 insert_deduplication_token=dd-1 >/dev/null; done
+check "sync: 3 inserts con el mismo token = 1 fila" "$(ch "SELECT count() FROM eventos_libro WHERE emergencia_id='dedup'")" "1"
+check "sync: la vista materializada tampoco duplica" "$(ch "SELECT sum(comprometido) FROM cuadre_rubro WHERE emergencia_id='dedup'")" "1000"
+INS2="${INS/dd-1/dd-2}"
+for i in 1 2; do ch "$INS2" async_insert=1 wait_for_async_insert=1 insert_deduplication_token=dd-2 >/dev/null; done
+check "async (default en 26.6): 2 inserts con el mismo token = 1 fila mas" "$(ch "SELECT count() FROM eventos_libro WHERE emergencia_id='dedup'")" "2"
+check "async: vista materializada consistente" "$(ch "SELECT sum(comprometido) FROM cuadre_rubro WHERE emergencia_id='dedup'")" "2000"
+ch "${INS/1000/9999}" async_insert=0 insert_deduplication_token=dd-1 >/dev/null
+check "mismo token con datos distintos: se descarta (por eso el token es el id del evento)" "$(ch "SELECT count() FROM eventos_libro WHERE emergencia_id='dedup' AND monto=9999")" "0"
+INS3="${INS/dd-1/dd-3}"
+ch "$INS3" async_insert=0 insert_deduplication_token=dd-3 >/dev/null
+check "otro token = fila nueva" "$(ch "SELECT count() FROM eventos_libro WHERE emergencia_id='dedup'")" "3"
+check "I0 ids repetidos = 0 tras los reintentos" "$(qs 13_integridad_libro "toString(valor)" emergencia_id=dedup | head -1)" "0"
+
+echo "== 6. constraints del libro"
+rej() { ch "$1" async_insert=0 2>&1 | grep -c "$2"; }
+check "monto negativo rechazado" "$(rej "INSERT INTO eventos_libro (id,emergencia_id,tipo,monto,ts,usuario,motivo) VALUES ('c1','x','PAGO',-5,now(),'u','m')" c_monto_no_negativo)" "1"
+check "sin quien/por que rechazado" "$(rej "INSERT INTO eventos_libro (id,emergencia_id,tipo,ts,usuario,motivo) VALUES ('c2','x','PAGO',now(),'','')" c_quien_y_porque)" "1"
+check "REPROGRAMACION que no suma 100 % rechazada" "$(rej "INSERT INTO eventos_libro (id,emergencia_id,tipo,ts,usuario,motivo,pesos) VALUES ('c3','x','REPROGRAMACION',now(),'u','m',map('A',500000))" c_pesos_suman_100)" "1"
+check "RECHAZO sin regla rechazado" "$(rej "INSERT INTO eventos_libro (id,emergencia_id,tipo,ts,usuario,motivo) VALUES ('c4','x','RECHAZO',now(),'u','m')" c_rechazo_con_regla)" "1"
+
+echo "== 7. I4b mira el estado del proveedor al asignar, no el de hoy"
+ch "INSERT INTO proveedor_senales (emergencia_id,nit,evaluacion_id,codigo,disparada,puntos,fuente,detalle,ts) VALUES
+  ('i4b','800','ev-1','S2',1,20,'RUES','validado al inicio','2026-01-01 10:00:00'),
+  ('i4b','800','ev-2','S2',1,20,'RUES','reevaluado','2026-06-01 10:00:00'),
+  ('i4b','800','ev-2','S7',1,40,'RUES','matricula sin renovar','2026-06-01 10:00:00')" >/dev/null
+ch "INSERT INTO proveedores (emergencia_id,nit,razon_social,fecha_inscripcion,estado,score,evaluacion_id,vinculos,version) VALUES ('i4b','800','P','2026-01-01','NO_VALIDADO',60,'ev-2',[],2)" >/dev/null
+ch "INSERT INTO eventos_libro (id,emergencia_id,rubro,tipo,monto,ts,usuario,motivo,proveedor_nit,asignacion_id) VALUES ('i4b-a1','i4b','ALB','ASIGNACION',10,'2026-02-01 10:00:00','u','asignada cuando estaba validado','800','i4b-a1')" async_insert=0 >/dev/null
+check "asignacion previa a la caida del proveedor no rompe I4b" "$(qs 13_integridad_libro "toString(anyIf(ok, invariante='I4b'))" emergencia_id=i4b)" "1"
+ch "INSERT INTO eventos_libro (id,emergencia_id,rubro,tipo,monto,ts,usuario,motivo,proveedor_nit,asignacion_id) VALUES ('i4b-a2','i4b','ALB','ASIGNACION',10,'2026-07-01 10:00:00','u','asignada ya NO_VALIDADO','800','i4b-a2')" async_insert=0 >/dev/null
+check "asignacion con el proveedor ya NO_VALIDADO rompe I4b" "$(qs 13_integridad_libro "anyIf(concat(toString(valor),' ',toString(ok)), invariante='I4b')" emergencia_id=i4b)" "1 0"
+
+echo "== 8. invariantes nuevas (regresion de los errores de logica)"
+L="INSERT INTO eventos_libro (id,emergencia_id,rubro,tipo,monto,ts,usuario,motivo,pesos,proveedor_nit,asignacion_id,factura_id,aprobaciones) VALUES"
+ch "INSERT INTO proveedores (emergencia_id,nit,razon_social,fecha_inscripcion,estado,score,vinculos,version) VALUES ('inv','P1','P','2026-01-01','VALIDADO',0,[],1)" >/dev/null
+ch "$L ('v-rep','inv','GLOBAL','REPROGRAMACION',0,'2026-01-01 09:00:00','u','m',map('A',500000,'RES',500000),'','','',[]),
+  ('v-add','inv','GLOBAL','ADICION',1000,'2026-01-01 09:00:00','u','m',map(),'','','',[]),
+  ('v-a1','inv','A','ASIGNACION',400,'2026-01-01 10:00:00','u','m',map(),'P1','v-a1','',[]),
+  ('v-red','inv','GLOBAL','REDUCCION',400,'2026-01-02 10:00:00','u','m',map(),'','','',[]),
+  ('v-sob','inv','A','SOBREGIRO',100,'2026-01-02 10:00:00','sistema','m',map(),'','','',[])" async_insert=0 >/dev/null
+check "I1: el sobregiro por recorte no rompe I1" "$(qs 13_integridad_libro "anyIf(toString(ok), invariante='I1')" emergencia_id=inv)" "1"
+ch "$L ('v-a2','inv','A','ASIGNACION',10,'2026-01-03 10:00:00','u','m',map(),'P1','v-a2','',[])" async_insert=0 >/dev/null
+check "I1: asignar sobre un rubro ya sobregirado SI rompe I1 (antes el SOBREGIRO lo eximia para siempre)" "$(qs 13_integridad_libro "anyIf(concat(entidad,' ',toString(ok)), invariante='I1')" emergencia_id=inv)" "v-a2 0"
+check "I5: v-a1 quedo en 80 % (1 firma basta), v-a2 sobre tope sin 2 firmas" "$(qs 13_integridad_libro "anyIf(entidad, invariante='I5')" emergencia_id=inv)" "v-a2"
+ch "$L ('v-a3','inv','RES','ASIGNACION',10,'2026-01-03 11:00:00','u','m',map(),'P1','v-a3','',['u','u2'])" async_insert=0 >/dev/null
+check "I5: reserva con 2 firmas distintas cumple" "$(qs 13_integridad_libro "anyIf(entidad, invariante='I5')" emergencia_id=inv)" "v-a2"
+ch "INSERT INTO facturas (id,emergencia_id,asignacion_id,nit,numero_factura,fecha_emision,total,ts) VALUES ('v-f1','inv','v-a1','OTRO','1','2026-01-04',300,'2026-01-04 10:00:00')" >/dev/null
+check "I4c: factura de otro NIT colgada de la asignacion de P1" "$(qs 13_integridad_libro "anyIf(entidad, invariante='I4c')" emergencia_id=inv)" "v-f1"
+ch "$L ('v-r1','inv','A','RECIBIDO',300,'2026-01-04 11:00:00','u','m',map(),'P1','v-a1','v-f1',[]),
+  ('v-r2','inv','A','RECIBIDO',150,'2026-01-04 11:00:00','u','m',map(),'P1','v-a2','v-f2',[]),
+  ('v-p1','inv','A','PAGO',350,'2026-01-04 12:00:00','u','m',map(),'P1','v-a1','v-f1',[])" async_insert=0 >/dev/null
+check "I2b: v-a2 (10) con 150 causado; el agregado del rubro (450 <= 410? no) lo ve, pero solo I2b dice cual" "$(qs 13_integridad_libro "anyIf(entidad, invariante='I2b')" emergencia_id=inv)" "v-a2"
+check "I3b: factura v-f1 pagada 350 con 300 causado" "$(qs 13_integridad_libro "anyIf(entidad, invariante='I3b')" emergencia_id=inv)" "v-f1"
+ch "INSERT INTO alertas (id,emergencia_id,regla,nivel,entidad_tipo,entidad_id,detalle,version,ts) VALUES ('al-v','inv','SOBREPRECIO','BLOQUEA','FACTURA','v-f1','retenida',1,'2026-01-04 10:30:00')" >/dev/null
+check "I6: pago de una factura con alerta BLOQUEA abierta" "$(qs 13_integridad_libro "anyIf(entidad, invariante='I6')" emergencia_id=inv)" "v-f1"
+ch "$L ('w-rep','wow','GLOBAL','REPROGRAMACION',0,'2026-01-01 09:00:00','u','m',map('A',1000000),'','','',[]),
+  ('w-add1','wow','GLOBAL','ADICION',100,'2026-01-01 09:00:00','u','m',map(),'','','',[]),
+  ('w-add2','wow','GLOBAL','ADICION',100,'2026-01-01 09:00:00','u','m',map(),'','','',[]),
+  ('w-a1','wow','A','ASIGNACION',150,'2026-01-01 09:00:00','u','m',map(),'','w-a1','',[])" async_insert=0 >/dev/null
+check "12 wow: dos ADICION con el mismo ts suman las dos (tope 200, no 100)" "$(qs 12_wow_cuadre_minuto_a_minuto "concat(toString(any(tope)),' ',any(estado))" emergencia_id=wow "desde=2026-01-01 09:00:00" "hasta=2026-01-01 09:00:00" paso_s=60 solo_cambios=0)" "200 ABIERTO"
+
+echo "== 9. agentes de control sobre contratos observados (db/agentes)"
+ch "INSERT INTO contratos_observados (id_contrato,nit_entidad,entidad,departamento,ciudad,estado_contrato,tipo_de_contrato,justificacion,unspsc,objeto,fecha_firma,persona_natural,proveedor_id,proveedor,valor,valor_facturado,valor_pagado) VALUES
+  ('k1','E1','Ent 1','Choco','Quibdo','Activo','Compraventa','Urgencia manifiesta','56101500','Suministro de carpas familiares lote 1','2026-08-11',0,'N1','Prov 1',10000000,0,0),
+  ('k2','E1','Ent 1','Choco','Quibdo','Activo','Compraventa','Urgencia manifiesta','56101500','Suministro de carpas familiares lote 1','2026-08-12',0,'N1','Prov 1',10050000,0,0),
+  ('k3','E1','Ent 1','Choco','Quibdo','Activo','Compraventa','Urgencia manifiesta','56101500','Suministro de colchonetas','2026-08-13',0,'N1','Prov 1',9000000,0,0),
+  ('k4','E1','Ent 1','Choco','Quibdo','Activo','Compraventa','Urgencia manifiesta','80111600','Apoyo a la gestion','2026-08-20',1,'PN-1','Persona natural',2000000,0,0),
+  ('k5','E1','Ent 1','Choco','Quibdo','Activo','Compraventa','Urgencia manifiesta','80111600','Apoyo a la gestion 2','2026-09-20',0,'N2','Prov 2',0,5000000,5000000),
+  ('k6','E1','Ent 1','Choco','Quibdo','Activo','Compraventa','Urgencia manifiesta','78101800','Transporte de ayudas','2026-10-01',0,'N3','Prov 3',1000000,0,0)" >/dev/null
+ag() { local f; f=$(ls "$ROOT"/db/agentes/$1_*.sql); ch "SELECT arrayStringConcat(arraySort(groupArray(concat(entidad_id,' ',toString(valor)))),',') FROM ($(cat "$f"))"; }
+check "C1 fraccionamiento: k3 completa 3 contratos en 7 dias" "$(ag C1)" "k3 3"
+check "C2 concentracion: Prov 1 tiene 91 % de E1 en 2026 (5 contratos con valor)" "$(ag C2)" "k2 0.9064"
+check "C3 posible duplicado: k2 repite objeto y valor (+0.5 %) de k1" "$(ag C3)" "k2 0"
+ch "INSERT INTO contratos_observados (id_contrato,nit_entidad,entidad,departamento,ciudad,estado_contrato,tipo_de_contrato,justificacion,unspsc,objeto,fecha_firma,persona_natural,proveedor_id,proveedor,valor)
+  SELECT concat('m', toString(number)), concat('EM', toString(number)), 'Ent', 'Choco', 'Quibdo', 'Activo', 'Compraventa', 'Urgencia manifiesta',
+         '50192100', 'Raciones', toDateTime64('2025-01-01', 3, 'UTC') + toIntervalDay(number * 40), 0, concat('M', toString(number)), 'Prov', if(number = 10, 12000000, 1000000)
+  FROM numbers(11)" >/dev/null
+check "C4 monto atipico: 12 M frente a mediana 1 M de 11 contratos del mismo UNSPSC" "$(ag C4)" "m10 12"
+check "C5 ejecucion: k5 publicado en 0 con 5 M facturado" "$(ag C5)" "k5 5000000"
+check "v_contratos: rubro sugerido por UNSPSC (56 -> ALB, 80 -> OTRO)" "$(ch "SELECT arrayStringConcat(groupArray(rubro_sugerido),',') FROM (SELECT rubro_sugerido FROM v_contratos WHERE id_contrato IN ('k1','k4') ORDER BY id_contrato)")" "ALB,OTRO"
+
+echo "== resultado: $((n-fail))/$n"
+exit $fail

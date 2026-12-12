@@ -1,0 +1,38 @@
+import type { Metadata } from "next";
+import { Geist, Geist_Mono } from "next/font/google";
+import Link from "next/link";
+import { GlassToaster } from "@/components/liquid-glass/glass-toast";
+import "./globals.css";
+
+const geistSans = Geist({
+  variable: "--font-geist-sans",
+  subsets: ["latin"],
+});
+
+const geistMono = Geist_Mono({
+  variable: "--font-geist-mono",
+  subsets: ["latin"],
+});
+
+export const metadata: Metadata = {
+  title: "Control previo · urgencia manifiesta",
+  description: "Índice de contratos de urgencia manifiesta y alertas de los agentes de control",
+};
+
+export default function RootLayout({ children }: LayoutProps<"/">) {
+  return (
+    <html
+      lang="es"
+      className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}
+    >
+      <body className="min-h-full flex flex-col">
+        <nav className="mx-auto flex w-full max-w-7xl gap-4 px-6 pt-4 text-sm">
+          <Link href="/cuadre" className="underline-offset-4 hover:underline">Cuadre y compuerta</Link>
+          <Link href="/" className="underline-offset-4 hover:underline">Contratos de urgencia manifiesta</Link>
+        </nav>
+        {children}
+        <GlassToaster side="bottom" align="end" title="Veredictos" labels={{ less: "Mostrar menos", clear: "Borrar" }} />
+      </body>
+    </html>
+  );
+}
