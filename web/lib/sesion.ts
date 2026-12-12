@@ -6,6 +6,7 @@
 import { cookies } from "next/headers";
 import { io } from "next/cache";
 import { cliente, q } from "./ch.ts";
+import { registrarRechazo, registrarRechazoAccion, type Pedido } from "./libro.ts";
 import { firmarSesion, leerSesion, tieneRol, verificarPin, type Rol, type RolAsignado } from "./permisos.ts";
 
 export type { Rol } from "./permisos.ts";
@@ -96,15 +97,22 @@ export async function alertaR1(a: { emergencia_id: string; usuario: string; rol?
   });
 }
 
-// Exige que haya sesión y que el usuario tenga `rol` en `emergencia_id` (o en '*'). Si no, registra la alerta R1
-// y lanza Rechazo con el motivo. `accion` (opcional) nombra lo que se intentó, para la alerta.
-export async function exigir(rol: Rol, emergencia_id: string, accion: string = `acción que requiere ${rol}`): Promise<Usuario> {
+// Exige que haya sesión y que el usuario tenga `rol` en `emergencia_id` (o en '*'). Si no: alerta R1 + RECHAZO R1 en el
+// libro (regla 5: lo bloqueado también queda en el libro, sin importar quién llame) y lanza Rechazo con el motivo.
+// `accion` nombra lo que se intentó. `pedido`, si la acción mueve plata, da monto/rubro/tipo al RECHAZO.
+export async function exigir(
+  rol: Rol, emergencia_id: string, accion: string = `acción que requiere ${rol}`, pedido?: (usuario: string) => Pedido,
+): Promise<Usuario> {
   const u = await usuarioActual();
   if (u && tieneRol(u.roles, rol, emergencia_id)) return u;
+  const quien = u?.id ?? "anonimo";
   const tiene = u?.roles.map((r) => `${r.rol}@${r.emergencia_id}`).join(", ") || "ninguno";
   const detalle = u
     ? `${u.id} intentó «${accion}» en ${emergencia_id}: requiere rol ${rol}; tiene ${tiene}`
     : `Sin sesión: «${accion}» en ${emergencia_id} requiere ingresar con rol ${rol}`;
-  await alertaR1({ emergencia_id, usuario: u?.id ?? "anonimo", rol, accion, detalle });
-  throw new Rechazo(u ? `requiere rol ${rol} en ${emergencia_id}; ${u.id} tiene ${tiene}` : `ingresá con un usuario con rol ${rol} para ${accion}`);
+  const motivo = u ? `requiere rol ${rol} en ${emergencia_id}; ${u.id} tiene ${tiene}` : `ingresá con un usuario con rol ${rol} para ${accion}`;
+  await alertaR1({ emergencia_id, usuario: quien, rol, accion, detalle });
+  if (pedido) await registrarRechazo(pedido(quien), "R1", motivo);
+  else await registrarRechazoAccion({ emergencia_id, usuario: quien, accion, regla: "R1", motivo });
+  throw new Rechazo(motivo);
 }
