@@ -1,5 +1,5 @@
 import { Suspense } from "react";
-import { q } from "@/lib/ch";
+import { q } from "@/lib/ch.ts";
 
 // Agentes de control de observación (db/agentes, docs/AGENTES_CONTROL.md). Etiquetas, no umbrales:
 // los números de cada regla salen de `parametros` y vienen en cada alerta (valor / umbral / detalle).
