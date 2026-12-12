@@ -24,7 +24,11 @@ Hackathon PNUD × ClickHouse, reto "Reconstrucción". Leé `README.md`, `docs/PL
 | Esquema y consultas | `clickhouse-best-practices` (citar la regla) |
 | Gráficas del cuadre y KPIs | `dataviz` |
 | Pulido visual y revisión de UX | `impeccable` |
-| Patrones de React y Next | `vercel:react-best-practices` |
+| Patrones de React y Next | `vercel:react-best-practices`, `nextjs-app-router-patterns` |
+| Arquitectura general, límites entre módulos | `engineering:architecture`, `engineering:system-design`, `mattpocock-skills:codebase-design` |
+| Contextos y lenguaje del dominio (libro, rubro, cupo) | `domain-driven-design`, `mattpocock-skills:domain-modeling` |
+| Contratos de API y server actions | `api-and-interface-design` |
+| Registrar decisiones (ADR en `docs/adr/`) | `architecture-decision-records` |
 
 ## Router de tareas → agente
 
