@@ -28,6 +28,8 @@ pares AS (
         SELECT item_catalogo, factura_id, precio_unitario FROM factura_items
         WHERE emergencia_id = {emergencia_id:String}
           AND factura_id NOT IN (SELECT factura_id FROM eventos_libro WHERE emergencia_id = {emergencia_id:String} AND tipo = 'RECHAZO' AND factura_id != '')
+          -- solo facturas cargadas hasta as_of: reconstruir una alerta a una fecha no puede mirar el futuro
+          AND factura_id IN (SELECT id FROM facturas WHERE emergencia_id = {emergencia_id:String} AND ts <= {as_of:DateTime64(3, 'UTC')})
     ) AS o ON o.item_catalogo = c.item
     WHERE o.factura_id != c.factura_id
 ),

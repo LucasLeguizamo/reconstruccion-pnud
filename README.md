@@ -2,11 +2,19 @@
 
 > **¿Cómo validar el gasto de una emergencia _antes_ de asignar los recursos, y no cuando el dinero ya se giró?**
 
-Repo de planeación para el hackathon. Todavía sin código: solo el plan, los parámetros y el equipo de agentes expertos que lo van a construir.
+Repo del hackathon: plan, parámetros, esquema ClickHouse con su verificación (`db/`), agentes de control sobre contratos de urgencia manifiesta y la app (`web/`).
+
+```bash
+db/apply.sh && db/ingesta_secop.sh && db/agentes/correr.sh   # esquema, índice SECOP, alertas
+bash db/test/verificar.sh                                    # 66 chequeos en una base temporal
+cd web && npm i && npm run dev                                 # http://localhost:3000
+```
 
 ## Tesis en una línea
 
 Un **libro de compromisos** donde ningún peso sale sin pasar por una compuerta: proveedor validado → cupo del rubro disponible → reserva. Factura y pago solo existen colgados de una reserva previa. ClickHouse guarda cada movimiento y calcula el cuadre de cada rubro en tiempo real.
+
+**Enfoque híbrido:** descubrimos procesos y contratos públicos automáticamente; las entidades pueden aplicar el control previo desde nuestra app o mediante una API en sus sistemas. El modelo ayuda a extraer y comparar; las decisiones siguen reglas y evidencia. Ver [SPEC §1.2](docs/SPEC.md) y [marco de precios](docs/CONTROL_PRECIOS.md).
 
 ## Rúbrica del reto (pesos oficiales)
 
@@ -26,6 +34,11 @@ CLAUDE.md               ← reglas para los agentes + router de tareas
 docs/SPEC.md            ← spec alineada al reto real (manda sobre PLAN)
 docs/PLAN.md            ← plan óptimo: alcance, arquitectura, cronograma, guion de demo
 docs/PARAMETROS.md      ← todos los números: rubros, topes, umbrales, scores
+docs/CONTROL_PRECIOS.md ← observación externa, modelo, comparables y revisión de precios
+docs/AGENTES_CONTROL.md ← agentes de control: qué vigila cada uno, modo y hoja de ruta
+docs/SCHEMA.md          ← esquema ClickHouse, invariantes, observación externa
+db/                     ← schema.sql, consultas, ingesta SECOP, agentes, verificar.sh
+web/                    ← app Next.js: alertas de afectados + índice de contratos
 .claude/agents/         ← el set de expertos (7 agentes)
 ```
 

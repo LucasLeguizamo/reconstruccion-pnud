@@ -89,24 +89,26 @@ Evento `ADICION(monto)` o `REDUCCION(monto)` sobre la emergencia:
 | `dup_similitud_items` | 0.80 |
 | `fracc_ventana_dias` | 7 |
 | `fracc_min_facturas` | 3 |
+| `fracc_umbral_cop` | 20.000.000 (≈ USD 5.000, tope de micro-compra del PNUD; valor de demo, pendiente de calibrar) |
+| `fracc_banda_debajo` | 0.30 («justo por debajo» = cada factura en [umbral × 0,70, umbral)) |
 
 ## 4. Sobreprecio
 
-Se compara el **precio unitario** de cada ítem (normalizado a unidad y catálogo) contra una referencia.
+Se compara el **precio unitario** de cada ítem (normalizado a unidad y catálogo) contra una referencia. La política objetivo aplica las condiciones de evidencia de [CONTROL_PRECIOS.md](CONTROL_PRECIOS.md) y §13 antes de usar estos umbrales. Son valores de demo, pendientes de calibración; no límites legales ni prueba de corrupción.
 
-**Referencia, en orden de preferencia:**
-1. Mediana del mismo ítem en esta emergencia (si hay `n ≥ 5` observaciones).
+**Referencia, en orden de preferencia entre cohortes elegibles:**
+1. Mediana del mismo ítem en esta emergencia (si hay `n ≥ n_min_mediana_local` observaciones comparables y se cumplen diversidad, vigencia y calidad de §13). Excluir solicitud evaluada y observaciones del mismo proveedor o grupo conocido.
 2. Precio de referencia de SECOP I/II (vía Croma `secop/contracts-search`) para el ítem (últimos 12 meses, ajustado a la región si hay datos).
-3. Precio techo cargado manualmente en el catálogo.
+3. Precio techo cargado manualmente en el catálogo, con responsable, soporte, alcance y vigencia. Es un límite de política, no una observación de mercado. Si no hay referencia elegible: `SIN_REFERENCIA`, revisión humana.
 
 **Reglas:**
 
 | Nivel | Criterio |
 |---|---|
 | 🟡 alerta | precio > referencia × 1.20 **o** z-robusto > 2 |
-| 🔴 bloquea pago | precio > referencia × 1.50 **o** z-robusto > 3.5 |
+| 🔴 retiene para revisión | precio > referencia × 1.50 **o** z-robusto > 3.5; solo con evidencia elegible. En control integrado retiene aprobación/pago hasta resolución autorizada; en observación externa emite alerta |
 
-`z_robusto = (precio − mediana) / (1.4826 × MAD)`
+Política objetivo: `z_robusto = (precio − referencia_ajustada) / (precio_mad_escala × MAD_ajustado)`, donde `referencia_ajustada = mediana × factor_emergencia_aprobado` y `MAD_ajustado = MAD × factor_emergencia_aprobado`. Con MAD nulo no hay z; un techo se evalúa por su propia política sin z. La consulta SQL de demo aún requiere alineación con esta definición.
 
 | Parámetro | Valor |
 |---|---|
@@ -116,7 +118,7 @@ Se compara el **precio unitario** de cada ítem (normalizado a unidad y catálog
 | `z_bloqueo` | 3.5 |
 | `n_min_mediana_local` | 5 |
 | `ventana_referencia_meses` | 12 |
-| `prima_emergencia` | 1.10 (tolerancia extra aceptada por urgencia; se aplica a la referencia antes de comparar) |
+| `prima_emergencia` | 1.10 (factor máximo de demo; solo con justificación aprobada y sin costos ya incluidos; por defecto efectivo = 1.00) |
 
 Toda alerta muestra **el número**: "Carpa 4 personas a $1.850.000; mediana $980.000 (+89 %)". El jurado tiene que entender la alerta sin explicación.
 
@@ -152,6 +154,7 @@ La inscripción sigue abierta toda la emergencia; quien se inscribe tarde queda 
 | `s4_multiplo` | 5 (monto pedido > 5× su mayor contrato) |
 | `s6_concentracion` | 0.30 |
 | `score_alerta_min` / `score_no_validado_min` | 30 / 60 (el score se topa en 100) |
+| `aprobaciones_proveedor_alerta` | 2 (firmas para asignar a un proveedor `VALIDADO_CON_ALERTA`) |
 | `dias_inscripcion_temprana` | 30 (desde la declaratoria) |
 | `monto_max_temprano` | 10 % del tope del rubro por asignación |
 | `monto_max_tardio` | 3 % del tope del rubro por asignación |
@@ -219,7 +222,7 @@ Sin soporte el compromiso queda `ANUNCIADO`: se muestra, pero no suma al total v
 
 ## 12. Convenciones del esquema (`db/schema.sql`)
 
-Cada clave de este documento vive en la tabla `parametros` (append-only, versionada); `db/schema.sql` siembra los valores por defecto como versión 1 con `emergencia_id = '*'`. Cambiar un valor = insertar una fila con `version` mayor; una fila con `emergencia_id` propio gana sobre la global.
+Las claves implementadas viven en la tabla `parametros` (append-only, versionada); las nuevas de §13 están pendientes de migración y no se asumen activas. Para las implementadas, `db/schema.sql` siembra los valores por defecto como versión 1 con `emergencia_id = '*'`. Cambiar un valor = insertar una fila con `version` mayor; una fila con `emergencia_id` propio gana sobre la global.
 
 | Convención | Valor |
 |---|---|
@@ -230,3 +233,53 @@ Cada clave de este documento vive en la tabla `parametros` (append-only, version
 | Tope en COP | `floor(total_vigente × peso_ppm / 1.000.000)`; la suma de topes puede diferir del total en unos pocos pesos por redondeo |
 | Rubro con tope 0 | uso = 100 % (`BLOQUEADO`); no es una división por cero |
 | MAD = 0 | no hay z-robusto; se decide solo por razón contra la referencia |
+
+
+## 13. Política objetivo de supervisión de precios e ingesta (pendiente de implementar)
+
+Valores iniciales propuestos para ensayo, sin calibración con casos reales. La confianza del modelo es una señal auxiliar, no una probabilidad certificada ni habilitación de bloqueo. Las condiciones documentales y la calidad de la cohorte son obligatorias.
+
+| Parámetro | Valor propuesto | Uso |
+|---|---|---|
+| `ingesta_intervalo_horas` | 24 | consulta programada; no implica frescura de la fuente |
+| `ingesta_solape_dias` | 7 | releer para capturar cambios; además conciliación histórica periódica |
+| `ingesta_conciliacion_dias` | 30 | barrido del alcance completo configurado, para cambios fuera del solape |
+| `referencia_min_proveedores` | 3 | proveedores/grupos independientes conocidos por cohorte de mercado |
+| `referencia_min_entidades` | 2 | diversidad de compradores en cohorte externa |
+| `referencia_max_participacion_proveedor` | 0.40 | máximo de observaciones por proveedor/grupo; si se supera, degradar evidencia |
+| `referencia_antiguedad_max_dias` | 90 | elegibilidad automática; ampliar requiere soporte y revisión |
+| `referencia_min_observaciones_externas` | 5 | líneas comparables, no cabeceras ni duplicados |
+| `precio_min_materialidad_cop` | 1000000 | prioridad alta por exposición estimada; nunca suprime la alerta por razón |
+| `precio_aprobadores_excepcion` | 2 | responsables distintos; solicitante no aprueba su excepción |
+| `precio_revision_objetivo_horas` | 4 | objetivo operativo demo; al vencer escala, nunca libera automáticamente |
+| `precio_muestreo_aprobados` | 0.10 | muestra aleatoria auditada para medir falsos negativos |
+| `precio_prima_base` | 1.00 | factor efectivo sin justificación adicional |
+| `precio_mad_escala` | 1.4826 | escala del z robusto definido en §4 |
+
+La ventana histórica de §4 sirve para buscar candidatos. La antigüedad máxima de esta sección limita su uso automático sin ajuste documentado. Una sola cohorte externa puede bastar si cumple todos los mínimos; si local y externa discrepan sobre el nivel de decisión, se requiere revisión. Un techo aprobado vigente puede retener por política aunque falte cohorte de mercado, identificándolo como tal.
+
+
+## 14. Agentes de control sobre contratos observados
+
+Corren sobre el índice de contratos de urgencia manifiesta de SECOP II (`contratos_observados`, observación externa de SPEC §1.2). **Solo alertan**: nunca bloquean ni crean eventos en el libro. Valores de demo, sin calibrar. Diseño en [AGENTES_CONTROL.md](AGENTES_CONTROL.md).
+
+| Regla | Criterio |
+|---|---|
+| C1 — Fraccionamiento | misma entidad + proveedor, ≥ `oc_fracc_min_contratos` contratos firmados en `oc_fracc_ventana_dias` |
+| C2 — Concentración | un proveedor > `oc_concentracion` del valor de urgencia de una entidad en un año, si esta firmó ≥ `oc_concentracion_min_contratos` |
+| C3 — Posible duplicado | misma entidad + proveedor, valor dentro de ± `dup_tolerancia_total` (§3), ≤ `oc_dup_ventana_dias` entre firmas y `ngramDistance` del objeto ≤ `oc_dup_distancia_objeto` |
+| C4 — Monto atípico | valor **total** > `oc_monto_multiplo` × mediana del mismo código UNSPSC, con ≥ `oc_monto_min_n` contratos. No es precio unitario |
+| C5 — Ejecución sobre lo contratado | facturado o pagado > valor del contrato (invariantes 2–3 vistas desde fuera); sin umbral |
+
+| Parámetro | Valor |
+|---|---|
+| `oc_fracc_ventana_dias` | 7 |
+| `oc_fracc_min_contratos` | 3 |
+| `oc_concentracion` | 0.30 |
+| `oc_concentracion_min_contratos` | 5 |
+| `oc_dup_ventana_dias` | 30 |
+| `oc_dup_distancia_objeto` | 0.15 |
+| `oc_monto_multiplo` | 5 |
+| `oc_monto_min_n` | 10 |
+
+El rubro sugerido de cada contrato sale del segmento UNSPSC (tabla `unspsc_rubro`, p. ej. 50 → ALI, 42/51/85 → SAL, 78/15 → LOG); lo que no mapea queda `OTRO`.

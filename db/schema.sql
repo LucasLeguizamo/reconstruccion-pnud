@@ -551,6 +551,8 @@ FROM values('clave String, valor_num Decimal(18, 6), valor_txt String, unidad St
     ('dup_similitud_items', 0.80, '', 'ratio', '§3'),
     ('fracc_ventana_dias', 7, '', 'dias', '§3'),
     ('fracc_min_facturas', 3, '', 'facturas', '§3'),
+    ('fracc_umbral_cop', 20000000, '', 'COP', '§3'),
+    ('fracc_banda_debajo', 0.30, '', 'ratio', '§3'),
     ('sobreprecio_alerta', 1.20, '', 'ratio', '§4'),
     ('sobreprecio_bloqueo', 1.50, '', 'ratio', '§4'),
     ('z_alerta', 2.0, '', 'z', '§4'),
@@ -571,6 +573,7 @@ FROM values('clave String, valor_num Decimal(18, 6), valor_txt String, unidad St
     ('s8_puntos', 100, '', 'puntos', '§5'),
     ('score_alerta_min', 30, '', 'puntos', '§5'),
     ('score_no_validado_min', 60, '', 'puntos', '§5'),
+    ('aprobaciones_proveedor_alerta', 2, '', 'firmas', '§5'),
     ('dias_inscripcion_temprana', 30, '', 'dias', '§5'),
     ('monto_max_temprano', 0.10, '', 'ratio', '§5'),
     ('monto_max_tardio', 0.03, '', 'ratio', '§5'),
@@ -582,8 +585,84 @@ FROM values('clave String, valor_num Decimal(18, 6), valor_txt String, unidad St
     ('croma_cache_ttl_horas', 24, '', 'horas', '§11'),
     ('croma_creditos_tope_demo', 1000, '', 'creditos', '§11'),
     ('croma_per_page', 100, '', 'registros', '§11'),
-    ('croma_monto_controles_completos', 0.05, '', 'ratio', '§11'))
+    ('croma_monto_controles_completos', 0.05, '', 'ratio', '§11'),
+    ('oc_fracc_ventana_dias', 7, '', 'dias', '§14'),
+    ('oc_fracc_min_contratos', 3, '', 'contratos', '§14'),
+    ('oc_concentracion', 0.30, '', 'ratio', '§14'),
+    ('oc_concentracion_min_contratos', 5, '', 'contratos', '§14'),
+    ('oc_dup_ventana_dias', 30, '', 'dias', '§14'),
+    ('oc_dup_distancia_objeto', 0.15, '', 'ratio', '§14'),
+    ('oc_monto_multiplo', 5, '', 'veces', '§14'),
+    ('oc_monto_min_n', 10, '', 'contratos', '§14'))
 WHERE clave NOT IN (SELECT clave FROM parametros WHERE emergencia_id = '*' AND version = 1);
 
 -- Catalogo minimo de rubros de la demo se carga por emergencia desde la app o la
 -- semilla (los 6 codigos de PARAMETROS §1: AGUA, ALB, SAL, ALI, LOG, RES).
+
+-- -----------------------------------------------------------------------------
+-- contratos_observados  (OBSERVACION EXTERNA, SPEC 1.2)
+-- Indice de contratos de urgencia manifiesta de SECOP II (datos abiertos jbjy-vk9h).
+-- Vive FUERA del libro: importar un contrato no crea ADICION, ASIGNACION ni PAGO.
+-- ReplacingMergeTree(ingestado_ts): reingestar no duplica, gana la ultima lectura.
+-- Ley 1581: si el proveedor es persona natural no se guarda nombre ni cedula, solo
+-- un hash (proveedor_id = PN-...). La fuente ya los publica, pero el tablero no muestra personas.
+-- -----------------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS contratos_observados
+(
+    id_contrato          String,
+    proceso_de_compra    String DEFAULT '',
+    nit_entidad          String,
+    entidad              String,
+    departamento         LowCardinality(String),
+    ciudad               LowCardinality(String),
+    estado_contrato      LowCardinality(String),
+    tipo_de_contrato     LowCardinality(String),
+    justificacion        LowCardinality(String),
+    unspsc               String DEFAULT '',             -- 8 digitos, sin el prefijo V1.
+    objeto               String,
+    fecha_firma          Nullable(DateTime64(3, 'UTC')),
+    fecha_fin            Nullable(DateTime64(3, 'UTC')),
+    persona_natural      UInt8,
+    proveedor_id         String,                        -- NIT, o PN-hash si es persona natural
+    proveedor            String,                        -- razon social, o 'Persona natural'
+    valor                Int64,
+    valor_facturado      Int64 DEFAULT 0,
+    valor_pagado         Int64 DEFAULT 0,
+    url                  String DEFAULT '',
+    fuente               LowCardinality(String) DEFAULT 'SECOP_II_DATOS_ABIERTOS',
+    ingestado_ts         DateTime64(3, 'UTC') DEFAULT now64(3)
+)
+ENGINE = ReplacingMergeTree(ingestado_ts)
+ORDER BY id_contrato;
+
+-- -----------------------------------------------------------------------------
+-- unspsc_rubro: segmento UNSPSC (2 digitos) a rubro de respuesta. Lo que no mapea es OTRO
+-- (gestion, servicios profesionales...), y eso es justo lo que el agente C6 senala.
+-- ReplacingMergeTree(version) para corregir el mapa sin UPDATE.
+-- -----------------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS unspsc_rubro
+(
+    segmento   String,
+    rubro      LowCardinality(String),
+    nombre     String,
+    version    UInt64
+)
+ENGINE = ReplacingMergeTree(version)
+ORDER BY segmento;
+
+INSERT INTO unspsc_rubro (segmento, rubro, nombre, version)
+SELECT segmento, rubro, nombre, 1
+FROM values('segmento String, rubro String, nombre String',
+    ('40', 'AGUA', 'Sistemas de distribucion y acondicionamiento'), ('47', 'AGUA', 'Limpieza y tratamiento de agua'),
+    ('30', 'ALB', 'Estructuras y componentes de construccion'), ('49', 'ALB', 'Camping y recreacion (carpas)'),
+    ('52', 'ALB', 'Enseres domesticos'), ('56', 'ALB', 'Muebles y mobiliario'), ('72', 'ALB', 'Servicios de construccion'), ('95', 'ALB', 'Terrenos y edificaciones'),
+    ('41', 'SAL', 'Equipo de laboratorio'), ('42', 'SAL', 'Equipo medico'), ('51', 'SAL', 'Medicamentos'), ('85', 'SAL', 'Servicios de salud'),
+    ('50', 'ALI', 'Alimentos y bebidas'), ('90', 'ALI', 'Servicios de alimentacion'),
+    ('15', 'LOG', 'Combustibles'), ('24', 'LOG', 'Manejo de materiales'), ('25', 'LOG', 'Vehiculos'), ('78', 'LOG', 'Transporte y almacenamiento'))
+WHERE segmento NOT IN (SELECT segmento FROM unspsc_rubro);
+
+-- v_contratos: indice con el rubro sugerido por el segmento UNSPSC.
+CREATE VIEW IF NOT EXISTS v_contratos AS
+SELECT c.*, if(u.rubro = '', 'OTRO', u.rubro) AS rubro_sugerido
+FROM (SELECT * FROM contratos_observados FINAL) AS c
+LEFT JOIN (SELECT segmento, rubro FROM unspsc_rubro FINAL) AS u ON u.segmento = substring(c.unspsc, 1, 2);
