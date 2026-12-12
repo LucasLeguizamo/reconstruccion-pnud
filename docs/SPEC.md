@@ -123,7 +123,7 @@ Test de propiedades: secuencias aleatorias de eventos → después de cada uno, 
 
 ### F2 — Actores, proveedores, factura y recibido (~20 %)
 1. **Actores** (pieza 1): perfil, tipo (público/privado/ONG/cooperante), rol, compromiso con soporte. Público: soporte obligatorio (CDP o acto). Privado: voluntario; sin soporte = "anunciado", no suma al total vigente.
-2. **Proveedor**: subir RUT/certificado → Claude extrae NIT, razón social, CIIU, fecha de matrícula, rep. legal, beneficiarios finales → mock RUES confirma → score (PARAMETROS §5) → `VALIDADO` / `CON_ALERTA` / `NO_VALIDADO`. Inscripción siempre abierta; la tardía tiene monto máximo menor.
+2. **Proveedor**: subir RUT/certificado → Claude extrae NIT, razón social, CIIU, fecha de matrícula, rep. legal, beneficiarios finales → RUES vía Croma confirma (mock si falla) → score (PARAMETROS §5) → `VALIDADO` / `CON_ALERTA` / `NO_VALIDADO`. Inscripción siempre abierta; la tardía tiene monto máximo menor.
 3. **Factura**: subir XML/PDF → Claude extrae encabezado e ítems → mock DIAN valida CUFE → reglas D1–D5 y sobreprecio **antes** de aceptar.
 4. **Recibido**: quién, cuándo, dónde, cantidades, foto/firma. Sin recibido no hay causado ni pago.
 
