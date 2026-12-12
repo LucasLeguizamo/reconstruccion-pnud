@@ -17,7 +17,7 @@ Hay dos modos (SPEC §1.2). La diferencia se dice siempre:
 | **Integridad del libro** | integrado | I0–I6 + IMV (`13_integridad_libro.sql`) | `eventos_libro`, `facturas`, `alertas` | consulta hecha. Falta correrla tras cada evento y alertar si algo da `ok = 0` |
 | **Factura** | integrado | D1 CUFE · D2 NIT+número · D3 archivo · D4 casi duplicado · D5 fraccionamiento · sobreprecio | factura cargada (modo compuerta: `factura_id`) | consultas hechas (`04`–`08`, `16`). Falta la compuerta que las llame antes de aceptar |
 | **Proveedor** | ambos | S1–S8 (PARAMETROS §5) | Croma `secop/profile` (1 cr.), RUES (10 cr.), Contraloría/Procuraduría (10 + 10) | score y desglose hechos (`14`). Falta el mapa rubro → CIIU (S2) y correrlo sobre los proveedores que ya tienen alerta C1–C5 |
-| **Cupo** | integrado | tope, semáforo, firmas, monto máximo por inscripción (PARAMETROS §2 y §5) | solicitud de asignación | lectura hecha (`03`). Falta `evaluar()` y la cola por emergencia (F1) |
+| **Cupo** | integrado | proveedor validado · tope y semáforo · monto máximo por inscripción · firmas · recorte con reserva primero · desbloqueo al adicionar (PARAMETROS §2 y §5) | asignación, adición, recorte | **hecho**: `web/lib/compuerta.ts` (`evaluar()` pura) + `web/lib/libro.ts` (cola por emergencia), pantalla `/cuadre` |
 | **Vinculación a la emergencia** | observación | objeto, lugar de ejecución y fechas → `CANDIDATO` / `CONFIRMADO` / `DESCARTADO` | `contratos_observados` + declaratoria | pendiente. El índice ya trae `rubro_sugerido` por UNSPSC |
 
 ## Ciclo del agente de observación
@@ -35,7 +35,7 @@ Primera corrida, 12 dic 2026: 9.295 contratos indexados, 1.173 con alerta. C1 = 
 
 1. **Hecho.** Observación de urgencia manifiesta (C1–C5) y la app que lista a los afectados.
 2. Agente de proveedor sobre los NIT con alerta C1–C5: `secop/profile` (1 crédito) da S3, S4 y S8. RUES solo si el contrato pasa `croma_monto_controles_completos`. Presupuesto en PARAMETROS §11.
-3. Compuerta `evaluar()` + cola: los agentes de cupo y de factura pasan de consulta a decisión (`RECHAZO` en el libro). F1, no se recorta.
+3. **Hecho (cupo).** Compuerta `evaluar()` + cola por emergencia; todo rechazo queda como `RECHAZO` en el libro. Falta la compuerta de factura (D1–D5, sobreprecio, recibido, pago).
 4. El agente de integridad corre tras cada evento: si alguna invariante cae, se alerta en el tablero.
 5. Vinculación a la emergencia y precios por línea según CONTROL_PRECIOS.
 

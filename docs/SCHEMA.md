@@ -94,7 +94,7 @@ Verificado en 26.6.1.2708 sobre `SharedMergeTree` (`db/test/verificar.sh`, secci
 
 ## Consistencia de lectura de la compuerta
 
-`03_disponible_rubro.sql` lee `cuadre_rubro`, que la vista materializada llena en el mismo `INSERT`. Con una sola réplica o la misma sesión no hay nada más que hacer. Si la app lee de otro nodo que el que escribió, la doc de Cloud recomienda `SYSTEM SYNC REPLICA … LIGHTWEIGHT` y, como último recurso, `select_sequential_consistency = 1` (carga extra sobre Keeper). El chequeo de cupo **no** se hace solo en SQL: lo serializa la compuerta.
+`03_disponible_rubro.sql` lee `cuadre_rubro`, que la vista materializada llena en el mismo `INSERT`. Con una sola réplica o la misma sesión no hay nada más que hacer. Si la app lee de otro nodo que el que escribió, la doc de Cloud recomienda `SYSTEM SYNC REPLICA … LIGHTWEIGHT` y, como último recurso, `select_sequential_consistency = 1` (carga extra sobre Keeper). El chequeo de cupo **no** se hace solo en SQL: lo serializa la compuerta (`web/lib/libro.ts`): cola por emergencia, lecturas con `select_sequential_consistency = 1`, un `INSERT` por operación con `insert_deduplication_token` = id del pedido y consulta del id antes de reenviar. `web/test/cola.test.ts`: 50 asignaciones simultáneas → pasan exactamente las 20 que caben; sin la cola pasan las 50.
 
 ## Ley 1581
 

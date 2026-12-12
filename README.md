@@ -6,8 +6,10 @@ Repo del hackathon: plan, parámetros, esquema ClickHouse con su verificación (
 
 ```bash
 db/apply.sh && db/ingesta_secop.sh && db/agentes/correr.sh   # esquema, índice SECOP, alertas
-bash db/test/verificar.sh                                    # 66 chequeos en una base temporal
-cd web && npm i && npm run dev                                 # http://localhost:3000
+db/apply.sh pnud db/semilla_demo.sql                         # emergencia sismo-demo para /cuadre
+bash db/test/verificar.sh                                    # 67 chequeos SQL en una base temporal
+cd web && npm i && npm test && npm run test:cola             # compuerta pura + 50 asignaciones simultáneas
+npm run dev                                                  # http://localhost:3000/cuadre y /
 ```
 
 ## Tesis en una línea
