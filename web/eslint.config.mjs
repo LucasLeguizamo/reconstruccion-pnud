@@ -12,6 +12,8 @@ const eslintConfig = defineConfig([
     "out/**",
     "build/**",
     "next-env.d.ts",
+    // Vendored Liquid Glass UI: installed byte for byte, never edited.
+    "components/liquid-glass/**",
   ]),
 ]);
 
