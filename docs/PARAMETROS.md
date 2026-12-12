@@ -396,16 +396,16 @@ Se rechaza en el servidor y cada rechazo queda como alerta regla `R1` (nivel `BL
 
 Producción (propuesta, ADR 0002): OIDC con Microsoft Entra ID vía Better Auth; roles desde `roles_asignados`, no desde grupos del IdP; MFA obligatorio para `APROBADOR`, `PAGADOR` y `SUPERVISOR`; segunda firma desde la sesión propia del aprobador por cola de pendientes.
 
-## 18. Lectura pública y API para agentes (pendiente de implementar)
+## 18. Lectura pública y API para agentes
 
 Decisión en [ADR 0003](adr/0003-lectura-publica-y-api-para-agentes.md). API JSON de solo lectura `/api/v1/*`, `/api/v1/openapi.json` y `/llms.txt`; MCP de solo lectura después, sobre la misma API. Lo público solo lee ClickHouse y nunca llama a Croma. PII oculta (teléfono, email, dirección, documento, nombre de persona natural, representante legal; `pin_hash` nunca); NIT y razón social visibles; personas como rol + id.
 
-Valores sin fijar: se definen al implementar, con medición, antes de publicar la API.
+Valores operativos de demo, implementados en `web/lib/publico/` (PR #12); recalibrar con medición antes de publicar en producción.
 
-| Parámetro | Valor propuesto | Uso |
+| Parámetro | Valor de demo | Uso |
 |---|---|---|
-| `api_limite_por_defecto` | sin fijar | filas por página si no se pide `limite` |
-| `api_limite_max` | sin fijar | máximo de `limite`; un pedido mayor se recorta al máximo |
-| `api_rate_limit_ip_por_minuto` | sin fijar | pedidos por IP; excedido → `429` con `Retry-After` (memoria en demo, Vercel Firewall en producción) |
-| `api_max_filas_consulta` | sin fijar | `max_result_rows` de ClickHouse en consultas públicas |
-| `api_max_segundos_consulta` | sin fijar | `max_execution_time` de ClickHouse; excedido → `503` |
+| `api_limite_por_defecto` | 100 | filas por página si no se pide `limite` |
+| `api_limite_max` | 500 | máximo de `limite`; un pedido mayor se recorta al máximo |
+| `api_rate_limit_ip_por_minuto` | 60 | pedidos por IP; excedido → `429` con `Retry-After` (memoria en demo, Vercel Firewall en producción) |
+| `api_max_filas_consulta` | 5000 | `max_result_rows` de ClickHouse en consultas públicas |
+| `api_max_segundos_consulta` | 10 | `max_execution_time` de ClickHouse; excedido → `503` |
