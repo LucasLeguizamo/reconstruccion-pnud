@@ -1,6 +1,6 @@
 # SCHEMA — ClickHouse
 
-Base `pnud`, ClickHouse Cloud **26.6.1.2708** (motor por defecto `SharedMergeTree`). Todo sale de `db/schema.sql`, idempotente: `db/apply.sh [base]`. Verificación completa: `db/test/verificar.sh` (crea `pnud_test`, corre las 15 consultas y la borra).
+Base `pnud`, ClickHouse Cloud **26.6.1.2708** (motor por defecto `SharedMergeTree`). Todo sale de `db/schema.sql`, idempotente: `db/apply.sh [base]`. Verificación completa: `db/test/verificar.sh` (crea `pnud_test`, corre las consultas, los agentes y los tests de regresión, 66/66, y la borra).
 
 ## Tablas y flujos
 
@@ -105,4 +105,21 @@ Verificado en 26.6.1.2708 sobre `SharedMergeTree` (`db/test/verificar.sh`, secci
 - Append-only es convención del esquema, no se impone por motor: falta un usuario de la app con solo `INSERT`/`SELECT` sobre `eventos_libro` (sin `ALTER`). Se hace con `CREATE USER` y `GRANT` en la cuenta de Cloud.
 - Acceso por rol a `personas_pii` (SPEC §5 "visibles solo con rol"): hoy es regla de la app.
 - Plazo de retención de datos personales: requiere definición legal; no se inventó un número.
-- Mapa rubro → CIIU para S2 y la regla D5 (fraccionamiento) no tienen consulta ni parámetro de umbral todavía.
+- Mapa rubro → CIIU para S2 todavía no existe (la prueba real con TRIFE-JC disparó S2 a mano).
+
+## Observación externa (agentes de control)
+
+`contratos_observados` (ReplacingMergeTree por `id_contrato`) es el índice de contratos de urgencia manifiesta de SECOP II, fuera del libro. Lo llena `db/ingesta_secop.sh` (datos abiertos, 0 créditos de Croma, ~10 s para 9.295 contratos). `unspsc_rubro` + `v_contratos` le ponen el rubro sugerido. `db/agentes/C1..C5.sql` producen alertas con la misma forma que las del libro y `db/agentes/correr.sh` las guarda en `alertas` con `emergencia_id = 'observacion'` (una alerta que deja de salir pasa a `RESUELTA`). Ver [AGENTES_CONTROL.md](AGENTES_CONTROL.md).
+
+`ClickHouse url()` no sirve contra Socrata: el `HEAD` devuelve `Content-Length: 0` y ClickHouse da el archivo por vacío. Por eso la ingesta es `curl | INSERT ... FORMAT CSVWithNames`.
+
+## Invariantes (`13_integridad_libro.sql`)
+
+I0 ids únicos · I1 ninguna `ASIGNACION` dejó `comprometido > tope` **en su momento** (total y pesos a su `ts`) · I2/I3 por rubro e I2b/I3b por asignación y por factura · I4a factura con asignación · I4b proveedor validado al asignar · I4c factura del mismo NIT que su asignación · I5 firmas exigidas (reserva, rubro crítico tras asignar, proveedor con alerta) · I6 ningún pago de factura con alerta `BLOQUEA` abierta · IMV vista = libro.
+
+Correcciones de lógica (con test de regresión en `verificar.sh` §8):
+- I1 eximía para siempre a un rubro con un `SOBREGIRO` histórico: una asignación nueva sobre un rubro sobregirado pasaba. Ahora se evalúa cada asignación contra el tope de su instante.
+- I2/I3 solo por rubro: una asignación sobre-facturada compensada por otra no se veía.
+- `12_wow`: dos eventos con el mismo `ts` (una operación) hacían que el `ASOF JOIN` tomara uno solo. Las series se agregan por `ts`.
+- `08_sobreprecio` a una fecha usaba facturas cargadas después de esa fecha para la mediana local.
+- D5 (fraccionamiento de facturas) no tenía consulta: `16_d5_fraccionamiento.sql`.

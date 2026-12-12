@@ -2,7 +2,13 @@
 
 > **¿Cómo validar el gasto de una emergencia _antes_ de asignar los recursos, y no cuando el dinero ya se giró?**
 
-Repo de planeación para el hackathon. Todavía sin código: solo el plan, los parámetros y el equipo de agentes expertos que lo van a construir.
+Repo del hackathon: plan, parámetros, esquema ClickHouse con su verificación (`db/`), agentes de control sobre contratos de urgencia manifiesta y la app (`web/`).
+
+```bash
+db/apply.sh && db/ingesta_secop.sh && db/agentes/correr.sh   # esquema, índice SECOP, alertas
+bash db/test/verificar.sh                                    # 66 chequeos en una base temporal
+cd web && npm i && npm run dev                                 # http://localhost:3000
+```
 
 ## Tesis en una línea
 
@@ -29,6 +35,10 @@ docs/SPEC.md            ← spec alineada al reto real (manda sobre PLAN)
 docs/PLAN.md            ← plan óptimo: alcance, arquitectura, cronograma, guion de demo
 docs/PARAMETROS.md      ← todos los números: rubros, topes, umbrales, scores
 docs/CONTROL_PRECIOS.md ← observación externa, modelo, comparables y revisión de precios
+docs/AGENTES_CONTROL.md ← agentes de control: qué vigila cada uno, modo y hoja de ruta
+docs/SCHEMA.md          ← esquema ClickHouse, invariantes, observación externa
+db/                     ← schema.sql, consultas, ingesta SECOP, agentes, verificar.sh
+web/                    ← app Next.js: alertas de afectados + índice de contratos
 .claude/agents/         ← el set de expertos (7 agentes)
 ```
 
