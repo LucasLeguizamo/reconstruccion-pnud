@@ -140,6 +140,16 @@ Score de riesgo 0–100 = suma de señales. Se calcula al **validar** el proveed
 | 30 – 59 | 🟡 `VALIDADO_CON_ALERTA` (asignaciones requieren segunda aprobación) |
 | ≥ 60 | 🔴 `NO_VALIDADO` (no se le puede asignar) |
 
+### Inscripción tardía
+
+La inscripción sigue abierta toda la emergencia; quien se inscribe tarde queda con un monto máximo menor por asignación.
+
+| Parámetro | Valor |
+|---|---|
+| `dias_inscripcion_temprana` | 30 (desde la declaratoria) |
+| `monto_max_temprano` | 10 % del tope del rubro por asignación |
+| `monto_max_tardio` | 3 % del tope del rubro por asignación |
+
 ## 6. Constancia de recibido
 
 - Una factura sin constancia queda `PENDIENTE_SOPORTE`: **no cuenta como causado y no se puede pagar.**
@@ -155,9 +165,39 @@ Score de riesgo 0–100 = suma de señales. Se calcula al **validar** el proveed
 
 | Parámetro | Valor |
 |---|---|
-| Emergencia | "Inundaciones — Mojana 2026" (ficticia) |
+| Emergencia | "Sismo del 10 de agosto — bolsa de demo" (datos sintéticos, municipios de la zona afectada) |
 | Presupuesto inicial | $2.000.000.000 COP |
 | Proveedores semilla | 12 (8 sanos, 4 con señales de riesgo distintas) |
 | Facturas semilla | ~60, con 3 duplicados plantados, 4 sobreprecios, 1 fraccionamiento |
 | Evento de recorte en vivo | `REDUCCION` de $400.000.000 → al menos un rubro queda `SOBREGIRADO` |
 | Evento de adición en vivo | `ADICION` de $300.000.000 → un rubro `BLOQUEADO` se reabre |
+
+## 8. Actores y total vigente
+
+`total_vigente = Σ compromisos verificados`. Cada compromiso entra como `ADICION`; cada retiro, como `REDUCCION`.
+
+| Tipo | Registro | Soporte exigido para sumar al total |
+|---|---|---|
+| `PUBLICO` | obligatorio | CDP, acto administrativo o convenio |
+| `PRIVADO` | voluntario | carta de compromiso firmada + certificado bancario |
+| `ONG` / `COOPERANTE` | voluntario | convenio o carta del donante |
+
+Sin soporte el compromiso queda `ANUNCIADO`: se muestra, pero no suma al total vigente ni abre cupo.
+
+## 9. Gasto duplicado entre actores (D6, deseable)
+
+| Regla | Nivel | Criterio |
+|---|---|---|
+| D6 — Misma necesidad, dos actores | 🟡 alerta | mismo `municipio_dane` + `rubro` + `item_catalogo` asignado por actores distintos dentro de la ventana, y Σ cantidad > necesidad registrada × tolerancia |
+
+| Parámetro | Valor |
+|---|---|
+| `d6_ventana_dias` | 15 |
+| `d6_tolerancia_necesidad` | 1.10 |
+
+## 10. Extracción con IA
+
+| Parámetro | Valor |
+|---|---|
+| `ia_confianza_min_campo` | 0.90 (por debajo, el campo va a revisión humana) |
+| `ia_campos_nunca_inferidos` | CUFE, NIT, total (se leen literales y se validan contra DIAN/RUES simulados) |

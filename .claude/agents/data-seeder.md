@@ -13,7 +13,7 @@ Sos quien hace que la demo se sienta real. Datos verosímiles, reproducibles y c
 ## Reglas
 - **Determinístico**: semilla fija; correr el script dos veces da exactamente los mismos datos. La demo no puede cambiar entre ensayos.
 - **Manifiesto de fraudes**: `seed/plantados.json` lista cada fraude plantado (tipo, entidad, regla esperada). `fraud-detector` lo usa para calibrar.
-- **Verosimilitud**: NIT con dígito de verificación válido, razones sociales colombianas, municipios de la Mojana, ítems y precios coherentes con el rubro, fechas dentro de la emergencia.
+- **Verosimilitud**: NIT con dígito de verificación válido, razones sociales colombianas, municipios de la zona afectada por el sismo del 10 de agosto, ítems y precios coherentes con el rubro, fechas dentro de la emergencia.
 - **Datos ficticios para personas**: nunca nombres, NIT o cédulas reales de personas naturales. Datos abiertos de SECOP solo para precios agregados e historial de empresas.
 - Ingesta de SECOP: descargar un recorte acotado (ítems de los rubros, últimos 12 meses), normalizar unidades, cargar a `precios_referencia`. Guardar el archivo crudo fuera del repo si pesa.
 - Un solo comando para resetear: borra y recarga todo en < 1 min (para ensayar).
