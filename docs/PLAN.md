@@ -6,7 +6,7 @@
 
 **Validar antes de asignar, no auditar después de girar.** Todo el producto es una compuerta: cada peso pasa por `proveedor validado → cupo disponible → reserva → factura con recibido → pago`. Si una etapa no se cumple, la siguiente no existe.
 
-Fuera del alcance de la demo: ejecución real de pagos bancarios y login de producción. Se usan datos semilla identificados como sintéticos y fuentes públicas; DIAN/RUES vía Croma según SPEC. La integración con sistemas de entidades se especifica, sin afirmar un despliegue operativo.
+Fuera del alcance de la demo: ejecución real de pagos bancarios. Dentro del alcance: login de demo con roles y separación de funciones (solo para acciones que escriben; leer es público). El login de producción (OIDC con Entra ID) queda como propuesta en [ADR 0002](adr/0002-roles-y-login.md). Se usan datos semilla identificados como sintéticos y fuentes públicas; DIAN/RUES vía Croma según SPEC. La integración con sistemas de entidades se especifica, sin afirmar un despliegue operativo.
 
 ## 2. Arquitectura
 

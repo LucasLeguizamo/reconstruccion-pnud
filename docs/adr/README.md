@@ -1,0 +1,20 @@
+# Decisiones de arquitectura (ADR)
+
+Decisiones difíciles de revertir, con su contexto y las alternativas descartadas. El lenguaje del dominio está en [CONTEXT.md](../CONTEXT.md); los números, en [PARAMETROS.md](../PARAMETROS.md).
+
+| ADR | Título | Estado | Fecha |
+|---|---|---|---|
+| [0001](0001-parametrizacion.md) | Parámetros versionados en ClickHouse, lectura única y cambios en vivo por emergencia | Aceptada | 2026-12-12 |
+| [0002](0002-roles-y-login.md) | Seis roles append-only, login solo para escribir y separación de funciones en el servidor | Aceptada (demo); producción propuesta | 2026-12-12 |
+| [0003](0003-lectura-publica-y-api-para-agentes.md) | Lectura pública por API JSON de solo lectura, PII oculta y MCP después | Aceptada | 2026-12-12 |
+
+## Cómo agregar una
+
+1. Copiá la estructura de una existente a `NNNN-titulo-con-guiones.md` (siguiente número).
+2. Secciones: Estado, Fecha, Relacionadas, Contexto, Decisión, Alternativas descartadas, Consecuencias.
+3. Sin números nuevos en el ADR: van a PARAMETROS.md y el ADR los referencia.
+4. Actualizá este índice en el mismo PR.
+
+Una decisión aceptada no se edita: se escribe otra que la reemplaza y la vieja pasa a «Reemplazada por NNNN».
+
+Estados: Propuesta · Aceptada · Rechazada · Obsoleta · Reemplazada.

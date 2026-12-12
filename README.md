@@ -40,6 +40,8 @@ AGENTS.md               ← reglas para los agentes + router de tareas (CLAUDE.m
 docs/SPEC.md            ← spec alineada al reto real (manda sobre PLAN)
 docs/PLAN.md            ← plan óptimo: alcance, arquitectura, cronograma, guion de demo
 docs/PARAMETROS.md      ← todos los números: rubros, topes, umbrales, scores
+docs/CONTEXT.md         ← glosario del dominio: qué significa cada término y dónde vive
+docs/adr/               ← decisiones (ADR): parametrización, roles y login, lectura pública/API
 docs/CONTROL_PRECIOS.md ← observación externa, modelo, comparables y revisión de precios
 docs/AGENTES_CONTROL.md ← agentes de control: qué vigila cada uno, modo y hoja de ruta
 docs/SCHEMA.md          ← esquema ClickHouse, invariantes, observación externa

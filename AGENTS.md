@@ -1,6 +1,6 @@
 # AGENTS.md
 
-Hackathon PNUD × ClickHouse, reto "Reconstrucción". Leé `README.md`, `docs/PLAN.md` y `docs/PARAMETROS.md` antes de cualquier tarea.
+Hackathon PNUD × ClickHouse, reto "Reconstrucción". Leé `README.md`, `docs/PLAN.md`, `docs/PARAMETROS.md` y `docs/CONTEXT.md` antes de cualquier tarea.
 
 ## Reglas
 
@@ -11,7 +11,8 @@ Hackathon PNUD × ClickHouse, reto "Reconstrucción". Leé `README.md`, `docs/PL
 5. **Rechazos también se registran** — el jurado tiene que ver lo que el sistema bloqueó.
 6. **Recortar alcance en el orden de PLAN §5.** F1 (cupos) no se recorta.
 
-7. **UI siempre con UI SDK.** shadcn con `--base ui-sdk` (`@ui-sdk/react`, ui-sdk.dev); nunca `radix` ni `base`. Antes de escribir UI, leer las reglas de `ui-sdk.md` de la skill `shadcn`. Controles con efecto vidrio desde Liquid Glass UI (`npx shadcn@4.24.1 add https://liquidglass.onemorethink.dev/r/<item>.json`, skill `liquid-glass`), instalados tal cual, sin editar `components/liquid-glass/`. Fijar las versiones de UI SDK que traiga la instalación (está en beta). Tablas, cifras y alertas en componentes UI SDK planos: tienen que leerse bien en un proyector.
+7. **Las decisiones viven en `docs/adr/` y el lenguaje del dominio en `docs/CONTEXT.md`.** Antes de contradecir un ADR, escribí uno nuevo que lo reemplace; usá los términos del glosario en código, base y UI.
+8. **UI siempre con UI SDK.** shadcn con `--base ui-sdk` (`@ui-sdk/react`, ui-sdk.dev); nunca `radix` ni `base`. Antes de escribir UI, leer las reglas de `ui-sdk.md` de la skill `shadcn`. Controles con efecto vidrio desde Liquid Glass UI (`npx shadcn@4.24.1 add https://liquidglass.onemorethink.dev/r/<item>.json`, skill `liquid-glass`), instalados tal cual, sin editar `components/liquid-glass/`. Fijar las versiones de UI SDK que traiga la instalación (está en beta). Tablas, cifras y alertas en componentes UI SDK planos: tienen que leerse bien en un proyector.
 
 ## Skills a usar
 
