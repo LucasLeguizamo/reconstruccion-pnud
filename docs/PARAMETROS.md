@@ -311,3 +311,101 @@ Decisión y diseño en [JEV.md](JEV.md). Configuración inicial propuesta para p
 | `jev_evaluacion_muestra_min` | sin fijar | acordar suficiencia de evaluación y distribución por categoría/región |
 
 `TYPESAFE_MODEL` es configuración de despliegue fijada a un modelo disponible y registrada por evaluación. `TYPESAFE_API_KEY` es un secreto del proceso; nunca una fila de `parametros`. Sin modelo, key o umbrales de activación válidos no hay automatización. Si no puede estimarse el consumo antes de una llamada, no despachar en lugar de saltar el presupuesto; tokens en vuelo cuentan para el límite. El costo monetario se estima con tarifa y fecha verificadas al integrar, sin asumir precios permanentes.
+
+## 16. Cambios de parámetros en vivo: reglas de validación
+
+Decisión en [ADR 0001](adr/0001-parametrizacion.md). La pantalla `/parametros` solo crea **overrides de una emergencia**; el global `'*'` cambia únicamente por semilla o migración revisada (y este documento se actualiza en el mismo PR). Solo el rol `SUPERVISOR` (§17). Lectura siempre por `parametros_vigentes(emergencia_id, a_fecha)`.
+
+**Qué se puede cambiar**: toda clave sembrada salvo `peso_inicial_*` y `rubro_reserva`. Los pesos de rubro se cambian con un evento `REPROGRAMACION` en el libro (§1), no aquí. Las claves pendientes de §13 y §15 no existen en `parametros` y no se pueden crear desde la pantalla.
+
+**Cada cambio**:
+
+1. Es una fila nueva en `parametros` con `emergencia_id` de la emergencia, `version` = mayor versión existente de esa clave en esa emergencia + 1, `usuario` de la sesión y `motivo` obligatorio (no vacío). Nunca `UPDATE`/`DELETE`.
+2. `vigente_desde` = instante del servidor al registrar. **No retroactivo**: no se acepta una fecha pasada. Varias claves enviadas juntas comparten `vigente_desde` y se validan juntas (todas o ninguna).
+3. Se valida contra la unidad sembrada de la clave y contra el orden entre claves, usando los valores vigentes de la emergencia combinados con los nuevos.
+4. Si falla, no se inserta nada y se registra una alerta regla `P1` (nivel `BLOQUEA`) con la clave, el valor pedido y la regla que no cumplió.
+
+Efecto: las alertas ya emitidas conservan su `umbral`; el semáforo actual se recalcula al leer; el cuadre a una fecha usa los umbrales vigentes a esa fecha.
+
+### Tipo y rango por unidad
+
+| Unidad sembrada | Tipo y rango aceptado | Claves |
+|---|---|---|
+| `ratio` (fracción) | decimal en [0, 1] | umbrales del semáforo, tolerancias, similitudes, concentraciones, montos máximos como fracción del tope, confianza |
+| `ratio` (factor ≥ 1) | decimal ≥ 1 | `sobreprecio_alerta`, `sobreprecio_bloqueo`, `prima_emergencia`, `d6_tolerancia_necesidad` (multiplicadores sobre una referencia; la semilla los rotula `ratio`) |
+| `COP` | entero ≥ 0 | `fracc_umbral_cop` |
+| `bool` | 0 o 1 | `reserva_absorbe_reducciones_primero` |
+| `puntos` | entero en [0, 100] | `s*_puntos`, `score_alerta_min`, `score_no_validado_min` |
+| `firmas` | entero ≥ 2 (una segunda firma exige al menos dos personas) | `aprobaciones_*` |
+| `dias`, `meses`, `horas` | entero ≥ 1 | ventanas y plazos |
+| `facturas`, `contratos`, `obs`, `registros`, `creditos` | entero ≥ 1 | mínimos de conteo, paginación y tope de créditos |
+| `veces` | decimal > 1 | `s4_multiplo`, `oc_monto_multiplo` |
+| `z` | decimal > 0 | `z_alerta`, `z_bloqueo` |
+
+Unidades nuevas requieren su fila aquí antes de poder editarse.
+
+### Orden entre claves
+
+| Regla | Por qué |
+|---|---|
+| `umbral_alerta` < `umbral_critico` ≤ `umbral_bloqueo` | el semáforo pasa por los estados en orden (§2) |
+| `sobreprecio_alerta` < `sobreprecio_bloqueo` | la alerta salta antes que la retención (§4) |
+| `z_alerta` < `z_bloqueo` | idem, con z robusto (§4) |
+| `score_alerta_min` < `score_no_validado_min` | `VALIDADO_CON_ALERTA` es un tramo no vacío (§5) |
+
+## 17. Roles y separación de funciones
+
+Decisión en [ADR 0002](adr/0002-roles-y-login.md). **Leer es público**; el login solo protege acciones que escriben. Roles en `roles_asignados` (append-only, `OTORGA`/`REVOCA`), leídos con `roles_vigentes(a_fecha)`; alcance por emergencia o `'*'`. Cada acción verifica el rol en el servidor (`exigir(rol, emergencia)`); un intento sin rol se rechaza y queda como alerta regla `R1`.
+
+### Acción → rol
+
+| Acción | Rol que la registra | Segunda firma (`APROBADOR`) cuando |
+|---|---|---|
+| Asignar (`ASIGNACION`) | `COORDINADOR` | rubro `CRITICO` (`aprobaciones_critico`), rubro de reserva (`aprobaciones_reserva`), proveedor `VALIDADO_CON_ALERTA` (`aprobaciones_proveedor_alerta`) |
+| Registrar adición o reducción (`ADICION` / `REDUCCION`) | `COORDINADOR` | — |
+| Reprogramar pesos (`REPROGRAMACION`) | `COORDINADOR` | — |
+| Resolver sobregiro: mover peso o liberar saldo (`LIBERACION`) | `COORDINADOR` | — |
+| Resolver sobregiro: aceptarlo con justificación | `COORDINADOR` | siempre |
+| Validar proveedor | `REVISOR_COMPRAS` | — |
+| Cargar factura (`FACTURA`) | `REVISOR_COMPRAS` | — |
+| Resolver alertas de precio y duplicado | `REVISOR_COMPRAS` | — |
+| Excepción de precio | la solicita `REVISOR_COMPRAS` | siempre (`precio_aprobadores_excepcion`, §13) |
+| Constancia de recibido (`RECIBIDO`) | `RECEPTOR` | — |
+| Giro (`PAGO`) | `PAGADOR` | — |
+| Cambiar parámetros (§16) | `SUPERVISOR` | — |
+| Aprobar excepciones de política | `SUPERVISOR` | — |
+| Otorgar o revocar roles | demo: solo semilla/migración · producción: `SUPERVISOR` | producción: otorgar `SUPERVISOR` exige dos firmas |
+
+### Separación de funciones
+
+Se rechaza en el servidor y cada rechazo queda como alerta regla `R1` (nivel `BLOQUEA`) con los usuarios involucrados:
+
+| Regla | Ejemplo rechazado |
+|---|---|
+| Nadie se firma a sí mismo: la segunda firma es de un usuario distinto del solicitante | `coord1` asigna en rubro crítico y pone su propio usuario como aprobador |
+| Nadie aprueba su propia excepción | `aprob1` solicita una excepción de precio y luego la firma |
+| Quien registró el recibido de una factura no registra su pago | el usuario del `RECIBIDO` de `fac-1` intenta el `PAGO` de `fac-1` |
+| Producción: nadie se otorga un rol a sí mismo | `super1` se otorga `PAGADOR` |
+
+### Sesión de demo
+
+| Parámetro | Valor de demo | Uso |
+|---|---|---|
+| `sesion_ttl_horas` | 8 | vida de la cookie `httpOnly` firmada (HMAC-SHA256 con `SESION_SECRETO`); configuración de la app, no fila de `parametros` |
+| PIN de demo | 1234 | todos los usuarios semilla; hash `scrypt` en `roles_asignados.pin_hash` (SCHEMA.md). Solo demo |
+
+Producción (propuesta, ADR 0002): OIDC con Microsoft Entra ID vía Better Auth; roles desde `roles_asignados`, no desde grupos del IdP; MFA obligatorio para `APROBADOR`, `PAGADOR` y `SUPERVISOR`; segunda firma desde la sesión propia del aprobador por cola de pendientes.
+
+## 18. Lectura pública y API para agentes (pendiente de implementar)
+
+Decisión en [ADR 0003](adr/0003-lectura-publica-y-api-para-agentes.md). API JSON de solo lectura `/api/v1/*`, `/api/v1/openapi.json` y `/llms.txt`; MCP de solo lectura después, sobre la misma API. Lo público solo lee ClickHouse y nunca llama a Croma. PII oculta (teléfono, email, dirección, documento, nombre de persona natural, representante legal; `pin_hash` nunca); NIT y razón social visibles; personas como rol + id.
+
+Valores sin fijar: se definen al implementar, con medición, antes de publicar la API.
+
+| Parámetro | Valor propuesto | Uso |
+|---|---|---|
+| `api_limite_por_defecto` | sin fijar | filas por página si no se pide `limite` |
+| `api_limite_max` | sin fijar | máximo de `limite`; un pedido mayor se recorta al máximo |
+| `api_rate_limit_ip_por_minuto` | sin fijar | pedidos por IP; excedido → `429` con `Retry-After` (memoria en demo, Vercel Firewall en producción) |
+| `api_max_filas_consulta` | sin fijar | `max_result_rows` de ClickHouse en consultas públicas |
+| `api_max_segundos_consulta` | sin fijar | `max_execution_time` de ClickHouse; excedido → `503` |
