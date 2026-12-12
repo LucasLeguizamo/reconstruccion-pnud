@@ -1,3 +1,4 @@
+import { join } from "node:path";
 import type { NextConfig } from "next";
 
 // Credenciales de ClickHouse en el .env de la raíz del repo (el mismo que usan los scripts de db/).
@@ -8,6 +9,21 @@ try {
 const nextConfig: NextConfig = {
   cacheComponents: true,
   partialPrefetching: true,
+  // La API pública lee las consultas de ../db/queries del disco: entran en el trazado del despliegue.
+  outputFileTracingRoot: join(import.meta.dirname, ".."),
+  outputFileTracingIncludes: { "/api/v1/**": ["../db/queries/*.sql"] },
+  // Lectura pública: CORS abierto solo para GET (también cubre el OPTIONS automático de Next).
+  async headers() {
+    const cors = [
+      { key: "Access-Control-Allow-Origin", value: "*" },
+      { key: "Access-Control-Allow-Methods", value: "GET, OPTIONS" },
+      { key: "Access-Control-Allow-Headers", value: "Content-Type" },
+    ];
+    return [
+      { source: "/api/v1/:path*", headers: cors },
+      { source: "/llms.txt", headers: cors },
+    ];
+  },
   turbopack: {
     rules: {
       "*.css": {

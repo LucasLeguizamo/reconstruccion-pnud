@@ -8,7 +8,7 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
-    "test": "node --test test/compuerta.test.ts",
+    "test": "node --test test/compuerta.test.ts test/publico.test.ts",
     "test:cola": "node --test test/cola.test.ts"
   },
   "dependencies": {

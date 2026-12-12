@@ -1,0 +1,67 @@
+# Control previo del gasto de la emergencia (PNUD × ClickHouse)
+
+> Libro de compromisos de una emergencia (sismo, inundación) donde ningún peso sale sin pasar por una compuerta: proveedor validado → cupo del rubro disponible → reserva. Factura y pago solo existen colgados de una reserva previa. Esta API pública permite a personas y agentes leer el cuadre, el libro, las alertas y su porqué. Todo es solo lectura, sin login.
+
+## Qué datos hay
+
+- **Emergencias**: cada una tiene un presupuesto vigente (Σ adiciones − Σ reducciones de actores verificados) repartido en rubros (AGUA, ALB, SAL, ALI, LOG, RES) por pesos.
+- **Cuadre por rubro**: `tope = presupuesto vigente × peso`, `comprometido` (asignaciones), `causado` (facturas con recibido), `pagado`, `disponible = tope − comprometido` y un estado (semáforo). Se puede pedir actual o reconstruido a cualquier fecha (`?a_fecha=`).
+- **Libro** (`eventos_libro`): append-only. Cada evento dice quién, cuándo, por qué y cuánto. Incluye los RECHAZO: lo que la compuerta bloqueó también queda registrado. Las correcciones son eventos nuevos, nunca se edita ni se borra.
+- **Alertas**: cada alerta trae `regla`, `valor` (el número observado), `umbral`, `unidad`, `detalle` (texto con el número) y `explicacion`. Nada de scores sin desglose.
+- **Parámetros**: todos los umbrales, pesos y topes son datos versionados, no código. Se ven los vigentes (a una fecha) y su historial completo con quién los cambió y por qué.
+- **Proveedores**: NIT, razón social, estado (VALIDADO, VALIDADO_CON_ALERTA, NO_VALIDADO) y score 0–100 desglosado en señales S1–S8, cada una con su fuente (RUES, SECOP, Contraloría, Procuraduría, libro) y fecha del dato (`as_of`). `fuente_simulada = 1` avisa cuando el dato salió de un mock.
+- **Auditoría**: línea de tiempo con eventos del libro, cambios de parámetro y alertas, con el total vigente después de cada evento.
+- **Integridad**: las invariantes del libro verificadas en vivo (comprometido ≤ tope, causado ≤ comprometido, pagado ≤ causado, factura de una asignación de un proveedor validado, firmas exigidas, ningún pago con alerta que bloquea).
+- **Observación externa** (`id = observacion`): alertas C1–C5 de los agentes de control sobre contratos de urgencia manifiesta publicados en SECOP II. Solo alertan, no bloquean: esos contratos no pasan por nuestra compuerta.
+
+## Endpoints (GET, JSON)
+
+- `/api/v1/emergencias` — lista de emergencias.
+- `/api/v1/emergencias/{id}/cuadre` — cuadre actual; `?a_fecha=2026-08-12T10:00:00Z` lo reconstruye a esa fecha.
+- `/api/v1/emergencias/{id}/libro` — eventos; filtros `tipo`, `rubro`, `desde`, `hasta`; paginado.
+- `/api/v1/emergencias/{id}/alertas` — `registradas` (paginadas; filtros `regla`, `nivel`, `estado`) y `calculadas` en vivo (D1–D6, sobreprecio, S5; `?calculadas=0` las omite).
+- `/api/v1/emergencias/{id}/parametros` — parámetros vigentes; `?a_fecha=` para otra fecha.
+- `/api/v1/emergencias/{id}/parametros/historial` — todas las versiones; filtro `clave`; paginado.
+- `/api/v1/emergencias/{id}/proveedores` y `/api/v1/emergencias/{id}/proveedores/{nit}` — score con desglose S1–S8.
+- `/api/v1/emergencias/{id}/auditoria` — línea de tiempo; `desde`, `hasta`; paginado.
+- `/api/v1/emergencias/{id}/integridad` — invariantes, `ok` por chequeo.
+- `/api/v1/openapi.json` — descripción OpenAPI 3.1 de todo lo anterior.
+
+Paginación: `?pagina=1&limite=100` (máximo 500); la respuesta trae `hay_mas`. Fechas en ISO 8601, en UTC (`YYYY-MM-DD` = fin de ese día). Montos en pesos colombianos (COP) enteros.
+
+Límites: 60 consultas por minuto por IP (responde 429 con `Retry-After`), cada consulta a la base tiene tope de tiempo y de filas, y las respuestas se cachean unos 10 segundos (un dato nuevo puede tardar eso en aparecer). Si necesitás más, bajá todo una vez y trabajá local.
+
+## Solo lectura
+
+No hay endpoints de escritura. La base se consulta con un usuario en modo solo lectura. Asignar, facturar, pagar o cambiar un parámetro se hace en la app con rol y PIN, y pasa por la compuerta. Esta API nunca llama a servicios de terceros (Croma, DIAN, RUES): solo lee lo que ya está guardado.
+
+## Qué se oculta y por qué
+
+Ley 1581 de 2012 (protección de datos personales). Nunca salen: teléfono, email, dirección, número de documento ni nombre de una persona natural, ni el representante legal, ni quién firmó un recibido, ni secretos (hash del PIN). Sí salen el NIT y la razón social de las empresas, que son públicos en el registro mercantil y en SECOP.
+
+- Las personas aparecen como rol + id: `COORDINADOR coord1`, `APROBADOR aprob2`. El id no es un nombre.
+- La señal S5 (vínculos entre proveedores) se calcula con hashes salados y se expresa así: «comparte teléfono con proveedor NIT 900100002», sin el teléfono.
+- Contratos de SECOP con proveedor persona natural aparecen como «Persona natural».
+- Las columnas que salen están en una lista explícita por endpoint (allowlist); una columna nueva no se publica hasta que alguien la agrega a propósito.
+
+## Cómo leer el semáforo del rubro
+
+`uso = comprometido / tope`. Los umbrales son parámetros (ver `/parametros`: `umbral_alerta`, `umbral_critico`, `umbral_bloqueo`); los valores por defecto son 0,80, 0,95 y 1,00.
+
+- `ABIERTO` (uso < umbral_alerta): asigna normal.
+- `ALERTA` (≥ umbral_alerta): asigna, con aviso al coordinador.
+- `CRITICO` (≥ umbral_critico): asigna solo con segunda aprobación.
+- `BLOQUEADO` (≥ umbral_bloqueo): rechaza toda asignación nueva.
+- `SOBREGIRADO` (comprometido > tope, típicamente tras un recorte de presupuesto): bloqueado y exige reprogramar pesos. No cancela lo ya firmado.
+
+## Cómo leer una alerta
+
+`nivel`: `INFO` informa, `ALERTA` pide revisión, `BLOQUEA` impide el paso (por ejemplo, el pago de esa factura). `valor` es lo observado y `umbral` contra qué se comparó, en `unidad`. Ejemplo: `SOBREPRECIO`, nivel BLOQUEA, valor 1,89 «x referencia ajustada», umbral 1,50 → la línea cuesta 1,89 veces la referencia ajustada y supera el umbral de bloqueo (`sobreprecio_bloqueo`).
+
+Reglas: D1 CUFE repetido · D2 mismo NIT y número de factura · D3 archivo idéntico (SHA-256) · D4 casi duplicado · D5 fraccionamiento de facturas · D6 misma necesidad atendida por dos actores · SOBREPRECIO por línea (mediana local, SECOP o precio techo) · S1–S8 señales del proveedor · CUPO asignación por encima del disponible · SOBREGIRO · C1 fraccionamiento, C2 concentración, C3 posible duplicado, C4 monto atípico, C5 ejecución sobre lo contratado (observación SECOP) · P1 cambio de parámetro rechazado · R1 rechazo por rol o separación de funciones.
+
+Una alerta no prueba una irregularidad: es una razón para revisar, con el número a la vista.
+
+## Score del proveedor
+
+Suma de puntos de las señales disparadas, tope 100. Por defecto: 0–29 VALIDADO, 30–59 VALIDADO_CON_ALERTA (sus asignaciones piden segunda firma), ≥ 60 NO_VALIDADO (no se le puede asignar). Los cortes son los parámetros `score_alerta_min` y `score_no_validado_min`. `decision_calculada` aplica los cortes vigentes y debe coincidir con `estado`.

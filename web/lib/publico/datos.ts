@@ -1,0 +1,231 @@
+// Lecturas de la API pública. Cada función devuelve filas ya proyectadas por la allowlist de redaccion.ts.
+// Reutiliza las consultas de db/queries (con parámetros de ClickHouse {x:Tipo}, nunca concatenando valores).
+import { leer, paginada, sql } from "./ch.ts";
+import { persona, proyectar, textoS5 } from "./redaccion.ts";
+
+export class ErrorApi extends Error {
+  status: number;
+  constructor(status: number, mensaje: string) {
+    super(mensaje);
+    this.status = status;
+  }
+}
+
+// ponytail: paginación (operativo, no regla de negocio).
+export const LIMITE_PAGINA_DEFECTO = 100;
+export const LIMITE_PAGINA_MAX = 500;
+
+export const OBSERVACION = "observacion"; // pseudo-emergencia de los agentes de control sobre SECOP II (C1–C5)
+
+type Fila = Record<string, unknown>;
+
+export function pagina(sp: URLSearchParams) {
+  const p = entero(sp.get("pagina"), 1, "pagina");
+  const limite = entero(sp.get("limite"), LIMITE_PAGINA_DEFECTO, "limite");
+  if (p < 1) throw new ErrorApi(400, "pagina debe ser >= 1");
+  if (limite < 1 || limite > LIMITE_PAGINA_MAX) throw new ErrorApi(400, `limite debe estar entre 1 y ${LIMITE_PAGINA_MAX}`);
+  return { pagina: p, limite, offset: (p - 1) * limite };
+}
+
+function entero(v: string | null, defecto: number, nombre: string) {
+  if (v === null || v === "") return defecto;
+  if (!/^\d{1,9}$/.test(v)) throw new ErrorApi(400, `${nombre} debe ser un entero`);
+  return Number(v);
+}
+
+// Fecha ISO 8601 (o YYYY-MM-DD) → literal DateTime64(3, 'UTC') para un parámetro de ClickHouse.
+export function fecha(v: string | null, nombre: string, defecto?: Date): string | undefined {
+  if (v === null || v === "") return defecto && aCH(defecto);
+  const d = new Date(/^\d{4}-\d{2}-\d{2}$/.test(v) ? `${v}T23:59:59.999Z` : v);
+  if (Number.isNaN(d.getTime())) throw new ErrorApi(400, `${nombre} no es una fecha ISO 8601 válida`);
+  return aCH(d);
+}
+const aCH = (d: Date) => d.toISOString().replace("T", " ").replace("Z", "");
+
+const texto = (sp: URLSearchParams, k: string) => sp.get(k)?.slice(0, 100) ?? "";
+
+async function existe(e: string) {
+  if (e === OBSERVACION) return;
+  const r = await leer(`SELECT 1 FROM emergencias FINAL WHERE id = {e:String}`, { e });
+  if (!r.length) throw new ErrorApi(404, `emergencia ${e} no existe`);
+}
+
+// Roles vigentes por usuario: solo usuario_id y rol (la vista también tiene nombre y pin_hash; no se leen).
+async function roles(e: string) {
+  const r = await leer<{ usuario_id: string; roles: string[] }>(
+    `SELECT usuario_id, arraySort(groupUniqArray(toString(rol))) AS roles
+     FROM roles_vigentes(a_fecha = now64(3)) WHERE emergencia_id IN ({e:String}, '*') GROUP BY usuario_id`, { e });
+  return new Map(r.map((x) => [x.usuario_id, x.roles]));
+}
+
+export async function emergencias() {
+  const filas = await leer(
+    `SELECT e.id AS id, e.nombre AS nombre, e.declaratoria_ts AS declaratoria_ts, e.moneda AS moneda,
+            t.total_vigente AS total_vigente, l.n AS eventos_libro, a.n AS alertas_abiertas
+     FROM (SELECT * FROM emergencias FINAL) AS e
+     LEFT JOIN (SELECT emergencia_id, sum(total_delta) AS total_vigente FROM cuadre_rubro GROUP BY emergencia_id) AS t ON t.emergencia_id = e.id
+     LEFT JOIN (SELECT emergencia_id, count() AS n FROM eventos_libro GROUP BY emergencia_id) AS l ON l.emergencia_id = e.id
+     LEFT JOIN (SELECT emergencia_id, count() AS n FROM alertas FINAL WHERE estado = 'ABIERTA' GROUP BY emergencia_id) AS a ON a.emergencia_id = e.id
+     ORDER BY e.declaratoria_ts DESC, e.id`);
+  const obs = await leer(`SELECT count() AS n FROM alertas FINAL WHERE emergencia_id = {e:String} AND estado = 'ABIERTA'`, { e: OBSERVACION });
+  return [
+    ...proyectar("emergencias", filas),
+    { id: OBSERVACION, nombre: "Observación externa: contratos de urgencia manifiesta en SECOP II (solo alertas, no hay libro)",
+      alertas_abiertas: obs[0]?.n ?? 0 },
+  ];
+}
+
+export async function cuadre(e: string, a_fecha?: string) {
+  await existe(e);
+  const filas = a_fecha
+    ? await leer(sql("02_cuadre_a_fecha.sql"), { emergencia_id: e, as_of: a_fecha })
+    : await leer(sql("01_cuadre_actual.sql"), { emergencia_id: e });
+  const rubros = proyectar("cuadre", filas);
+  const total = rubros.reduce((s, r) => Math.max(s, Number(r.total_vigente ?? 0)), 0);
+  return { emergencia_id: e, a_fecha: a_fecha ?? null, total_vigente: total, rubros };
+}
+
+export async function libro(e: string, sp: URLSearchParams) {
+  await existe(e);
+  const pg = pagina(sp);
+  const p = { e, tipo: texto(sp, "tipo"), rubro: texto(sp, "rubro"), desde: fecha(sp.get("desde"), "desde", new Date(0)),
+    hasta: fecha(sp.get("hasta"), "hasta", new Date("2999-01-01")), limite: pg.limite + 1, offset: pg.offset };
+  const [filas, r] = await Promise.all([
+    leer(`SELECT id, ts, toString(tipo) AS tipo, rubro, monto, usuario, actor_id, motivo, regla, tipo_intentado, proveedor_nit,
+                 asignacion_id, factura_id, municipio_dane, item_catalogo, cantidad, pesos, aprobaciones, id_secop
+          FROM eventos_libro
+          WHERE emergencia_id = {e:String} AND ({tipo:String} = '' OR toString(tipo) = {tipo:String})
+            AND ({rubro:String} = '' OR rubro = {rubro:String})
+            AND ts >= {desde:DateTime64(3, 'UTC')} AND ts <= {hasta:DateTime64(3, 'UTC')}
+          ORDER BY ts, id LIMIT {limite:UInt32} OFFSET {offset:UInt32}`, p),
+    roles(e),
+  ]);
+  const datos = proyectar("libro", filas.slice(0, pg.limite)).map((f) => ({
+    ...f,
+    usuario: persona(String(f.usuario ?? ""), r),
+    aprobaciones: ((f.aprobaciones as string[]) ?? []).map((u) => persona(u, r)),
+  }));
+  return { emergencia_id: e, pagina: pg.pagina, limite: pg.limite, hay_mas: filas.length > pg.limite, datos };
+}
+
+// Nombres de las reglas: etiquetas para leer, no umbrales (los números vienen en cada alerta).
+export const REGLAS: Record<string, string> = {
+  CUPO: "Asignación por encima del disponible del rubro", SOBREGIRO: "Rubro con comprometido mayor que su tope",
+  D1: "CUFE repetido", D2: "Mismo NIT y número de factura", D3: "Archivo idéntico (SHA-256)", D4: "Casi duplicado",
+  D5: "Fraccionamiento de facturas", D6: "Misma necesidad atendida por dos actores", SOBREPRECIO: "Sobreprecio por línea",
+  S1: "Empresa recién creada", S2: "Actividad no relacionada", S3: "Sin contratos públicos previos", S4: "Monto atípico",
+  S5: "Vínculos compartidos con otro proveedor", S6: "Concentración del rubro", S7: "Matrícula no renovada",
+  S8: "Sanciones o antecedentes", C1: "Fraccionamiento", C2: "Concentración", C3: "Posible duplicado",
+  C4: "Monto atípico", C5: "Ejecución sobre lo contratado", P1: "Cambio de parámetro rechazado",
+  R1: "Rechazo por rol o separación de funciones",
+};
+
+const explicar = (a: Fila) =>
+  `${a.regla} (${REGLAS[String(a.regla)] ?? a.regla}): observado ${a.valor}${a.unidad ? ` ${a.unidad}` : ""}, umbral ${a.umbral}. ${a.detalle ?? ""}`.replace(/\s+/g, " ").trim();
+
+// Reglas calculadas en vivo desde db/queries (barrido de toda la emergencia).
+const CALCULADAS = ["04_d1_cufe.sql", "05_d2_nit_numero.sql", "06_d3_sha256.sql", "07_d4_casi_duplicado.sql",
+  "08_sobreprecio.sql", "09_s5_vinculos.sql", "10_d6_duplicidad_actores.sql", "16_d5_fraccionamiento.sql"];
+
+export async function alertas(e: string, sp: URLSearchParams) {
+  await existe(e);
+  const pg = pagina(sp);
+  const f = { e, regla: texto(sp, "regla"), nivel: texto(sp, "nivel"), estado: texto(sp, "estado"), limite: pg.limite + 1, offset: pg.offset };
+  const registradas = await leer(
+    `SELECT id, 'REGISTRADA' AS origen, regla, toString(nivel) AS nivel, entidad_tipo, entidad_id, valor, umbral, unidad, detalle,
+            toString(estado) AS estado, fuente_simulada, ts
+     FROM alertas FINAL
+     WHERE emergencia_id = {e:String} AND ({regla:String} = '' OR regla = {regla:String})
+       AND ({nivel:String} = '' OR toString(nivel) = {nivel:String}) AND ({estado:String} = '' OR toString(estado) = {estado:String})
+     ORDER BY ts DESC, id LIMIT {limite:UInt32} OFFSET {offset:UInt32}`, f);
+  let calculadas: Fila[] = [];
+  if (e !== OBSERVACION && sp.get("calculadas") !== "0") {
+    const ahora = aCH(new Date());
+    const p = { emergencia_id: e, factura_id: "", nit: "", as_of: ahora };
+    const res = await Promise.all(CALCULADAS.map((a) => leer(sql(a), p)));
+    calculadas = res.flat().map((a): Fila => ({ ...a, origen: "CALCULADA", estado: "ABIERTA",
+      ...(a.regla === "S5" ? { detalle: s5Publico(String(a.detalle ?? "")) } : {}) }))
+      .filter((a) => (!f.regla || a.regla === f.regla) && (!f.nivel || a.nivel === f.nivel));
+  }
+  const conTexto = (xs: Fila[]) => proyectar("alertas", xs.map((a) => ({ ...a, nombre_regla: REGLAS[String(a.regla)] ?? "", explicacion: explicar(a) })));
+  return {
+    emergencia_id: e, pagina: pg.pagina, limite: pg.limite, hay_mas: registradas.length > pg.limite,
+    registradas: conTexto(registradas.slice(0, pg.limite)),
+    calculadas: conTexto(calculadas),
+  };
+}
+
+// 09_s5_vinculos arma «Comparte telefono con 900…, 901…; direccion con 902…» desde los TIPOS de vínculo (hashes salados,
+// nunca el dato). Se reescribe al formato público «comparte teléfono con proveedor NIT X».
+export function s5Publico(detalle: string): string {
+  const cuerpo = detalle.replace(/^Comparte\s+/i, "");
+  const pares = cuerpo.split("; ").map((s) => {
+    const m = s.match(/^(\S+) con (.+)$/);
+    return m ? { tipo: m[1], nits: m[2].split(", ").filter((n) => /^[\w.-]+$/.test(n)) } : null;
+  });
+  if (!cuerpo || pares.some((p) => !p)) return "comparte datos de contacto con otro proveedor (detalle oculto)";
+  return textoS5(pares as { tipo: string; nits: string[] }[]);
+}
+
+export async function parametros(e: string, a_fecha?: string) {
+  await existe(e);
+  const filas = await leer(
+    `SELECT clave, valor_num, valor_txt, unidad, version, vigente_desde, origen
+     FROM parametros_vigentes(emergencia_id = {e:String}, a_fecha = {f:DateTime64(3, 'UTC')}) ORDER BY clave`,
+    { e, f: a_fecha ?? aCH(new Date()) });
+  return { emergencia_id: e, a_fecha: a_fecha ?? null, parametros: proyectar("parametros", filas) };
+}
+
+export async function parametrosHistorial(e: string, sp: URLSearchParams) {
+  await existe(e);
+  const pg = pagina(sp);
+  const [filas, r] = await Promise.all([
+    leer(`SELECT emergencia_id, clave, valor_num, valor_txt, unidad, version, vigente_desde, ts, usuario, motivo, fuente
+          FROM parametros WHERE emergencia_id IN ({e:String}, '*') AND ({clave:String} = '' OR clave = {clave:String})
+          ORDER BY clave, vigente_desde, version LIMIT {limite:UInt32} OFFSET {offset:UInt32}`,
+      { e, clave: texto(sp, "clave"), limite: pg.limite + 1, offset: pg.offset }),
+    roles(e),
+  ]);
+  const datos = proyectar("parametros_historial", filas.slice(0, pg.limite)).map((f) => ({ ...f, usuario: persona(String(f.usuario ?? ""), r) }));
+  return { emergencia_id: e, pagina: pg.pagina, limite: pg.limite, hay_mas: filas.length > pg.limite, datos };
+}
+
+export async function proveedores(e: string, nit = "") {
+  await existe(e);
+  const [base, senales, s5] = await Promise.all([
+    leer(`SELECT nit, razon_social, toString(estado) AS estado, score, fecha_matricula, ciiu, municipio_dane, estado_rues,
+                 ultimo_anio_renovado, fecha_inscripcion, inscripcion_tardia
+          FROM proveedores FINAL WHERE emergencia_id = {e:String} AND ({nit:String} = '' OR nit = {nit:String}) ORDER BY nit`,
+      { e, nit }),
+    leer(sql("14_score_proveedor.sql"), { emergencia_id: e, nit }),
+    leer<{ entidad_id: string; detalle: string }>(sql("09_s5_vinculos.sql"), { emergencia_id: e, nit }),
+  ]);
+  if (nit && !base.length) throw new ErrorApi(404, `proveedor NIT ${nit} no existe en ${e}`);
+  const s5Por = new Map(s5.map((x) => [x.entidad_id, s5Publico(x.detalle)]));
+  const datos = base.map((p) => {
+    const mias = senales.filter((s) => s.nit === p.nit).map((s) =>
+      // S5: el valor guardado puede ser un dato de contacto; sale solo el texto con tipo de vínculo y NIT.
+      s.senal === "S5" ? { ...s, valor: "", detalle: s5Por.get(String(p.nit)) ?? textoS5([]) } : s);
+    return { ...p, score_total: mias[0]?.score_total ?? null, decision_calculada: mias[0]?.decision_calculada ?? null,
+      senales: proyectar("senales", mias) };
+  });
+  return { emergencia_id: e, proveedores: proyectar("proveedores", datos) };
+}
+
+export async function auditoria(e: string, sp: URLSearchParams) {
+  await existe(e);
+  const pg = pagina(sp);
+  const [filas, r] = await Promise.all([
+    leer(paginada("11_auditoria_linea_tiempo.sql"), { emergencia_id: e, desde: fecha(sp.get("desde"), "desde", new Date(0)),
+      hasta: fecha(sp.get("hasta"), "hasta", new Date("2999-01-01")), limite: pg.limite + 1, offset: pg.offset }),
+    roles(e),
+  ]);
+  const datos = proyectar("auditoria", filas.slice(0, pg.limite)).map((f) => ({ ...f, usuario: persona(String(f.usuario ?? ""), r) }));
+  return { emergencia_id: e, pagina: pg.pagina, limite: pg.limite, hay_mas: filas.length > pg.limite, datos };
+}
+
+export async function integridad(e: string) {
+  await existe(e);
+  const filas = proyectar("integridad", await leer(sql("13_integridad_libro.sql"), { emergencia_id: e }));
+  return { emergencia_id: e, ok: filas.every((f) => Boolean(f.ok)), chequeos: filas };
+}

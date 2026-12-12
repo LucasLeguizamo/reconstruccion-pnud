@@ -1,0 +1,55 @@
+// Único lugar donde se decide qué columnas salen por la API pública (Ley 1581, docs/SCHEMA.md «Datos personales»).
+// ALLOWLIST por recurso: una columna nueva en una consulta no sale hasta que alguien la agrega aquí a propósito.
+// test/publico.test.ts falla si una de estas listas contiene una columna de PII_PROHIBIDA.
+
+export const SALIDA = {
+  emergencias: ["id", "nombre", "declaratoria_ts", "moneda", "total_vigente", "eventos_libro", "alertas_abiertas"],
+  cuadre: ["as_of", "rubro", "nombre", "peso_pct", "total_vigente", "tope", "comprometido", "causado", "pagado",
+    "disponible", "sobregiro", "uso_pct", "estado"],
+  libro: ["id", "ts", "tipo", "rubro", "monto", "usuario", "actor_id", "motivo", "regla", "tipo_intentado",
+    "proveedor_nit", "asignacion_id", "factura_id", "municipio_dane", "item_catalogo", "cantidad", "pesos",
+    "aprobaciones", "id_secop"],
+  alertas: ["id", "origen", "regla", "nombre_regla", "nivel", "entidad_tipo", "entidad_id", "valor", "umbral", "unidad",
+    "detalle", "explicacion", "estado", "fuente_simulada", "ts", "linea", "original_id", "vinculado_con", "fuente_ref",
+    "referencia", "referencia_ajustada", "z_robusto", "puntos"],
+  parametros: ["clave", "valor_num", "valor_txt", "unidad", "version", "vigente_desde", "origen"],
+  parametros_historial: ["emergencia_id", "clave", "valor_num", "valor_txt", "unidad", "version", "vigente_desde", "ts",
+    "usuario", "motivo", "fuente"],
+  proveedores: ["nit", "razon_social", "estado", "score", "score_total", "decision_calculada", "fecha_matricula", "ciiu",
+    "municipio_dane", "estado_rues", "ultimo_anio_renovado", "fecha_inscripcion", "inscripcion_tardia", "senales"],
+  senales: ["senal", "disparada", "puntos", "valor", "umbral", "fuente", "croma_endpoint", "as_of", "fuente_simulada", "detalle"],
+  auditoria: ["ts", "origen", "tipo", "rubro", "monto", "usuario", "actor_id", "motivo", "regla", "ref",
+    "total_vigente_despues", "detalle"],
+  integridad: ["invariante", "chequeo", "entidad", "valor", "esperado", "ok"],
+} as const satisfies Record<string, readonly string[]>;
+
+export type Recurso = keyof typeof SALIDA;
+
+// Columnas que nunca salen, en ningún recurso (docs/SCHEMA.md, tabla PII; más secretos y enlaces a soportes).
+// `nombre` solo se permite donde nombra una emergencia o un rubro (NOMBRE_PERMITIDO), nunca a una persona.
+export const PII_PROHIBIDA = [
+  "documento", "tipo_documento", "telefono", "email", "correo", "direccion", "domicilio",
+  "representante_legal", "rep_legal", "rep_legal_pii_id", "contacto_pii_id", "recibido_por_pii_id", "persona_id",
+  "pin_hash", "vinculos", "hash", "soporte_url", "evidencia_url", "archivo_url", "evidencia", "relacion",
+  "otorgado_por", "resuelta_por", "proveedor_id", "detalle_json",
+] as const;
+export const NOMBRE_PERMITIDO: readonly Recurso[] = ["emergencias", "cuadre"];
+
+export function proyectar<R extends Recurso>(recurso: R, filas: Record<string, unknown>[]): Record<string, unknown>[] {
+  const permitidas: readonly string[] = SALIDA[recurso];
+  return filas.map((f) => Object.fromEntries(permitidas.filter((k) => k in f).map((k) => [k, f[k]])));
+}
+
+// Personas = rol + id («COORDINADOR coord1»), nunca su nombre. `roles` sale de roles_vigentes (solo usuario_id y rol).
+export const persona = (id: string, roles: Map<string, string[]>) =>
+  id ? [...(roles.get(id) ?? []), id].join(" ") : "";
+
+// S5 compara hashes salados: el texto público dice qué tipo de dato comparte y con qué NIT, nunca el dato.
+const TIPO_VINCULO: Record<string, string> = {
+  direccion: "dirección", telefono: "teléfono", email: "email", representante: "representante legal",
+  rep_legal: "representante legal", socio: "socio", socios: "socio",
+};
+export function textoS5(pares: { tipo: string; nits: string[] }[]): string {
+  if (!pares.length) return "Sin vínculos compartidos con otros proveedores de la emergencia";
+  return pares.map((p) => `comparte ${TIPO_VINCULO[p.tipo] ?? "un dato de contacto"} con proveedor NIT ${p.nits.join(", NIT ")}`).join("; ");
+}
