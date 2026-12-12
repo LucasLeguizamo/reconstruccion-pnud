@@ -95,7 +95,7 @@ Se compara el **precio unitario** de cada ítem (normalizado a unidad y catálog
 
 **Referencia, en orden de preferencia:**
 1. Mediana del mismo ítem en esta emergencia (si hay `n ≥ 5` observaciones).
-2. Precio de referencia de SECOP II / Colombia Compra Eficiente para el ítem (últimos 12 meses, ajustado a la región si hay datos).
+2. Precio de referencia de SECOP I/II (vía Croma `secop/contracts-search`) para el ítem (últimos 12 meses, ajustado a la región si hay datos).
 3. Precio techo cargado manualmente en el catálogo.
 
 **Reglas:**
@@ -201,3 +201,11 @@ Sin soporte el compromiso queda `ANUNCIADO`: se muestra, pero no suma al total v
 |---|---|
 | `ia_confianza_min_campo` | 0.90 (por debajo, el campo va a revisión humana) |
 | `ia_campos_nunca_inferidos` | CUFE, NIT, total (se leen literales y se validan contra DIAN/RUES simulados) |
+
+## 11. Croma (datos públicos)
+
+| Parámetro | Valor |
+|---|---|
+| `croma_cache_ttl_horas` | 24 (la demo nunca gasta créditos dos veces por la misma consulta) |
+| `croma_creditos_tope_demo` | 5.000 (alerta interna si se supera; plan Hobby = 20.000) |
+| `croma_per_page` | 100 |

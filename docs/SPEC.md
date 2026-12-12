@@ -30,13 +30,37 @@ Este documento manda sobre `PLAN.md` donde se contradigan. Los números viven en
 | Compuerta de cupo | cola en memoria por emergencia, **un solo proceso Node** | ClickHouse no tiene transacciones; serializar evita doble asignación. Ver §5 riesgo |
 | IA | **Claude API** (`claude-sonnet-5-5`) con salida estructurada | extraer datos de RUT/cámara de comercio y facturas PDF/XML → JSON; normalizar ítem a catálogo |
 | Similaridad de ítems | ClickHouse (`ngramDistance` / `cosineDistance` sobre embeddings) | no hace falta una vector DB aparte |
-| DIAN / RUES | **mocks** dentro de la app (`/api/sim/dian`, `/api/sim/rues`) con latencia y respuestas realistas | el reto exige simularlos |
-| SECOP II | API Socrata de datos.gov.co (dataset `jbjy-vk9h`, contratos) → ingesta a ClickHouse | precios de referencia e historial de proveedores |
 | UI | Tailwind + shadcn/ui | rápido, legible proyectado |
 | Deploy | un servicio Node persistente (Railway/Fly) o local + video de respaldo | Vercel serverless rompe la cola en memoria |
-| Entrega | **Croma** (hack.usecroma.com): video, post LinkedIn/X, repo | es la plataforma del evento, no parte del stack |
+| Datos públicos | **Croma API** (`https://api.croma.run`, plan Hobby del evento) | SECOP I+II, proveedores, sanciones y RUES con una sola llave; ver §1.1 |
+| DIAN (CUFE) | **mock** en la app (`/api/sim/dian`) | el reto pide simularlo; cambiar a Croma si expone consulta por CUFE |
+| Respaldo | datos.gov.co (Socrata, `jbjy-vk9h`) y mocks de RUES | si se acaban los créditos o cae la red |
+| Entrega | hack.usecroma.com: video, post LinkedIn/X, repo | plataforma del evento |
 
-Descartado: Chroma/Pinecone (ClickHouse ya hace similaridad), Postgres (solo si escalamos la compuerta), ML para alertas (no explicable).
+Descartado: vector DB aparte (ClickHouse ya hace similaridad), Postgres (solo si escalamos la compuerta), ML para alertas (no explicable).
+
+### 1.1 Croma: qué se usa y para qué
+
+Todo `POST https://api.croma.run/co/{fuente}/{endpoint}/v1`, header `Authorization: Bearer $CROMA_API_KEY` (llave de **organización**, creada en platform.usecroma.com con el correo del registro al hackathon; nunca en el cliente).
+
+| Endpoint | Créditos | Alimenta |
+|---|---|---|
+| `secop/contracts-search` (`provider_document`) | 1 | S3 sin contratos previos, S4 monto > 5× su mayor contrato |
+| `secop/contracts-search` (`legal_rep_document`) | 1 | S5 representante legal compartido |
+| `secop/contracts-search` (filtros por objeto/año, `per_page` 100) | 1 por página | `precios_referencia` para sobreprecio |
+| `secop/sanctions-search` | 1 | S8 sanciones |
+| `secop/suppliers-search` | 1 | datos del proveedor (SECOP II) |
+| `rues/entity-by-nit` (en vivo) | 10 | S1 fecha de matrícula, S2 CIIU, S7 estado de matrícula |
+
+**Reglas de integración:**
+1. Un solo módulo `lib/croma.ts`; el resto de la app no conoce la API.
+2. **Toda respuesta se guarda en ClickHouse** (`croma_cache`: endpoint, request_hash, response JSON, `as_of`, ts). Se consulta la caché antes de gastar créditos; la demo corre aunque no haya red.
+3. Cada señal del score guarda la fuente y el `as_of` de Croma: "S1: matrícula 2026-07-29 (RUES vía Croma, al 2026-12-11)". Explicable y auditable.
+4. Si Croma falla → mock con los mismos campos, y la alerta lo dice ("fuente simulada").
+
+**Presupuesto de créditos (Hobby = 20.000):** precios de referencia ~200 páginas = 200; 12 proveedores × (RUES 10 + 4 búsquedas) = 170; ensayos ×5 ≈ 2.000. Sobra margen; no usar `document/v1` (20 c/u) salvo para mostrar un PDF en el pitch.
+
+**Viabilidad (lo decimos en el pitch):** RUES y SECOP ya se consultan en vivo vía Croma; solo DIAN queda simulado.
 
 ---
 
@@ -87,7 +111,7 @@ Test de propiedades: secuencias aleatorias de eventos → después de cada uno, 
 
 ### F0 — Cimientos (~10 %)
 1. ClickHouse Cloud arriba; esquema de `PLAN.md` §2 + tablas `actores` y `necesidades` (abajo).
-2. App Next.js vacía conectada; `.env` con credenciales de ClickHouse y Anthropic.
+2. App Next.js vacía conectada; `.env` con credenciales de ClickHouse, Anthropic y `CROMA_API_KEY`. Smoke test: una llamada a `secop/contracts-search`.
 3. Seed mínimo: 1 emergencia, 6 rubros, 3 actores.
 
 ### F1 — Libro y cupo dinámico (~30 %) · **no se recorta**
@@ -110,7 +134,7 @@ Test de propiedades: secuencias aleatorias de eventos → después de cada uno, 
 4. **D6 — gasto duplicado entre actores** (deseable): mismo municipio + rubro + ítem por dos actores en la ventana → alerta (PARAMETROS §9). Base del "quién hace qué dónde" (3W).
 
 ### F4 — Datos y UI (~15 %)
-1. Ingesta SECOP II filtrada por ítems del catálogo (carpas, kits, agua, mercados) → `precios_referencia`.
+1. Ingesta SECOP vía Croma filtrada por ítems del catálogo (carpas, kits, agua, mercados) → `precios_referencia` (con caché).
 2. Semilla sintética con fraudes plantados conocidos (PARAMETROS §7).
 3. Pantallas: Cuadre (home), Proveedor, Asignar, Factura+Recibido, Alertas, Auditoría (línea de tiempo del libro).
 
@@ -144,7 +168,7 @@ Test de propiedades: secuencias aleatorias de eventos → después de cada uno, 
 | Requisito | Cómo |
 |---|---|
 | Complementa SECOP | cada asignación pública guarda `id_secop` cuando exista; exportable con un identificador común del sismo (lo que hoy falta) |
-| DIAN/RUES sin integración libre | mocks con el mismo contrato que el servicio real; se cambia la URL el día que haya convenio. SECOP II ya valida contra DIAN → es viable |
+| DIAN/RUES sin integración libre | RUES y SECOP vía Croma (proveedor que ya resolvió el acceso); DIAN por CUFE simulado con el mismo contrato del servicio real. SECOP II ya valida contra DIAN → es viable |
 | Cambios auditables | libro append-only; cambio de topes = `REPROGRAMACION` con actor, motivo, ts; reconstrucción del cuadre a cualquier fecha |
 | No frena compras urgentes | reprogramación en un clic; SOBREGIRADO no cancela lo firmado |
 | Inscripción abierta | siempre; la tardía con monto máximo menor |
