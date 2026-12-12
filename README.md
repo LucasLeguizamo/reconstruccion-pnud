@@ -8,6 +8,8 @@ Repo de planeación para el hackathon. Todavía sin código: solo el plan, los p
 
 Un **libro de compromisos** donde ningún peso sale sin pasar por una compuerta: proveedor validado → cupo del rubro disponible → reserva. Factura y pago solo existen colgados de una reserva previa. ClickHouse guarda cada movimiento y calcula el cuadre de cada rubro en tiempo real.
 
+**Enfoque híbrido:** descubrimos procesos y contratos públicos automáticamente; las entidades pueden aplicar el control previo desde nuestra app o mediante una API en sus sistemas. El modelo ayuda a extraer y comparar; las decisiones siguen reglas y evidencia. Ver [SPEC §1.2](docs/SPEC.md) y [marco de precios](docs/CONTROL_PRECIOS.md).
+
 ## Rúbrica del reto (pesos oficiales)
 
 | Criterio | Peso | Qué hay que demostrar | Dónde |
@@ -26,6 +28,7 @@ CLAUDE.md               ← reglas para los agentes + router de tareas
 docs/SPEC.md            ← spec alineada al reto real (manda sobre PLAN)
 docs/PLAN.md            ← plan óptimo: alcance, arquitectura, cronograma, guion de demo
 docs/PARAMETROS.md      ← todos los números: rubros, topes, umbrales, scores
+docs/CONTROL_PRECIOS.md ← observación externa, modelo, comparables y revisión de precios
 .claude/agents/         ← el set de expertos (7 agentes)
 ```
 
