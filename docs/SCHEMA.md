@@ -64,6 +64,10 @@ Tipos: `ADICION, REDUCCION, REPROGRAMACION, ASIGNACION, LIBERACION, FACTURA, REC
 
 Los eventos de una misma operación (p. ej. `REDUCCION` + `REPROGRAMACION` + `SOBREGIRO`) deben compartir `ts`; así ninguna lectura a fecha ve el total nuevo con los pesos viejos.
 
+`detalle` (JSON) lleva lo que la compuerta necesita releer del libro: en `REPROGRAMACION`, `{"pesos_base": {...}}` (ADR 0004); en `FACTURA`, la cabecera que decide D1–D3 (`{"nit", "numero", "cufe", "sha256"}`); en `RECIBIDO`, `{"lugar", "evidencia", "cantidades"}`. Los eventos `FACTURA`, `RECIBIDO` y `PAGO` llevan `rubro`, `asignacion_id`, `factura_id` y `proveedor_nit` de su asignación; un `RECHAZO` del ciclo, el `factura_id` intentado.
+
+Ciclo de pago (ADR 0006): `facturas` y `factura_items` guardan toda factura **cargada** y `recibidos` toda constancia presentada, antes de decidir, dentro del turno de la cola; la decisión (`FACTURA`/`RECIBIDO` o `RECHAZO`) vive en el libro y las alertas del ciclo (`D1`–`D3`, `SOBREPRECIO`, `CANTIDAD`) en `alertas` con `entidad_tipo = 'FACTURA'`. `recibidos.recibido_por_pii_id` guarda el `usuario_id` del `RECEPTOR` de la sesión. `catalogo_items` suma `techo_responsable`, `techo_soporte`, `techo_vigente_desde` y `techo_vigente_hasta` (precio techo como límite de política, PARAMETROS §4).
+
 ## Cómo se deriva el tope
 
 ```

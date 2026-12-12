@@ -377,6 +377,14 @@ CREATE TABLE IF NOT EXISTS catalogo_items
 ENGINE = ReplacingMergeTree(version)
 ORDER BY codigo;
 
+-- Precio techo como limite de politica (PARAMETROS §4 referencia 3, CONTROL_PRECIOS): quien lo aprobo, con que
+-- soporte y desde/hasta cuando vale. La compuerta solo retiene un pago contra un techo vigente hoy.
+-- ALTER ... IF NOT EXISTS: idempotente en bases ya creadas.
+ALTER TABLE catalogo_items ADD COLUMN IF NOT EXISTS techo_responsable String DEFAULT '' AFTER precio_techo;
+ALTER TABLE catalogo_items ADD COLUMN IF NOT EXISTS techo_soporte String DEFAULT '' AFTER techo_responsable;
+ALTER TABLE catalogo_items ADD COLUMN IF NOT EXISTS techo_vigente_desde Nullable(Date) AFTER techo_soporte;
+ALTER TABLE catalogo_items ADD COLUMN IF NOT EXISTS techo_vigente_hasta Nullable(Date) AFTER techo_vigente_desde;
+
 -- -----------------------------------------------------------------------------
 -- precios_referencia
 -- Precios de SECOP (via Croma secop/contracts-search) por item y region.

@@ -1,6 +1,7 @@
 // Compuerta de cupo: evaluar(estado, solicitud) -> decisión + eventos a registrar. Función pura (SPEC §2):
 // no lee ni escribe nada; la serialización y la persistencia están en libro.ts. Montos en COP enteros, pesos en ppm.
 // Todos los umbrales llegan en `estado.prm` desde la tabla `parametros` (PARAMETROS.md), ninguno vive aquí.
+import { conflictoFunciones } from "./permisos.ts";
 
 export const PPM = 1_000_000;
 
@@ -9,6 +10,7 @@ export type Prm = {
   aprobaciones_critico: number; aprobaciones_reserva: number; aprobaciones_proveedor_alerta: number;
   aprobaciones_sobregiro: number; reserva_absorbe_reducciones_primero: number;
   monto_max_temprano: number; monto_max_tardio: number; dias_inscripcion_temprana: number;
+  sobreprecio_alerta: number; sobreprecio_bloqueo: number; tolerancia_cantidad: number;
   rubro_reserva: string;
 };
 
@@ -20,6 +22,16 @@ export type Proveedor = {
 
 // Una asignación y lo que ya colgó de ella. `monto` es lo asignado menos lo liberado.
 export type Asignacion = { rubro: string; proveedor_nit: string; monto: number; facturado: number; causado: number; pagado: number };
+
+// Factura ACEPTADA (con evento FACTURA en el libro). Las rechazadas no cuentan para D1–D3 ni para el cupo.
+export type Factura = {
+  asignacion_id: string; nit: string; numero: string; cufe: string; sha256: string; total: number;
+  causado: number; pagado: number; receptores: string[]; // usuarios que registraron su RECIBIDO
+};
+
+// Línea de factura. `nombre`, `techo` y `techo_fuente` los pone libro.ts desde catalogo_items (precio techo vigente,
+// PARAMETROS §4 referencia 3); nunca vienen del formulario.
+export type Linea = { linea: number; item: string; cantidad: number; precio_unitario: number; nombre?: string; techo?: number | null; techo_fuente?: string };
 
 export type Estado = {
   emergencia_id: string;
@@ -33,6 +45,7 @@ export type Estado = {
   // Sobregiro aceptado con justificación y firmas: monto aceptado, si la última marca SOBREGIRO del rubro es la aceptación.
   sobregiro_aceptado: Record<string, number>;
   asignaciones: Record<string, Asignacion>;
+  facturas: Record<string, Factura>;
   prm: Prm;
 };
 
@@ -49,7 +62,14 @@ export type Solicitud =
   // Salida 2: devolver al cupo saldo no ejecutado (no facturado) de una asignación.
   | (Base & { tipo: "LIBERACION"; asignacion_id: string; monto: number })
   // Salida 3: aceptar el sobregiro de un rubro con justificación (motivo) y segunda firma.
-  | (Base & { tipo: "ACEPTAR_SOBREGIRO"; rubro: string; aprobaciones?: string[] });
+  | (Base & { tipo: "ACEPTAR_SOBREGIRO"; rubro: string; aprobaciones?: string[] })
+  // Ciclo de pago (PARAMETROS §2–§6). FACTURA trae su cabecera y líneas; RECIBIDO y PAGO reciben las líneas (y PAGO
+  // las alertas BLOQUEA abiertas de la factura) desde libro.ts, leídas dentro del turno de la cola.
+  | (Base & { tipo: "FACTURA"; factura_id: string; asignacion_id: string; nit: string; numero: string; cufe: string; sha256?: string;
+      fecha_emision: string; lineas: Linea[] })
+  | (Base & { tipo: "RECIBIDO"; factura_id: string; lugar: string; municipio_dane?: string; evidencia: string;
+      cantidades: Record<number, number>; lineas?: Linea[] })
+  | (Base & { tipo: "PAGO"; factura_id: string; monto: number; lineas?: Linea[]; bloqueos?: { regla: string; detalle: string }[] });
 
 type Presupuesto = Extract<Solicitud, { tipo: "ADICION" | "REDUCCION" }>;
 
@@ -61,7 +81,13 @@ export type Evento = {
   detalle?: string;
 };
 
-export type Decision = { aceptado: boolean; regla: string; motivo: string; eventos: Evento[] };
+// Alerta explicable que acompaña la decisión (tabla `alertas`): regla, nivel, el número y el umbral.
+export type Alerta = {
+  regla: string; nivel: "ALERTA" | "BLOQUEA"; entidad_tipo: string; entidad_id: string; valor: number; umbral: number; unidad: string;
+  detalle: string; evidencia?: string;
+};
+
+export type Decision = { aceptado: boolean; regla: string; motivo: string; eventos: Evento[]; alertas?: Alerta[] };
 
 export const tope = (e: Pick<Estado, "total" | "pesos">, rubro: string) =>
   Math.floor((e.total * (e.pesos[rubro] ?? 0)) / PPM);
@@ -96,6 +122,9 @@ export function evaluar(e: Estado, s: Solicitud): Decision {
     case "REPROGRAMACION": return reprogramar(e, s);
     case "LIBERACION": return liberar(e, s);
     case "ACEPTAR_SOBREGIRO": return aceptarSobregiro(e, s);
+    case "FACTURA": return facturar(e, s);
+    case "RECIBIDO": return recibir(e, s);
+    case "PAGO": return pagar(e, s);
   }
 }
 
@@ -103,12 +132,12 @@ export function evaluar(e: Estado, s: Solicitud): Decision {
 export const montoDe = (s: Solicitud) => ("monto" in s && Number.isSafeInteger(s.monto) && s.monto > 0 ? s.monto : 0);
 export const rubroDe = (s: Solicitud) => ("rubro" in s ? s.rubro : "GLOBAL");
 
-function rechazo(s: Solicitud, regla: string, motivo: string, extra: Partial<Evento> = {}): Decision {
+function rechazo(s: Solicitud, regla: string, motivo: string, extra: Partial<Evento> = {}, alertas?: Alerta[]): Decision {
   return {
-    aceptado: false, regla, motivo,
+    aceptado: false, regla, motivo, alertas,
     eventos: [{ id: s.id, tipo: "RECHAZO", rubro: rubroDe(s), monto: montoDe(s), usuario: s.usuario, motivo, regla, tipo_intentado: s.tipo,
       actor_id: s.actor_id, proveedor_nit: s.tipo === "ASIGNACION" ? s.proveedor?.nit : undefined,
-      aprobaciones: "aprobaciones" in s ? s.aprobaciones ?? [] : [], ...extra }],
+      aprobaciones: "aprobaciones" in s ? s.aprobaciones ?? [] : [], factura_id: "factura_id" in s ? s.factura_id : undefined, ...extra }],
   };
 }
 
@@ -340,7 +369,7 @@ function aceptarSobregiro(e: Estado, s: Extract<Solicitud, { tipo: "ACEPTAR_SOBR
 // Aplica los eventos aceptados al estado en memoria (lo usan los tests; el estado real se relee del libro).
 export function aplicar(e: Estado, eventos: Evento[]): Estado {
   const n: Estado = { ...e, pesos: { ...e.pesos }, pesos_base: { ...e.pesos_base }, comprometido: { ...e.comprometido },
-    sobregiro_aceptado: { ...e.sobregiro_aceptado }, asignaciones: { ...e.asignaciones } };
+    sobregiro_aceptado: { ...e.sobregiro_aceptado }, asignaciones: { ...e.asignaciones }, facturas: { ...e.facturas } };
   const asig = (id = "") => (n.asignaciones[id] = { ...n.asignaciones[id] });
   for (const v of eventos) {
     if (v.tipo === "ADICION") n.total += v.monto;
@@ -361,6 +390,155 @@ export function aplicar(e: Estado, eventos: Evento[]): Estado {
       if (v.regla === "ACEPTADO") n.sobregiro_aceptado[v.rubro] = v.monto;
       else delete n.sobregiro_aceptado[v.rubro];
     }
+    if (v.tipo === "FACTURA" && v.factura_id && v.detalle) {
+      const c = JSON.parse(v.detalle) as { nit: string; numero: string; cufe: string; sha256: string };
+      n.facturas[v.factura_id] = { asignacion_id: v.asignacion_id ?? "", nit: c.nit, numero: c.numero, cufe: c.cufe, sha256: c.sha256,
+        total: v.monto, causado: 0, pagado: 0, receptores: [] };
+      asig(v.asignacion_id).facturado += v.monto;
+    }
+    if ((v.tipo === "RECIBIDO" || v.tipo === "PAGO") && v.factura_id) {
+      const f = (n.facturas[v.factura_id] = { ...n.facturas[v.factura_id] });
+      const a = asig(v.asignacion_id);
+      if (v.tipo === "RECIBIDO") { f.causado += v.monto; a.causado += v.monto; f.receptores = [...f.receptores, v.usuario]; }
+      else { f.pagado += v.monto; a.pagado += v.monto; }
+    }
   }
   return n;
+}
+
+// ── Ciclo factura → recibido → pago (PARAMETROS §2 invariantes 2–4, §3 D1–D3, §4 sobreprecio, §6 constancia) ────────
+
+const subtotal = (l: Pick<Linea, "cantidad" | "precio_unitario">) => Math.round(l.cantidad * l.precio_unitario);
+const norm = (x: string) => x.trim().toUpperCase().replace(/\s+/g, "");
+const veces = (x: number) => `×${x.toLocaleString("es-CO", { maximumFractionDigits: 2 })}`;
+
+// Sobreprecio contra el precio techo del catálogo (PARAMETROS §4, referencia 3: límite de política con responsable y
+// vigencia, sin prima ni z; CONTROL_PRECIOS). La mediana local y SECOP siguen alertando por db/queries/08 sin retener
+// en la compuerta hasta cumplir las condiciones de evidencia de §13.
+export function sobreprecios(e: Estado, lineas: Linea[] = []) {
+  return lineas.flatMap((l) => {
+    if (!l.techo || l.techo <= 0) return [];
+    const ratio = l.precio_unitario / l.techo;
+    const nivel = ratio > e.prm.sobreprecio_bloqueo ? "BLOQUEA" : ratio > e.prm.sobreprecio_alerta ? "ALERTA" : null;
+    if (!nivel) return [];
+    const umbral = nivel === "BLOQUEA" ? e.prm.sobreprecio_bloqueo : e.prm.sobreprecio_alerta;
+    const texto = `${l.nombre ?? l.item} a ${cop(l.precio_unitario)}; techo ${cop(l.techo)} (+${Math.round(100 * (ratio - 1))} %)`;
+    return [{ l, ratio, nivel, umbral, texto } as const];
+  });
+}
+
+const alertaFactura = (factura_id: string, regla: string, nivel: Alerta["nivel"], detalle: string, valor = 1, umbral = 0, unidad = "", evidencia?: object): Alerta =>
+  ({ regla, nivel, entidad_tipo: "FACTURA", entidad_id: factura_id, valor, umbral, unidad, detalle, evidencia: evidencia && JSON.stringify(evidencia) });
+
+// FACTURA: cuelga de una asignación existente del mismo proveedor (inv. 4), no repite CUFE, NIT+número ni archivo
+// (D1–D3, decididos aquí, dentro del turno de la cola: dos cargas simultáneas de la misma factura no pasan las dos) y
+// no lleva lo facturado de la asignación por encima de lo asignado (inv. 2). Un sobreprecio no rechaza la factura:
+// queda como alerta y retiene el pago.
+function facturar(e: Estado, s: Extract<Solicitud, { tipo: "FACTURA" }>): Decision {
+  const total = (s.lineas ?? []).reduce((a, l) => a + subtotal(l), 0);
+  const a = e.asignaciones[s.asignacion_id];
+  const base = { monto: total, asignacion_id: s.asignacion_id, factura_id: s.factura_id, proveedor_nit: s.nit, rubro: a?.rubro ?? "GLOBAL" };
+  const mala = (s.lineas ?? []).find((l) => !(l.cantidad > 0) || !Number.isSafeInteger(l.precio_unitario) || l.precio_unitario <= 0 || !l.item);
+  if (!s.lineas?.length || mala)
+    return rechazo(s, "FACTURA", mala ? `línea ${mala.linea} inválida: cantidad ${mala.cantidad}, precio ${mala.precio_unitario}` : "la factura no trae líneas", base);
+  if (!s.numero.trim() || !s.cufe.trim()) return rechazo(s, "FACTURA", "la factura electrónica exige número y CUFE", base);
+  if (!a) return rechazo(s, "I4", `la factura ${s.numero} no cuelga de ninguna asignación existente (${s.asignacion_id || "vacía"}): no hay factura sin reserva previa`, base);
+  if (norm(s.nit) !== norm(a.proveedor_nit))
+    return rechazo(s, "I4", `la factura es del NIT ${s.nit} y la asignación ${s.asignacion_id} es del proveedor ${a.proveedor_nit}`, base);
+
+  const previas = Object.entries(e.facturas);
+  const dup = (regla: string, f: [string, Factura] | undefined, que: string) => f && rechazo(s, regla,
+    `${que}: la factura ${s.numero} repite ${regla === "D1" ? `el CUFE de la ${f[1].numero}` : regla === "D2" ? `NIT ${f[1].nit} + número ${f[1].numero}` : `el archivo de la ${f[1].numero}`} (${f[0]}), ya aceptada`,
+    base, [alertaFactura(s.factura_id, regla, "BLOQUEA", `${que}: ${s.numero} repite ${f[1].numero} (${f[0]})`, 1, 0, "", { original: f[0] })]);
+  const d = dup("D1", previas.find(([, f]) => norm(f.cufe) === norm(s.cufe)), "CUFE repetido")
+    ?? dup("D2", previas.find(([, f]) => norm(f.nit) === norm(s.nit) && norm(f.numero) === norm(s.numero)), "Número + NIT repetido")
+    ?? (s.sha256 ? dup("D3", previas.find(([, f]) => f.sha256 && f.sha256 === s.sha256), "Archivo idéntico") : undefined);
+  if (d) return d;
+
+  if (a.facturado + total > a.monto)
+    return rechazo(s, "I2", `facturado ${cop(a.facturado)} + esta factura ${cop(total)} = ${cop(a.facturado + total)} > asignado ${cop(a.monto)} en ${s.asignacion_id}`, base);
+
+  const sp = sobreprecios(e, s.lineas);
+  const alertas = sp.map((x) => alertaFactura(s.factura_id, "SOBREPRECIO", x.nivel, x.texto, Number(x.ratio.toFixed(4)), x.umbral, "x techo",
+    { linea: x.l.linea, item: x.l.item, precio: x.l.precio_unitario, techo: x.l.techo, fuente: x.l.techo_fuente }));
+  const aviso = sp.length ? ` · ${sp.map((x) => `${x.nivel === "BLOQUEA" ? "pago retenido" : "alerta"}: ${x.texto}`).join("; ")}` : "";
+  return {
+    aceptado: true, regla: "", motivo: s.motivo, alertas,
+    eventos: [{ id: s.id, tipo: "FACTURA", usuario: s.usuario, actor_id: s.actor_id, ...base,
+      motivo: `Factura ${s.numero} de ${s.nit} por ${cop(total)} contra ${s.asignacion_id} (facturado ${cop(a.facturado + total)} de ${cop(a.monto)})${aviso}`,
+      detalle: JSON.stringify({ nit: s.nit, numero: s.numero, cufe: s.cufe, sha256: s.sha256 ?? "" }) }],
+  };
+}
+
+// RECIBIDO: constancia mínima de §6 (quién = usuario de la sesión, cuándo = la compuerta, dónde, cantidades por línea y
+// foto o firma). Causa solo lo recibido (nunca más de lo facturado) y alerta la diferencia. Una constancia por factura.
+function recibir(e: Estado, s: Extract<Solicitud, { tipo: "RECIBIDO" }>): Decision {
+  const f = e.facturas[s.factura_id];
+  if (!f) return rechazo(s, "FACTURA", `no hay una factura aceptada ${s.factura_id || "(vacía)"}: sin factura no hay recibido`);
+  const a = e.asignaciones[f.asignacion_id];
+  const base = { rubro: a?.rubro ?? "GLOBAL", asignacion_id: f.asignacion_id, factura_id: s.factura_id, proveedor_nit: f.nit };
+  if (f.receptores.length) return rechazo(s, "RECIBIDO", `la factura ${f.numero} ya tiene constancia de recibido (de ${f.receptores.join(", ")})`, base);
+  const lineas = s.lineas ?? [];
+  const faltan = [
+    !s.lugar?.trim() && "dónde",
+    !s.evidencia?.trim() && "foto o firma",
+    ...lineas.filter((l) => !Number.isFinite(s.cantidades?.[l.linea]) || s.cantidades[l.linea] < 0).map((l) => `cantidad recibida de la línea ${l.linea}`),
+  ].filter(Boolean);
+  if (!lineas.length || faltan.length)
+    return rechazo(s, "CONSTANCIA", `constancia incompleta (PARAMETROS §6): falta ${faltan.join(", ") || "líneas de la factura"}`, base);
+
+  const por = lineas.map((l) => {
+    const recibida = s.cantidades[l.linea];
+    return { l, recibida, causa: subtotal({ cantidad: Math.min(recibida, l.cantidad), precio_unitario: l.precio_unitario }) };
+  });
+  const causado = por.reduce((x, p) => x + p.causa, 0);
+  if (causado <= 0) return rechazo(s, "CONSTANCIA", `no se recibió nada de la factura ${f.numero}: no hay causado`, base);
+  if (a && a.causado + causado > a.monto)
+    return rechazo(s, "I2", `causado ${cop(a.causado)} + ${cop(causado)} > asignado ${cop(a.monto)} en ${f.asignacion_id}`, base);
+
+  const faltantes = por.filter((p) => p.recibida < p.l.cantidad * (1 - e.prm.tolerancia_cantidad));
+  const alertas = faltantes.map((p) => alertaFactura(s.factura_id, "CANTIDAD", "ALERTA",
+    `${p.l.nombre ?? p.l.item}: facturadas ${p.l.cantidad}, recibidas ${p.recibida}; se causa ${cop(p.causa)} de ${cop(subtotal(p.l))}`,
+    p.recibida / p.l.cantidad, 1 - e.prm.tolerancia_cantidad, "ratio"));
+  return {
+    aceptado: true, regla: "", motivo: s.motivo, alertas,
+    eventos: [{ id: s.id, tipo: "RECIBIDO", monto: causado, usuario: s.usuario, actor_id: s.actor_id, municipio_dane: s.municipio_dane, ...base,
+      motivo: `Recibido de ${f.numero} en ${s.lugar}: causa ${cop(causado)} de ${cop(f.total)}` +
+        (faltantes.length ? ` · faltan ${faltantes.map((p) => `${p.l.cantidad - p.recibida} ${p.l.nombre ?? p.l.item}`).join(", ")}` : ""),
+      detalle: JSON.stringify({ lugar: s.lugar, evidencia: s.evidencia, cantidades: s.cantidades }) }],
+  };
+}
+
+// PAGO: exige recibido (inv. 3), que quien registró el recibido no pague (separación de funciones, R1), que ninguna
+// línea supere el techo × sobreprecio_bloqueo y que la factura no tenga alertas BLOQUEA abiertas (I6). Sobre
+// sobreprecio_alerta paga, pero deja la alerta.
+function pagar(e: Estado, s: Extract<Solicitud, { tipo: "PAGO" }>): Decision {
+  const f = e.facturas[s.factura_id];
+  if (!f) return rechazo(s, "FACTURA", `no hay una factura aceptada ${s.factura_id || "(vacía)"}: no se paga lo que no se facturó`);
+  const a = e.asignaciones[f.asignacion_id];
+  const base = { rubro: a?.rubro ?? "GLOBAL", asignacion_id: f.asignacion_id, factura_id: s.factura_id, proveedor_nit: f.nit };
+  if (f.causado === 0)
+    return rechazo(s, "I3", `la factura ${f.numero} no tiene constancia de recibido (PENDIENTE_SOPORTE): no hay pago sin factura con recibido`, base);
+  for (const receptor of f.receptores) {
+    const r1 = conflictoFunciones({ tipo: "PAGO", factura_id: f.numero, receptor, pagador: s.usuario });
+    if (r1) return rechazo(s, "R1", r1, base);
+  }
+  const sp = sobreprecios(e, s.lineas);
+  const retiene = sp.filter((x) => x.nivel === "BLOQUEA");
+  if (retiene.length)
+    return rechazo(s, "SOBREPRECIO", `${retiene.map((x) => x.texto).join("; ")} > límite ${veces(e.prm.sobreprecio_bloqueo)}: pago retenido hasta resolución autorizada`, base);
+  const bloqueo = (s.bloqueos ?? [])[0];
+  if (bloqueo) return rechazo(s, bloqueo.regla, `alerta ${bloqueo.regla} abierta sobre la factura ${f.numero}: ${bloqueo.detalle}`, base);
+  const saldo = f.causado - f.pagado;
+  if (s.monto > saldo)
+    return rechazo(s, "I3", `pago ${cop(s.monto)} > causado sin pagar ${cop(saldo)} (causado ${cop(f.causado)}, pagado ${cop(f.pagado)})`, base);
+
+  const avisos = sp.filter((x) => x.nivel === "ALERTA");
+  return {
+    aceptado: true, regla: "", motivo: s.motivo,
+    alertas: avisos.map((x) => alertaFactura(s.factura_id, "SOBREPRECIO", "ALERTA", x.texto, Number(x.ratio.toFixed(4)), x.umbral, "x techo")),
+    eventos: [{ id: s.id, tipo: "PAGO", monto: s.monto, usuario: s.usuario, actor_id: s.actor_id, ...base,
+      motivo: `Giro de ${cop(s.monto)} por ${f.numero} (pagado ${cop(f.pagado + s.monto)} de ${cop(f.causado)} causado)` +
+        (avisos.length ? ` · alerta: ${avisos.map((x) => x.texto).join("; ")}` : "") }],
+  };
 }
