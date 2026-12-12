@@ -32,7 +32,7 @@ Este documento manda sobre `PLAN.md` donde se contradigan. Los números viven en
 | Similaridad de ítems | ClickHouse (`ngramDistance` / `cosineDistance` sobre embeddings) | no hace falta una vector DB aparte |
 | UI | Tailwind + shadcn/ui | rápido, legible proyectado |
 | Deploy | un servicio Node persistente (Railway/Fly) o local + video de respaldo | Vercel serverless rompe la cola en memoria |
-| Datos públicos | **Croma API** (`https://api.croma.run`, plan Hobby del evento) | SECOP I+II, proveedores, sanciones y RUES con una sola llave; ver §1.1 |
+| Datos públicos | **Croma API** (`https://api.croma.run`; la cuenta hoy tiene el plan gratuito, 1.500 créditos/mes) | SECOP I+II, proveedores, sanciones y RUES con una sola llave; ver §1.1 |
 | DIAN (CUFE) | **Croma** `dian/electronic-document` (live, 10 cr.) | el reto asumía que había que simularla; Croma ya la expone. Mock solo de respaldo |
 | Respaldo | datos.gov.co (Socrata, `jbjy-vk9h`) y mocks de RUES/DIAN con los mismos campos | si se acaban los créditos o cae la red |
 | Entrega | hack.usecroma.com: video, post LinkedIn/X, repo | plataforma del evento |
@@ -60,7 +60,7 @@ Embudo y costos según la skill `croma` (repo `LucasLeguizamo/croma-skill`, `ref
 3. Cada señal del score guarda la fuente y el `as_of` de Croma: "S1: matrícula 2026-07-29 (RUES vía Croma, al 2026-12-11)". Explicable y auditable.
 4. Si Croma falla → mock con los mismos campos, y la alerta lo dice ("fuente simulada").
 
-**Presupuesto de créditos (Hobby = 20.000):** 12 proveedores × 12 = 144 (× 32 con controles completos = 384); ~60 facturas × 10 = 600 (las duplicadas salen de caché: 0); precios 20 ítems × 6 regiones = 120. Total ≈ 1.100; con 5 ensayos sobre caché, casi 0 extra. `CROMA_BUDGET=5000`.
+**Presupuesto de créditos (1.500/mes, plan gratuito; `CROMA_BUDGET=1000`):** usar proveedores **reales** de SECOP (validar uno cuesta 12: `secop/profile` 1 + RUES 10 + PEP 1; prueba real del 12 dic: 15 créditos con una búsqueda incluida). 12 proveedores ≈ 150; precios 20 ítems × 6 regiones = 120. La DIAN solo se consulta con un CUFE real: con facturas sintéticas, mock (consultar un CUFE inventado gasta 10 y devuelve `found: false`). Ensayos sobre caché ≈ 0.
 
 **Viabilidad (lo decimos en el pitch):** SECOP, RUES y la factura electrónica DIAN por CUFE se verifican en vivo vía Croma; nada del control previo depende de un mock.
 

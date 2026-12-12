@@ -1,7 +1,7 @@
 -- 13 · Chequeo de invariantes (PARAMETROS §2) y de salud del libro. Una fila por chequeo, ok = 1 si se cumple.
 -- I0 ids repetidos en el libro (falla la deduplicacion) · I1 comprometido <= tope salvo rubro con evento SOBREGIRO ·
 -- I2 causado <= comprometido · I3 pagado <= causado · I4a factura sin asignacion existente ·
--- I4b asignacion a proveedor sin validar · IMV el cuadre materializado coincide con el libro.
+-- I4b asignacion a proveedor no validado al momento de asignar · IMV el cuadre materializado coincide con el libro.
 -- Parametros: {emergencia_id:String}
 WITH
 total AS (SELECT sum(total_delta) AS t FROM cuadre_rubro WHERE emergencia_id = {emergencia_id:String}),
@@ -38,10 +38,28 @@ SELECT 'I4a', 'facturas sin asignacion existente', '', toInt64(count()), 0, coun
 FROM facturas WHERE emergencia_id = {emergencia_id:String}
   AND asignacion_id NOT IN (SELECT id FROM eventos_libro WHERE emergencia_id = {emergencia_id:String} AND tipo = 'ASIGNACION')
 UNION ALL
-SELECT 'I4b', 'asignaciones a proveedor sin validar', '', toInt64(count()), 0, count() = 0
-FROM eventos_libro AS e
-WHERE e.emergencia_id = {emergencia_id:String} AND e.tipo = 'ASIGNACION'
-  AND e.proveedor_nit NOT IN (SELECT nit FROM proveedores FINAL WHERE emergencia_id = {emergencia_id:String} AND estado IN ('VALIDADO', 'VALIDADO_CON_ALERTA'))
+-- I4b mira el estado del proveedor AL MOMENTO de cada asignacion, no el de hoy: un proveedor que se
+-- valido, recibio una asignacion y despues cayo a NO_VALIDADO no rompe el libro. El historial sale de
+-- proveedor_senales (MergeTree, nunca se compacta); proveedores es ReplacingMergeTree y pierde versiones
+-- viejas al hacer merge. Sin evaluaciones con senales, cae al estado actual de proveedores.
+SELECT 'I4b', 'asignaciones a proveedor no validado al momento de asignar', '', toInt64(count()), 0, count() = 0
+FROM (
+    SELECT e.id AS id, e.proveedor_nit AS nit,
+           countIf(ev.evaluacion_id != '' AND ev.ts <= e.ts) AS n_eval,
+           argMaxIf(ev.score, ev.ts, ev.evaluacion_id != '' AND ev.ts <= e.ts) AS score_al_asignar
+    FROM eventos_libro AS e
+    LEFT JOIN (
+        SELECT nit, evaluacion_id, min(ts) AS ts, least(sum(puntos), 100) AS score
+        FROM proveedor_senales WHERE emergencia_id = {emergencia_id:String}
+        GROUP BY nit, evaluacion_id
+    ) AS ev ON ev.nit = e.proveedor_nit
+    WHERE e.emergencia_id = {emergencia_id:String} AND e.tipo = 'ASIGNACION'
+    GROUP BY e.id, e.proveedor_nit
+)
+WHERE if(n_eval > 0,
+         score_al_asignar >= (SELECT argMax(valor_num, (emergencia_id != '*', vigente_desde, version)) FROM parametros
+                              WHERE emergencia_id IN ({emergencia_id:String}, '*') AND clave = 'score_no_validado_min'),
+         nit NOT IN (SELECT nit FROM proveedores FINAL WHERE emergencia_id = {emergencia_id:String} AND estado IN ('VALIDADO', 'VALIDADO_CON_ALERTA')))
 UNION ALL
 SELECT 'IMV', 'cuadre materializado = libro', rubro, abs(comprometido - mv_comprometido) + abs(causado - mv_causado) + abs(pagado - mv_pagado), 0,
        comprometido = mv_comprometido AND causado = mv_causado AND pagado = mv_pagado FROM r

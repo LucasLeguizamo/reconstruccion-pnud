@@ -62,7 +62,7 @@ check "12 wow: SAL pasa de CRITICO a SOBREGIRADO a las 12:00" "$(qs 12_wow_cuadr
 check "13 integridad: todas las invariantes en verde" "$(qs 13_integridad_libro "concat(toString(min(ok)),' en ',toString(count()),' chequeos')" emergencia_id=$E)" "1 en 19 chequeos"
 check "14 score del proveedor C (90, NO_VALIDADO, 8 senales)" "$(qs 14_score_proveedor "concat(toString(any(score_total)),' ',any(decision_calculada),' ',toString(count()),' ',toString(any(estado_registrado)))" emergencia_id=$E nit=900100003)" "90 NO_VALIDADO 8 NO_VALIDADO"
 check "14 decision calculada = estado registrado para todos" "$(qs 14_score_proveedor "countIf(toString(estado_registrado) != decision_calculada)" emergencia_id=$E nit=)" "0"
-check "15 croma: gastado 20, ahorrado 20, 0,4 % del tope" "$(qs 15_croma_creditos "concat(toString(creditos_gastados),' ',toString(creditos_ahorrados),' ',toString(pct_del_tope_demo))" emergencia_id= | tail -1)" "20 20 0.4"
+check "15 croma: gastado 20, ahorrado 20, 2 % del tope" "$(qs 15_croma_creditos "concat(toString(creditos_gastados),' ',toString(creditos_ahorrados),' ',toString(pct_del_tope_demo))" emergencia_id= | tail -1)" "20 20 2"
 
 echo "== 4. motores y versionado"
 check "proveedor C: ReplacingMergeTree deja la version 2" "$(ch "SELECT estado, score FROM proveedores FINAL WHERE nit='900100003' FORMAT TSV")" $'NO_VALIDADO\t90'
@@ -92,6 +92,17 @@ check "monto negativo rechazado" "$(rej "INSERT INTO eventos_libro (id,emergenci
 check "sin quien/por que rechazado" "$(rej "INSERT INTO eventos_libro (id,emergencia_id,tipo,ts,usuario,motivo) VALUES ('c2','x','PAGO',now(),'','')" c_quien_y_porque)" "1"
 check "REPROGRAMACION que no suma 100 % rechazada" "$(rej "INSERT INTO eventos_libro (id,emergencia_id,tipo,ts,usuario,motivo,pesos) VALUES ('c3','x','REPROGRAMACION',now(),'u','m',map('A',500000))" c_pesos_suman_100)" "1"
 check "RECHAZO sin regla rechazado" "$(rej "INSERT INTO eventos_libro (id,emergencia_id,tipo,ts,usuario,motivo) VALUES ('c4','x','RECHAZO',now(),'u','m')" c_rechazo_con_regla)" "1"
+
+echo "== 7. I4b mira el estado del proveedor al asignar, no el de hoy"
+ch "INSERT INTO proveedor_senales (emergencia_id,nit,evaluacion_id,codigo,disparada,puntos,fuente,detalle,ts) VALUES
+  ('i4b','800','ev-1','S2',1,20,'RUES','validado al inicio','2026-01-01 10:00:00'),
+  ('i4b','800','ev-2','S2',1,20,'RUES','reevaluado','2026-06-01 10:00:00'),
+  ('i4b','800','ev-2','S7',1,40,'RUES','matricula sin renovar','2026-06-01 10:00:00')" >/dev/null
+ch "INSERT INTO proveedores (emergencia_id,nit,razon_social,fecha_inscripcion,estado,score,evaluacion_id,vinculos,version) VALUES ('i4b','800','P','2026-01-01','NO_VALIDADO',60,'ev-2',[],2)" >/dev/null
+ch "INSERT INTO eventos_libro (id,emergencia_id,rubro,tipo,monto,ts,usuario,motivo,proveedor_nit,asignacion_id) VALUES ('i4b-a1','i4b','ALB','ASIGNACION',10,'2026-02-01 10:00:00','u','asignada cuando estaba validado','800','i4b-a1')" async_insert=0 >/dev/null
+check "asignacion previa a la caida del proveedor no rompe I4b" "$(qs 13_integridad_libro "toString(ok)" emergencia_id=i4b | sed -n 6p)" "1"
+ch "INSERT INTO eventos_libro (id,emergencia_id,rubro,tipo,monto,ts,usuario,motivo,proveedor_nit,asignacion_id) VALUES ('i4b-a2','i4b','ALB','ASIGNACION',10,'2026-07-01 10:00:00','u','asignada ya NO_VALIDADO','800','i4b-a2')" async_insert=0 >/dev/null
+check "asignacion con el proveedor ya NO_VALIDADO rompe I4b" "$(qs 13_integridad_libro "concat(toString(valor),' ',toString(ok))" emergencia_id=i4b | sed -n 6p)" "1 0"
 
 echo "== resultado: $((n-fail))/$n"
 exit $fail

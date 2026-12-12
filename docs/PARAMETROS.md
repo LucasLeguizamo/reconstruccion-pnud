@@ -213,7 +213,7 @@ Sin soporte el compromiso queda `ANUNCIADO`: se muestra, pero no suma al total v
 | Parámetro | Valor |
 |---|---|
 | `croma_cache_ttl_horas` | 24 (la demo nunca gasta créditos dos veces por la misma consulta) |
-| `croma_creditos_tope_demo` | 5.000 (alerta interna si se supera; plan Hobby = 20.000) |
+| `croma_creditos_tope_demo` | 1.000 (alerta interna si se supera; la cuenta tiene 1.500 créditos/mes: plan gratuito, no el Hobby de 20.000) |
 | `croma_per_page` | 100 |
 | `croma_monto_controles_completos` | 5 % del tope del rubro (por encima se consultan Contraloría y Procuraduría: +20 créditos) |
 

@@ -580,7 +580,7 @@ FROM values('clave String, valor_num Decimal(18, 6), valor_txt String, unidad St
     ('d6_tolerancia_necesidad', 1.10, '', 'ratio', '§9'),
     ('ia_confianza_min_campo', 0.90, '', 'ratio', '§10'),
     ('croma_cache_ttl_horas', 24, '', 'horas', '§11'),
-    ('croma_creditos_tope_demo', 5000, '', 'creditos', '§11'),
+    ('croma_creditos_tope_demo', 1000, '', 'creditos', '§11'),
     ('croma_per_page', 100, '', 'registros', '§11'),
     ('croma_monto_controles_completos', 0.05, '', 'ratio', '§11'))
 WHERE clave NOT IN (SELECT clave FROM parametros WHERE emergencia_id = '*' AND version = 1);
