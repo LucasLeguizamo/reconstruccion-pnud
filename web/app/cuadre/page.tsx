@@ -7,6 +7,7 @@ import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle, CardAction } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Asignar, Presupuesto } from "./formularios";
+import { ColaSobregiro } from "./sobregiro";
 import { usuarioActual, usuariosDemo } from "@/lib/sesion.ts";
 import { ACCION_ROL, rolesEn, type Rol } from "@/lib/permisos.ts";
 import { esEventoPildora } from "@/lib/pildoras/hechos.ts";
@@ -44,7 +45,7 @@ async function Cuadre({ searchParams }: { searchParams: Promise<SP> }) {
   const sp = await searchParams;
   const e = (Array.isArray(sp.e) ? sp.e[0] : sp.e) || "sismo-demo";
   await io(); // sesión y libro se leen en cada petición (Cache Components)
-  const [usuario, usuarios, rubros, proveedores, libro, detenido, ultimos] = await Promise.all([
+  const [usuario, usuarios, rubros, proveedores, libro, detenido, ultimos, aceptados, liberables] = await Promise.all([
     usuarioActual(), usuariosDemo(),
     q<{ rubro: string; nombre: string; total_vigente: string; tope: string; comprometido: string; causado: string; pagado: string; disponible: string; sobregiro: string; uso_pct: number; estado: string }>(CUADRE, { emergencia_id: e }),
     q<{ nit: string; razon_social: string; estado: string }>(
@@ -58,6 +59,16 @@ async function Cuadre({ searchParams }: { searchParams: Promise<SP> }) {
     q<{ id: string; ts: string; regla: string; rubro: string; monto: string; motivo: string; usuario: string; intentado: string }>(
       `SELECT id, toString(ts) AS ts, regla, rubro, monto, motivo, usuario, toString(tipo_intentado) AS intentado FROM eventos_libro
        WHERE emergencia_id = {e:String} AND tipo = 'RECHAZO' ORDER BY ts DESC, id DESC LIMIT 5`, { e }),
+    // Sobregiro aceptado: la última marca SOBREGIRO del rubro es la aceptación (regla ACEPTADO). Igual que leerEstado.
+    q<{ r: string; aceptado: string }>(
+      `SELECT rubro AS r, argMax(monto, (ts, id)) AS aceptado FROM eventos_libro WHERE emergencia_id = {e:String} AND tipo = 'SOBREGIRO'
+       GROUP BY rubro HAVING argMax(regla, (ts, id)) = 'ACEPTADO'`, { e }),
+    // Saldo liberable por asignación = asignado − liberado − facturado (salida 2 del sobregiro).
+    q<{ id: string; rubro: string; proveedor: string; liberable: string }>(
+      `SELECT asignacion_id AS id, anyIf(eventos_libro.rubro, tipo = 'ASIGNACION') AS rubro, anyIf(proveedor_nit, tipo = 'ASIGNACION') AS proveedor,
+              sumIf(monto, tipo = 'ASIGNACION') - sumIf(monto, tipo = 'LIBERACION') - sumIf(monto, tipo = 'FACTURA') AS liberable
+       FROM eventos_libro WHERE emergencia_id = {e:String} AND asignacion_id != '' AND tipo IN ('ASIGNACION', 'LIBERACION', 'FACTURA')
+       GROUP BY asignacion_id HAVING countIf(tipo = 'ASIGNACION') > 0 AND liberable > 0 ORDER BY liberable DESC`, { e }),
   ]);
   const nDetenidos = detenido.reduce((a, r) => a + Number(r.n), 0);
   const montoDetenido = detenido.reduce((a, r) => a + Number(r.bloqueado), 0);
@@ -68,6 +79,10 @@ async function Cuadre({ searchParams }: { searchParams: Promise<SP> }) {
   const firmantes = usuarios.map((u) => ({ id: u.id, nombre: u.nombre, roles: rolesEn(u.roles, e) }));
   // Generar una píldora pide sesión con algún rol en la emergencia (lo exige el servidor).
   const faltaPildora = !usuario ? "Ingresá para generar píldora" : mis.length ? null : `sin rol en ${e}`;
+  const aceptado = Object.fromEntries(aceptados.map((a) => [a.r, Number(a.aceptado)]));
+  const sobregirados = rubros.filter((r) => Number(r.sobregiro) > 0).map((r) => ({
+    rubro: r.rubro, nombre: r.nombre, tope: Number(r.tope), comprometido: Number(r.comprometido), sobregiro: Number(r.sobregiro), aceptado: aceptado[r.rubro] ?? 0,
+  }));
   const bloqueados = rubros.filter((r) => r.estado === "BLOQUEADO" || r.estado === "SOBREGIRADO").length;
 
   return (
@@ -95,6 +110,11 @@ async function Cuadre({ searchParams }: { searchParams: Promise<SP> }) {
       </section>
 
       <div className="mx-auto max-w-7xl space-y-8 px-6 py-8">
+        {sobregirados.length > 0 && (
+          <ColaSobregiro e={e} filas={sobregirados} falta={falta(ACCION_ROL.resolver_sobregiro)} firmantes={firmantes} solicitante={usuario?.id ?? null}
+            origenes={rubros.filter((r) => Number(r.disponible) > 0).map((r) => ({ rubro: r.rubro, nombre: r.nombre, disponible: Number(r.disponible) }))}
+            liberables={liberables.map((l) => ({ ...l, liberable: Number(l.liberable) }))} />
+        )}
         <section aria-label="Rubros" className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3">
           {rubros.map((r) => (
             <Card key={r.rubro}>

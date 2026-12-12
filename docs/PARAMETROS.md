@@ -59,9 +59,19 @@ Evento `ADICION(monto)` o `REDUCCION(monto)` sobre la emergencia:
 
 1. `presupuesto_vigente ± monto`.
 2. Para cada rubro: `tope_nuevo = presupuesto_vigente × peso`.
-3. **Reducción:** primero se descuenta del `disponible` de la `RES` (reserva absorbe primero), luego se reparte proporcional a los pesos. Un tope **nunca** baja automáticamente por debajo de lo ya comprometido en una forma que libere compromisos: si `tope_nuevo < comprometido`, el rubro queda `SOBREGIRADO` y aparece en la lista de reprogramación (no se cancela nada solo).
-4. **Adición:** se reparte por pesos; un rubro `BLOQUEADO` que recupera disponible se reabre solo y se registra el desbloqueo.
+3. **Reducción:** primero se descuenta del `disponible` de la `RES` (reserva absorbe primero: es **consumo** de reserva, baja su peso vigente pero no su peso base), luego se reparte proporcional a los pesos vigentes de los demás rubros. Un tope **nunca** baja automáticamente por debajo de lo ya comprometido en una forma que libere compromisos: si `tope_nuevo < comprometido`, el rubro queda `SOBREGIRADO` y aparece en la lista de reprogramación (no se cancela nada solo). El recorte **no** se corre automáticamente a los rubros que todavía tienen saldo: eso cambiaría prioridades sin que nadie lo decida; mover peso es la salida 1 del sobregiro, a cargo del coordinador ([ADR 0005](adr/0005-reserva-y-salidas-del-sobregiro.md)).
+4. **Adición:** se reparte por **pesos base** (cada rubro recibe `monto × peso_base`); así la reserva consumida por un recorte se recupera con las adiciones. Un rubro `BLOQUEADO` que recupera disponible se reabre solo y se registra el desbloqueo.
 5. Todo recálculo es un movimiento en el libro con quién, cuándo y por qué → la línea de tiempo del cuadre se puede reproducir a cualquier fecha.
+
+**Pesos vigentes y pesos base.** `tope = presupuesto_vigente × peso vigente` (el de la última `REPROGRAMACION`). Los **pesos base** son la distribución que decidieron personas (la inicial de §1 o una reprogramación manual); cada `REPROGRAMACION` los guarda en `detalle` (`{"pesos_base": {...}}`). Recortes y adiciones mueven los vigentes y conservan los base; una reprogramación manual mueve los base por la misma diferencia que los vigentes (lo que no tocó, como la reserva consumida, sigue esperando recuperarse).
+
+### Salidas del sobregiro (SPEC §2)
+
+| Salida | Evento | Regla | Firmas |
+|---|---|---|---|
+| Mover peso | `REPROGRAMACION` manual | Σ pesos = 100 %; ningún rubro queda (o empeora) con `tope < comprometido` salvo que se marque explícitamente, y entonces queda `SOBREGIRADO` con su evento `SOBREGIRO` | 1; `aprobaciones_reserva` si baja el tope de la reserva |
+| Liberar saldo | `LIBERACION` | solo saldo no facturado de una asignación (`asignado − liberado − facturado`) | 1 |
+| Aceptar el sobregiro | `SOBREGIRO` con regla `ACEPTADO` | justificación escrita; el rubro sigue `SOBREGIRADO` y bloqueado, pero sale de la cola mientras el sobregiro no crezca | `aprobaciones_sobregiro` |
 
 | Parámetro | Valor |
 |---|---|
@@ -71,6 +81,7 @@ Evento `ADICION(monto)` o `REDUCCION(monto)` sobre la emergencia:
 | `umbral_bloqueo` | 1.00 (uso ≥ este valor = `BLOQUEADO`) |
 | `aprobaciones_critico` | 2 |
 | `aprobaciones_reserva` | 2 |
+| `aprobaciones_sobregiro` | 2 (firmas para aceptar un sobregiro sin moverlo ni liberarlo) |
 
 ## 3. Factura repetida
 
@@ -395,7 +406,7 @@ Decisión en [ADR 0002](adr/0002-roles-y-login.md). **Leer es público**; el log
 | Registrar adición o reducción (`ADICION` / `REDUCCION`) | `COORDINADOR` | — |
 | Reprogramar pesos (`REPROGRAMACION`) | `COORDINADOR` | — |
 | Resolver sobregiro: mover peso o liberar saldo (`LIBERACION`) | `COORDINADOR` | — |
-| Resolver sobregiro: aceptarlo con justificación | `COORDINADOR` | siempre |
+| Resolver sobregiro: aceptarlo con justificación (`SOBREGIRO` regla `ACEPTADO`) | `COORDINADOR` | siempre (`aprobaciones_sobregiro`) |
 | Validar proveedor | `REVISOR_COMPRAS` | — |
 | Cargar factura (`FACTURA`) | `REVISOR_COMPRAS` | — |
 | Resolver alertas de precio y duplicado | `REVISOR_COMPRAS` | — |

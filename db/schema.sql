@@ -626,6 +626,7 @@ FROM values('clave String, valor_num Decimal(18, 6), valor_txt String, unidad St
     ('umbral_bloqueo', 1.00, '', 'ratio', '§2'),
     ('aprobaciones_critico', 2, '', 'firmas', '§2'),
     ('aprobaciones_reserva', 2, '', 'firmas', '§2'),
+    ('aprobaciones_sobregiro', 2, '', 'firmas', '§2'),
     ('dup_tolerancia_total', 0.01, '', 'ratio', '§3'),
     ('dup_ventana_dias', 3, '', 'dias', '§3'),
     ('dup_similitud_items', 0.80, '', 'ratio', '§3'),
