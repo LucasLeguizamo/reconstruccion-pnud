@@ -149,6 +149,7 @@ Marcadas con `-- PII` en `db/schema.sql`:
 |---|---|
 | `personas_pii.documento`, `.nombre`, `.telefono`, `.email` | persona natural (representante legal, quien recibe, contacto) |
 | `proveedores.direccion` | domicilio comercial del registro mercantil |
+| `croma_cache.request_json`, `.response_json` | copia cruda de la respuesta de Croma (SECOP `profile` trae representante legal, teléfono, email y dirección; RUES trae representantes legales). Solo la lee `web/lib/croma/`; la validación copia esos datos a `personas_pii` y `proveedores.direccion` y nunca a señales, alertas ni libro |
 | `roles_asignados.nombre` | nombre de la persona con el rol (el `usuario_id` no lo es) |
 | `actores.nombre` | PII solo cuando el actor es persona natural (sin NIT) |
 | `proveedores.rep_legal_pii_id`, `.contacto_pii_id`, `actores.contacto_pii_id`, `recibidos.recibido_por_pii_id` | solo ids; el dato personal está en `personas_pii`, no exponer el join |

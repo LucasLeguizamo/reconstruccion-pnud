@@ -566,8 +566,8 @@ CREATE TABLE IF NOT EXISTS croma_cache
 (
     endpoint        LowCardinality(String),
     request_hash    String,
-    request_json    String CODEC(ZSTD(3)),
-    response_json   String CODEC(ZSTD(3)),
+    request_json    String CODEC(ZSTD(3)),              -- PII: puede llevar el documento consultado
+    response_json   String CODEC(ZSTD(3)),              -- PII: copia cruda (rep. legal, telefono, email, direccion)
     status_code     UInt16,
     as_of           DateTime64(3, 'UTC'),               -- fecha del dato segun Croma
     creditos        UInt16,

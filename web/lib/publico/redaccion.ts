@@ -32,6 +32,7 @@ export const PII_PROHIBIDA = [
   "representante_legal", "rep_legal", "rep_legal_pii_id", "contacto_pii_id", "recibido_por_pii_id", "persona_id",
   "pin_hash", "vinculos", "hash", "soporte_url", "evidencia_url", "archivo_url", "evidencia", "relacion",
   "otorgado_por", "resuelta_por", "proveedor_id", "detalle_json",
+  "request_json", "response_json", // croma_cache: copia cruda de la fuente, con PII (rep. legal, contacto, dirección)
 ] as const;
 export const NOMBRE_PERMITIDO: readonly Recurso[] = ["emergencias", "cuadre"];
 

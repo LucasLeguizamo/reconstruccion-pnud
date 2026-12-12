@@ -141,3 +141,41 @@ export function validarCambios(vigentes: Vigente[], cambios: Cambio[], motivo: s
 
 // Texto de un rechazo P1 para la UI y la alerta: «umbral_alerta 0.97 debe ser < umbral_critico 0.95».
 export const explicarP1 = (errores: ErrorP1[]) => errores.map((e) => e.mensaje).join(" · ");
+
+// ── Relajar un control exige segunda firma (PARAMETROS §16 «Qué afloja un control») ───────────────────────────
+// Dirección en que cada clave AFLOJA el control. `patron` termina en `*` para un prefijo. Esta tabla es la de §16:
+// test/parametros.test.ts la compara con el md y falla si difieren.
+export type Afloja = { patron: string; afloja: "sube" | "baja"; porque: string };
+export const AFLOJA: Afloja[] = [
+  { patron: "umbral_critico", afloja: "sube", porque: "más uso del rubro antes de exigir segunda aprobación" },
+  { patron: "umbral_bloqueo", afloja: "sube", porque: "más uso del rubro antes de bloquear" },
+  { patron: "monto_max_*", afloja: "sube", porque: "asignaciones más grandes por proveedor" },
+  { patron: "sobreprecio_*", afloja: "sube", porque: "más sobreprecio antes de alertar o retener" },
+  { patron: "z_*", afloja: "sube", porque: "más desviación antes de alertar o retener" },
+  { patron: "score_*", afloja: "sube", porque: "más riesgo de proveedor antes de alertar o rechazar" },
+  { patron: "aprobaciones_*", afloja: "baja", porque: "menos firmas para operar" },
+];
+// Y además, sin importar la dirección: un cambio que deja umbral_critico = umbral_bloqueo (desaparece el tramo CRITICO).
+export const IGUALDAD_AFLOJA = { a: "umbral_critico", b: "umbral_bloqueo" } as const;
+
+export const reglaAfloja = (clave: string): Afloja | undefined =>
+  AFLOJA.find((r) => (r.patron.endsWith("*") ? clave.startsWith(r.patron.slice(0, -1)) : clave === r.patron));
+
+// Motivos por los que un cambio afloja un control (vacío = no afloja). `actuales` = vigentes de la emergencia,
+// `nuevos` = solo las claves pedidas. Pura: la usan la server action (decide) y el formulario (abre la firma antes).
+export function aflojamientos(actuales: Map<string, number>, nuevos: Map<string, number>): string[] {
+  const out: string[] = [];
+  for (const [clave, nuevo] of nuevos) {
+    const r = reglaAfloja(clave), antes = actuales.get(clave);
+    if (!r || antes === undefined) continue;
+    if (r.afloja === "sube" ? nuevo > antes : nuevo < antes)
+      out.push(`${clave} ${r.afloja} de ${fmt(antes)} a ${fmt(nuevo)}: ${r.porque}`);
+  }
+  const { a, b } = IGUALDAD_AFLOJA;
+  if (nuevos.has(a) || nuevos.has(b)) {
+    const va = nuevos.get(a) ?? actuales.get(a), vb = nuevos.get(b) ?? actuales.get(b);
+    if (va !== undefined && vb !== undefined && va === vb)
+      out.push(`${a} = ${b} = ${fmt(va)}: desaparece el tramo CRITICO (se pasa de ALERTA a BLOQUEADO sin segunda aprobación)`);
+  }
+  return out;
+}

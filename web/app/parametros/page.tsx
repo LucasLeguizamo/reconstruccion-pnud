@@ -7,7 +7,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { ACCION_ROL, rolesEn } from "@/lib/permisos.ts";
 import { grupo, noEditable, rango, unidadVisible } from "@/lib/parametros.ts";
 import { alertas, emergencias, parametros, parametrosHistorial } from "@/lib/publico/datos.ts";
-import { usuarioActual } from "@/lib/sesion.ts";
+import { usuarioActual, usuariosDemo } from "@/lib/sesion.ts";
 import { Selector, TablaParametros, type FilaParametro } from "./formularios";
 
 type SP = Record<string, string | string[] | undefined>;
@@ -42,8 +42,8 @@ async function Parametros({ searchParams }: { searchParams: Promise<SP> }) {
   const clave = uno(sp.clave);
   if (!lista.some((x) => x.id === e)) return <p className="mx-auto max-w-7xl px-6 py-10">No hay emergencia «{e}».</p>;
 
-  const [usuario, vig, hist, p1, r1] = await Promise.all([
-    usuarioActual(), parametros(e), historialCompleto(e),
+  const [usuario, usuarios, vig, hist, p1, r1] = await Promise.all([
+    usuarioActual(), usuariosDemo(), parametros(e), historialCompleto(e),
     alertas(e, new URLSearchParams({ regla: "P1", calculadas: "0", limite: "10" })),
     alertas(e, new URLSearchParams({ regla: "R1", calculadas: "0", limite: "50" })),
   ]);
@@ -61,8 +61,9 @@ async function Parametros({ searchParams }: { searchParams: Promise<SP> }) {
       noEditable: noEditable(k, u, String(p.valor_txt ?? "")), rango: rango(k, u)?.texto ?? "", grupo: grupo(k),
     };
   });
+  const firmantes = usuarios.map((u) => ({ id: u.id, nombre: u.nombre, roles: rolesEn(u.roles, e) }));
   const historial = clave ? hist.filter((h) => h.clave === clave) : [];
-  const rechazos = [...p1.registradas, ...r1.registradas.filter((a) => String(a.detalle).includes("cambiar parámetro"))]
+  const rechazos = [...p1.registradas, ...r1.registradas.filter((a) => String(a.detalle).includes("cambiar parámetro") || String(a.detalle).includes("cambio de parámetros"))]
     .sort((a, b) => String(b.ts).localeCompare(String(a.ts))).slice(0, 10);
   const overrides = filas.filter((f) => f.origen === "emergencia").length;
 
@@ -123,7 +124,7 @@ async function Parametros({ searchParams }: { searchParams: Promise<SP> }) {
           </section>
         )}
 
-        <TablaParametros e={e} filas={filas} falta={falta} clave={clave} />
+        <TablaParametros e={e} filas={filas} falta={falta} clave={clave} firmantes={firmantes} solicitante={usuario?.id ?? null} />
 
         <section aria-labelledby="rechazos">
           <h2 id="rechazos" className="mb-3 text-lg font-semibold">Cambios rechazados · P1 validación, R1 rol</h2>

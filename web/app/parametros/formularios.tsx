@@ -11,7 +11,11 @@ import { GlassSelect } from "@/components/liquid-glass/glass-select";
 import { GlassInput } from "@/components/liquid-glass/glass-input";
 import { GlassDialog, GlassDialogContent, GlassDialogDescription, GlassDialogFooter, GlassDialogClose, GlassDialogTitle } from "@/components/liquid-glass/glass-dialog";
 import { toast } from "@/components/liquid-glass/glass-toast";
+import { aflojamientos } from "@/lib/parametros.ts";
 import { cambiarParametros, type Resultado } from "./acciones";
+
+export type Firmante = { id: string; nombre: string; roles: string[] };
+const numero = (v: FormDataEntryValue | null) => Number(String(v ?? "").trim().replace(",", "."));
 
 export type FilaParametro = {
   clave: string; valor: string; unidad: string; origen: string; version: number; vigente_desde: string; seccion: string;
@@ -28,15 +32,31 @@ export function Selector({ e, opciones }: { e: string; opciones: { value: string
 
 // Tabla de vigentes + un solo diálogo de edición. El diálogo abre el grupo de claves con orden entre sí
 // (umbral_alerta abre las tres del semáforo) para poder moverlas juntas: se validan todas o ninguna.
-export function TablaParametros({ e, filas, falta, clave }: { e: string; filas: FilaParametro[]; falta: string | null; clave: string }) {
+export function TablaParametros({ e, filas, falta, clave, firmantes, solicitante }: {
+  e: string; filas: FilaParametro[]; falta: string | null; clave: string; firmantes: Firmante[]; solicitante: string | null;
+}) {
   const [abierta, setAbierta] = useState<string | null>(null);
   const [error, setError] = useState<Resultado>(null); // un rechazo se queda a la vista dentro del diálogo
+  // §16: el cambio afloja un control → el mismo diálogo pide la segunda firma y reenvía exactamente lo pedido.
+  const [firma, setFirma] = useState<{ fd: FormData; razones: string[] } | null>(null);
   const [pendiente, empezar] = useTransition();
   const por = new Map(filas.map((f) => [f.clave, f]));
   const editando = abierta ? (por.get(abierta)?.grupo ?? [abierta]).map((k) => por.get(k)!).filter(Boolean) : [];
-  const abrir = (k: string | null) => { setAbierta(k); setError(null); };
+  const abrir = (k: string | null) => { setAbierta(k); setError(null); setFirma(null); };
 
-  function guardar(fd: FormData) {
+  // Lo que calcula el navegador solo abre el panel de firma antes de enviar; el servidor vuelve a decidir.
+  function razonesAfloja(fd: FormData): string[] {
+    const actuales = new Map(filas.map((f) => [f.clave, Number(f.valor)]));
+    const nuevos = new Map<string, number>();
+    for (const [k, v] of fd) {
+      if (!k.startsWith("v:") || String(v).trim() === String(fd.get(`o:${k.slice(2)}`) ?? "").trim()) continue;
+      const n = numero(v);
+      if (Number.isFinite(n)) nuevos.set(k.slice(2), n);
+    }
+    return aflojamientos(actuales, nuevos);
+  }
+
+  function enviar(fd: FormData) {
     setError(null);
     empezar(async () => {
       const r = await cambiarParametros(null, fd);
@@ -44,12 +64,32 @@ export function TablaParametros({ e, filas, falta, clave }: { e: string; filas: 
       if (r.aceptado) {
         toast.success("Parámetro cambiado", { description: r.motivo });
         abrir(null);
+      } else if (r.pideFirma) {
+        setFirma({ fd, razones: [r.motivo] });
       } else {
         toast.error(`Rechazado por ${r.regla}`, { description: r.motivo, duration: Infinity });
         setError(r);
+        // R1 = la firma no vale (propia, PIN, rol): se queda en el panel de firma para reintentar; otro rechazo vuelve a los valores.
+        if (r.regla !== "R1") setFirma(null);
       }
     });
   }
+
+  function guardar(fd: FormData) {
+    const razones = razonesAfloja(fd);
+    if (razones.length) { setError(null); setFirma({ fd, razones }); return; }
+    enviar(fd);
+  }
+
+  function firmar(datos: FormData) {
+    if (!firma) return;
+    const f = new FormData();
+    for (const [k, v] of firma.fd) f.set(k, v);
+    f.set("aprobador", String(datos.get("aprobador") ?? ""));
+    f.set("pin_aprobador", String(datos.get("pin_aprobador") ?? ""));
+    enviar(f);
+  }
+  const otros = firmantes.filter((u) => u.id !== solicitante);
 
   return (
     <section aria-labelledby="vigentes">
@@ -100,34 +140,64 @@ export function TablaParametros({ e, filas, falta, clave }: { e: string; filas: 
             Crea una versión nueva solo para {e}, vigente desde ahora (no retroactiva).
             {editando.length > 1 && " Estas claves tienen orden entre sí: se validan juntas, todas o ninguna."}
           </GlassDialogDescription>
-          <form key={abierta ?? ""} className="flex flex-col gap-3" onSubmit={(ev) => {
-            ev.preventDefault();
-            guardar(new FormData(ev.currentTarget));
-          }}>
-            <input type="hidden" name="e" value={e} />
-            {editando.map((f) => (
-              <Field key={f.clave} name={`v:${f.clave}`} className="flex flex-col gap-1.5">
-                <FieldLabel className="text-sm font-medium"><span className="font-mono">{f.clave}</span> · {f.unidad} · {f.rango}</FieldLabel>
-                <input type="hidden" name={`o:${f.clave}`} value={f.valor} />
-                <GlassInput inputMode="decimal" defaultValue={f.valor} clearable={false} className="w-full tabular-nums" />
+          {firma && (
+            // ponytail: segunda firma en el mismo equipo (usuario + PIN de demo), igual que /cuadre. Producción: el
+            // aprobador firma desde su sesión OIDC (Entra ID + MFA). El servidor revalida PIN, rol y que no sea el solicitante.
+            <form key="firma" className="flex flex-col gap-3" onSubmit={(ev) => { ev.preventDefault(); firmar(new FormData(ev.currentTarget)); }}>
+              <div role="status" className="rounded-xl bg-amber-500/15 p-3 text-sm">
+                <p className="font-semibold">Este cambio afloja un control: exige segunda firma (PARAMETROS §16)</p>
+                <ul className="mt-1 list-disc pl-5">{firma.razones.map((x) => <li key={x}>{x}</li>)}</ul>
+                <p className="mt-1">Firma un usuario con rol APROBADOR en {e}, distinto de quien solicita, con su PIN.</p>
+              </div>
+              <GlassSelect name="aprobador" label={<span className="text-sm font-medium">Aprobador</span>}
+                defaultValue={otros.find((u) => u.roles.includes("APROBADOR"))?.id ?? firmantes[0]?.id ?? null}
+                options={firmantes.map((u) => ({ value: u.id, label: `${u.nombre} · ${u.roles.join(", ") || "sin rol aquí"}` }))} className="w-full" />
+              <Field name="pin_aprobador" className="flex flex-col gap-1.5">
+                <FieldLabel className="text-sm font-medium">PIN del aprobador</FieldLabel>
+                <GlassInput type="password" inputMode="numeric" autoComplete="off" required clearable={false} className="w-full" />
               </Field>
-            ))}
-            <Field name="motivo" className="flex flex-col gap-1.5">
-              <FieldLabel className="text-sm font-medium">Motivo (obligatorio)</FieldLabel>
-              <GlassInput placeholder="Por qué cambia, para la auditoría" clearLabel="Borrar motivo" className="w-full" />
-            </Field>
-            {error && (
-              <p role="alert" className="rounded-xl bg-red-600/10 p-3 text-sm font-medium text-red-700 dark:text-red-300">
-                Rechazado por {error.regla}: {error.motivo}
-              </p>
-            )}
-            <GlassDialogFooter>
-              <GlassDialogClose type="button">Cancelar</GlassDialogClose>
-              <GlassButton type="submit" material="tinted" className="bg-[#0468B1] text-white" disabled={pendiente}>
-                {pendiente ? "Validando…" : "Guardar versión nueva"}
-              </GlassButton>
-            </GlassDialogFooter>
-          </form>
+              {error && (
+                <p role="alert" className="rounded-xl bg-red-600/10 p-3 text-sm font-medium text-red-700 dark:text-red-300">
+                  Rechazado por {error.regla}: {error.motivo}
+                </p>
+              )}
+              <GlassDialogFooter>
+                <GlassButton type="button" onClick={() => setFirma(null)}>Volver</GlassButton>
+                <GlassButton type="submit" material="tinted" className="bg-[#0468B1] text-white" disabled={pendiente}>
+                  {pendiente ? "Validando…" : "Firmar y guardar"}
+                </GlassButton>
+              </GlassDialogFooter>
+            </form>
+          )}
+          {/* El formulario de valores queda montado (oculto) durante la firma: «Volver» no pierde lo escrito. */}
+            <form key={abierta ?? ""} className={`${firma ? "hidden" : "flex"} flex-col gap-3`} onSubmit={(ev) => {
+              ev.preventDefault();
+              guardar(new FormData(ev.currentTarget));
+            }}>
+              <input type="hidden" name="e" value={e} />
+              {editando.map((f) => (
+                <Field key={f.clave} name={`v:${f.clave}`} className="flex flex-col gap-1.5">
+                  <FieldLabel className="text-sm font-medium"><span className="font-mono">{f.clave}</span> · {f.unidad} · {f.rango}</FieldLabel>
+                  <input type="hidden" name={`o:${f.clave}`} value={f.valor} />
+                  <GlassInput inputMode="decimal" defaultValue={f.valor} clearable={false} className="w-full tabular-nums" />
+                </Field>
+              ))}
+              <Field name="motivo" className="flex flex-col gap-1.5">
+                <FieldLabel className="text-sm font-medium">Motivo (obligatorio)</FieldLabel>
+                <GlassInput placeholder="Por qué cambia, para la auditoría" clearLabel="Borrar motivo" className="w-full" />
+              </Field>
+              {error && (
+                <p role="alert" className="rounded-xl bg-red-600/10 p-3 text-sm font-medium text-red-700 dark:text-red-300">
+                  Rechazado por {error.regla}: {error.motivo}
+                </p>
+              )}
+              <GlassDialogFooter>
+                <GlassDialogClose type="button">Cancelar</GlassDialogClose>
+                <GlassButton type="submit" material="tinted" className="bg-[#0468B1] text-white" disabled={pendiente}>
+                  {pendiente ? "Validando…" : "Guardar versión nueva"}
+                </GlassButton>
+              </GlassDialogFooter>
+            </form>
         </GlassDialogContent>
       </GlassDialog>
     </section>

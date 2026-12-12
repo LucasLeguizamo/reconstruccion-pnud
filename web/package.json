@@ -8,7 +8,7 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
-    "test": "node --test test/compuerta.test.ts test/publico.test.ts test/permisos.test.ts test/parametros.test.ts",
+    "test": "node --test test/compuerta.test.ts test/publico.test.ts test/permisos.test.ts test/parametros.test.ts test/rechazos.test.ts test/croma.test.ts",
     "escena": "node scripts/escena.ts",
     "test:cola": "node --test test/cola.test.ts"
   },

@@ -66,7 +66,7 @@ El extractor y los validadores preparan pares con citas; Jev evalúa atributos; 
 
 ## 4. Guion de demo en vivo (5 min; el video de entrega es de 60–90 s, ver SPEC §6)
 
-**Preparación (antes de entrar):** `db/escena.sh` crea una emergencia nueva por ensayo (`escena-<fecha-hora>`; no toca `sismo-demo`) y la deja así, todo vía compuerta y con usuarios sembrados (`coord1`, `aprob1`):
+**Preparación (antes de entrar):** validar una vez `890900608` en `/proveedores` (cualquier emergencia) dentro de las 24 h previas, para que en vivo salga de caché sin gastar créditos ni depender de la red. `db/escena.sh` crea una emergencia nueva por ensayo (`escena-<fecha-hora>`; no toca `sismo-demo`) y la deja así, todo vía compuerta y con usuarios sembrados (`coord1`, `aprob1`):
 
 | Rubro | Estado inicial | Comprometido / tope | Por qué está ahí |
 |---|---|---|---|
@@ -81,7 +81,7 @@ Total vigente $2.000 M (3 actores). El máximo por asignación es el 10 % del to
 | Min | Paso (quién hace clic) | Qué ve el jurado | Regla que actúa | Criterio |
 |---|---|---|---|---|
 | 0:00 | Abrir `/` (redirige al cuadre de la escena). Mostrar los 6 rubros y el panel «Lo que el sistema detuvo» en 0 | Una tarjeta por rubro con barra y semáforo; `AGUA` en rojo, `SAL` en naranja. «Ningún peso sale sin pasar la compuerta» | Semáforo PARAMETROS §2 (umbrales 80/95/100 %) | contexto, innovación |
-| 0:30 | `compras1` valida (o se muestra ya validado) `Agua Segura del Choco`; luego `Importadora Rapida` (inscrita 12 días atrás, CIIU de software) | ✅ validado vs 🔴 NO_VALIDADO con score y señales explicadas | Score de proveedor, PARAMETROS §5 *(la pantalla de validación es del flujo de proveedor; si no está lista, mostrar el resultado con la asignación del paso 2:15)* | impacto |
+| 0:30 | `compras1` abre `/proveedores?e=<id>` y valida el NIT real **890900608** (Almacenes Éxito). Luego baja a `Importadora Rapida SAS (sintetica)` | Éxito: score 0, ✅ `VALIDADO`, tabla S1–S8 con número, umbral, fuente (`rues/entity-by-nit`, `secop/profile`) y fecha del dato («Matrícula 1992-09-17: 12.380 días antes de la declaratoria», «1.172 contratos», «sin sanciones»); S2/S4/S5/S6 dicen «no evaluada» y por qué. El mensaje dice los créditos: **0 si sale de caché** (validado en las últimas 24 h), 11 si llama a Croma. Importadora: score 90, 🔴 `NO_VALIDADO` (de la semilla, sin desglose: «Sin evaluación registrada») | Score de proveedor, PARAMETROS §5; RUES y SECOP vía Croma con caché y tope de créditos (§11) | impacto, viabilidad |
 | 1:00 | `coord1` asigna **10 M** a `ALB` con `Carpas del Pacifico` | Aprobada; la barra de `ALB` sube de ~81,5 % a ~83,5 % y sigue 🟡 ALERTA; aparece en el libro | Invariante 1: comprometido ≤ tope; uso < 95 % no pide segunda firma | cupo |
 | 1:30 | `coord1` asigna **30 M** a `AGUA` | **BLOQUEADO** grande y en rojo: «AGUA está BLOQUEADO: comprometido $400.000.000 de un tope de $400.000.000». El panel de detenidos pasa a 1 | Regla `CUPO` (uso ≥ `umbral_bloqueo`) | **cupo** |
 | 1:50 | `coord1` asigna **60 M** a `ALB` (más que el máximo de 50 M) | Rechazado: «monto $60.000.000 > máximo por asignación $50.000.000». Panel: 2 | Regla `MONTO_MAX` | cupo |
