@@ -1,4 +1,5 @@
 import { Suspense } from "react";
+import { io } from "next/cache";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { q } from "@/lib/ch.ts";
@@ -6,6 +7,8 @@ import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle, CardAction } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Asignar, Presupuesto } from "./formularios";
+import { usuarioActual, usuariosDemo } from "@/lib/sesion.ts";
+import { ACCION_ROL, rolesEn, type Rol } from "@/lib/permisos.ts";
 
 // El cálculo del cuadre es el de db/queries/01_cuadre_actual.sql: una sola fuente, la misma que prueba verificar.sh.
 const CUADRE = readFileSync(join(process.cwd(), "../db/queries/01_cuadre_actual.sql"), "utf8");
@@ -32,7 +35,9 @@ export default function Page({ searchParams }: { searchParams: Promise<SP> }) {
 async function Cuadre({ searchParams }: { searchParams: Promise<SP> }) {
   const sp = await searchParams;
   const e = (Array.isArray(sp.e) ? sp.e[0] : sp.e) || "sismo-demo";
-  const [rubros, proveedores, libro] = await Promise.all([
+  await io(); // sesión y libro se leen en cada petición (Cache Components)
+  const [usuario, usuarios, rubros, proveedores, libro] = await Promise.all([
+    usuarioActual(), usuariosDemo(),
     q<{ rubro: string; nombre: string; total_vigente: string; tope: string; comprometido: string; causado: string; pagado: string; disponible: string; sobregiro: string; uso_pct: number; estado: string }>(CUADRE, { emergencia_id: e }),
     q<{ nit: string; razon_social: string; estado: string }>(
       `SELECT nit, razon_social, toString(e) AS estado FROM (SELECT nit, razon_social, estado AS e FROM proveedores FINAL WHERE emergencia_id = {e:String}) ORDER BY e, nit`, { e }),
@@ -41,6 +46,10 @@ async function Cuadre({ searchParams }: { searchParams: Promise<SP> }) {
        WHERE emergencia_id = {e:String} ORDER BY ts DESC, id DESC LIMIT 12`, { e }),
   ]);
   if (!rubros.length) return <p className="mx-auto max-w-7xl px-6 py-10">No hay emergencia «{e}». Cargar la demo: <code>db/apply.sh pnud db/semilla_demo.sql</code></p>;
+  // Solo para mostrar el botón deshabilitado con su motivo; la protección es exigir() en cada server action.
+  const mis = usuario ? rolesEn(usuario.roles, e) : [];
+  const falta = (rol: Rol) => (!usuario ? "Ingresá para operar" : mis.includes(rol) ? null : `requiere rol ${rol}`);
+  const firmantes = usuarios.map((u) => ({ id: u.id, nombre: u.nombre, roles: rolesEn(u.roles, e) }));
   const bloqueados = rubros.filter((r) => r.estado === "BLOQUEADO" || r.estado === "SOBREGIRADO").length;
 
   return (
@@ -60,8 +69,9 @@ async function Cuadre({ searchParams }: { searchParams: Promise<SP> }) {
             </dl>
           </div>
           <div className="mt-6 grid grid-cols-1 gap-3 lg:grid-cols-2">
-            <Asignar e={e} rubros={rubros.map((r) => ({ value: r.rubro, label: `${r.rubro} · ${r.nombre}${r.estado === "ABIERTO" ? "" : ` · ${r.estado}`}` }))} proveedores={proveedores} />
-            <Presupuesto e={e} />
+            <Asignar e={e} rubros={rubros.map((r) => ({ value: r.rubro, label: `${r.rubro} · ${r.nombre}${r.estado === "ABIERTO" ? "" : ` · ${r.estado}`}` }))} proveedores={proveedores}
+              falta={falta(ACCION_ROL.asignar)} firmantes={firmantes} solicitante={usuario?.id ?? null} />
+            <Presupuesto e={e} falta={{ ADICION: falta(ACCION_ROL.adicion), REDUCCION: falta(ACCION_ROL.reduccion) }} />
           </div>
         </div>
       </section>

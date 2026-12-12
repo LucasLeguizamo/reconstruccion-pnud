@@ -12,6 +12,19 @@ cd web && npm i && npm test && npm run test:cola             # compuerta pura + 
 npm run dev                                                  # http://localhost:3000/cuadre y /
 ```
 
+**Sesión (solo para escribir).** Leer es público; asignar, adicionar o recortar piden ingresar en `/login` (usuarios de demo de `roles_asignados`, PIN de demo `1234`). La cookie se firma con `SESION_SECRETO`: agregala al `.env` de la raíz (`SESION_SECRETO=$(openssl rand -hex 32)`); sin ella la app falla con un mensaje claro. Cada server action revisa el rol en `roles_vigentes` con `exigir()` (`web/lib/sesion.ts`); un rechazo por rol o por separación de funciones deja alerta `R1` y, donde el flujo ya registra rechazos, un `RECHAZO` con regla `R1` en el libro.
+
+| Acción | Rol |
+|---|---|
+| asignar, adición, reducción, reprogramar, resolver sobregiro | `COORDINADOR` |
+| segunda firma | `APROBADOR` (distinto del solicitante) |
+| validar proveedor, cargar factura | `REVISOR_COMPRAS` |
+| recibido | `RECEPTOR` |
+| pago | `PAGADOR` (distinto de quien registró el recibido) |
+| cambiar parámetros | `SUPERVISOR` |
+
+En la web hoy existen asignar, adición/reducción y segunda firma; el resto del mapeo está en `web/lib/permisos.ts` (`ACCION_ROL`) para cuando tengan pantalla.
+
 ## Tesis en una línea
 
 Un **libro de compromisos** donde ningún peso sale sin pasar por una compuerta: proveedor validado → cupo del rubro disponible → reserva. Factura y pago solo existen colgados de una reserva previa. ClickHouse guarda cada movimiento y calcula el cuadre de cada rubro en tiempo real.

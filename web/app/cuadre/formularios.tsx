@@ -1,10 +1,10 @@
 "use client";
-import { useActionState, useEffect, useRef, useState } from "react";
+import { useActionState, useEffect, useRef, useState, startTransition } from "react";
 import { Field, FieldLabel } from "@ui-sdk/react/field";
 import { GlassButton, GlassSlideToConfirm, GlassTabs } from "@/components/liquid-glass";
 import { GlassSelect } from "@/components/liquid-glass/glass-select";
 import { GlassInput, GlassInputError } from "@/components/liquid-glass/glass-input";
-import { Checkbox } from "@/components/liquid-glass/controls/Checkbox";
+import { GlassDialog, GlassDialogContent, GlassDialogDescription, GlassDialogFooter, GlassDialogClose, GlassDialogTitle } from "@/components/liquid-glass/glass-dialog";
 import { toast } from "@/components/liquid-glass/glass-toast";
 import { asignar, presupuesto, type Resultado } from "./acciones";
 
@@ -17,16 +17,43 @@ function avisar(r: NonNullable<Resultado>) {
 const panel = "rounded-2xl border border-white/20 bg-white/10 p-4 backdrop-blur-sm";
 const etiqueta = "text-sm font-medium text-white/90";
 
-export function Asignar({ e, rubros, proveedores }: {
+type Firmante = { id: string; nombre: string; roles: string[] };
+
+export function Asignar({ e, rubros, proveedores, falta, firmantes, solicitante }: {
   e: string;
   rubros: { value: string; label: string }[];
   proveedores: { nit: string; razon_social: string; estado: string }[];
+  falta: string | null; // null = el rol permite asignar; si no, el texto del botón deshabilitado
+  firmantes: Firmante[];
+  solicitante: string | null;
 }) {
+  // Último envío: la segunda firma reenvía exactamente lo que se pidió, aunque el usuario toque el formulario.
+  const ultimo = useRef<FormData | null>(null);
   const [r, accion, pendiente] = useActionState(asignar, null);
-  const [segunda, setSegunda] = useState(false);
-  useEffect(() => { if (r) avisar(r); }, [r]);
+  // El modal se abre cuando la compuerta pide otra firma y se cierra al cancelar o al firmar (sin efecto: derivado).
+  const [cerrado, setCerrado] = useState<Resultado>(null);
+  const abierto = !!r?.pideFirma && cerrado !== r;
+  useEffect(() => { if (r && !r.pideFirma) avisar(r); }, [r]);
+
+  function firmar(datos: FormData) {
+    const f = new FormData();
+    for (const [k, v] of ultimo.current ?? []) f.set(k, v);
+    f.set("aprobador", String(datos.get("aprobador") ?? ""));
+    f.set("pin_aprobador", String(datos.get("pin_aprobador") ?? ""));
+    setCerrado(r);
+    startTransition(() => accion(f));
+  }
+
+  const otros = firmantes.filter((u) => u.id !== solicitante);
   return (
-    <form action={accion} className={panel}>
+    <>
+    {/* onSubmit en vez de action: así React no limpia el formulario tras cada veredicto. */}
+    <form className={panel} onSubmit={(ev) => {
+      ev.preventDefault();
+      const f = new FormData(ev.currentTarget);
+      ultimo.current = f;
+      startTransition(() => accion(f));
+    }}>
       <h2 className="mb-3 font-semibold">Asignar · pasa por la compuerta</h2>
       <input type="hidden" name="e" value={e} />
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-[minmax(0,1fr)_auto]">
@@ -41,19 +68,42 @@ export function Asignar({ e, rubros, proveedores }: {
           options={proveedores.map((p) => ({ value: p.nit, label: `${p.razon_social} · ${p.estado}` }))} className="w-full sm:col-span-2" />
       </div>
       <div className="mt-3 flex flex-wrap items-center justify-between gap-3">
-        <div className="dark"><Checkbox name="segunda" label="Segunda firma" description="coord-2 aprueba" checked={segunda} onChange={setSegunda} color="#34c759" theme="dark" /></div>
-        <GlassButton type="submit" size="lg" material="tinted" className="bg-white text-[#0468B1]" disabled={pendiente}>
-          {pendiente ? "Evaluando…" : "Asignar"}
+        <p className="text-sm text-white/75">Si la compuerta exige segunda firma, se pide al aprobador aquí mismo.</p>
+        <GlassButton type="submit" size="lg" material="tinted" className="bg-white text-[#0468B1]" disabled={pendiente || !!falta}>
+          {falta ?? (pendiente ? "Evaluando…" : "Asignar")}
         </GlassButton>
       </div>
     </form>
+
+      {/* ponytail: segunda firma en el mismo equipo (usuario + PIN de demo). Producción: el aprobador firma desde su
+          sesión OIDC (Entra ID + MFA) sobre una cola de pendientes. El servidor revalida PIN, rol y que no sea el solicitante. */}
+      <GlassDialog open={abierto} onOpenChange={(o) => { if (!o) setCerrado(r); }}>
+        <GlassDialogContent>
+          <GlassDialogTitle>Segunda firma</GlassDialogTitle>
+          <GlassDialogDescription>{r?.motivo}. Un usuario con rol APROBADOR, distinto de quien solicita, firma con su PIN.</GlassDialogDescription>
+          <form action={firmar} className="flex flex-col gap-3">
+            <GlassSelect name="aprobador" label={<span className="text-sm font-medium">Aprobador</span>} defaultValue={otros.find((u) => u.roles.includes("APROBADOR"))?.id ?? firmantes[0]?.id ?? null}
+              options={firmantes.map((u) => ({ value: u.id, label: `${u.nombre} · ${u.roles.join(", ") || "sin rol aquí"}` }))} className="w-full" />
+            <Field name="pin_aprobador" className="flex flex-col gap-1.5">
+              <FieldLabel className="text-sm font-medium">PIN del aprobador</FieldLabel>
+              <GlassInput type="password" inputMode="numeric" autoComplete="off" required clearable={false} className="w-full" />
+            </Field>
+            <GlassDialogFooter>
+              <GlassDialogClose type="button">Cancelar</GlassDialogClose>
+              <GlassDialogClose variant="solid" type="submit">Firmar y asignar</GlassDialogClose>
+            </GlassDialogFooter>
+          </form>
+        </GlassDialogContent>
+      </GlassDialog>
+    </>
   );
 }
 
-export function Presupuesto({ e }: { e: string }) {
+export function Presupuesto({ e, falta }: { e: string; falta: Record<"ADICION" | "REDUCCION", string | null> }) {
   const form = useRef<HTMLFormElement>(null);
   const [tipo, setTipo] = useState("REDUCCION");
   const recorte = tipo === "REDUCCION";
+  const bloqueo = falta[recorte ? "REDUCCION" : "ADICION"];
   // La barra muestra el trabajo real: si la compuerta rechaza, el pulgar vuelve y queda el motivo en el aviso.
   async function confirmar() {
     const f = new FormData(form.current!);
@@ -80,11 +130,15 @@ export function Presupuesto({ e }: { e: string }) {
           <GlassInput size="lg" placeholder={recorte ? "El cooperante retira su compromiso" : "Nuevo aporte del cooperante"} clearLabel="Borrar motivo" className="w-full" />
         </Field>
       </div>
+      {bloqueo ? (
+        <GlassButton type="button" size="lg" material="tinted" className="mt-4 w-full bg-white/85 text-[#0468B1]" disabled>{bloqueo}</GlassButton>
+      ) : (
       <GlassSlideToConfirm key={tipo} className="mt-4 rounded-full bg-white/85" shimmer={false} size="md" resetAfter={2500} onConfirm={confirmar}
         fillClassName={recorte ? "bg-red-600 text-white" : "bg-emerald-600 text-white"}
         pendingLabel="Recalculando topes" successLabel={recorte ? "Recorte registrado" : "Adición registrada"} errorLabel="Rechazado, ver el aviso">
         {recorte ? "Desliza para recortar el total" : "Desliza para adicionar al total"}
       </GlassSlideToConfirm>
+      )}
     </form>
   );
 }

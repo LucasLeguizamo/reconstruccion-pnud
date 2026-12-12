@@ -1,6 +1,8 @@
 import type { Metadata } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
 import Link from "next/link";
+import { Suspense } from "react";
+import { Sesion } from "./sesion";
 import { GlassToaster } from "@/components/liquid-glass/glass-toast";
 import "./globals.css";
 
@@ -26,13 +28,14 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}
     >
       <body className="min-h-full flex flex-col">
-        <nav className="mx-auto flex w-full max-w-7xl gap-4 px-6 pt-4 text-sm">
+        <nav className="mx-auto flex w-full max-w-7xl items-center gap-4 px-6 pt-4 text-sm">
           <Link href="/cuadre" className="underline-offset-4 hover:underline">Cuadre y compuerta</Link>
           <Link href="/" className="underline-offset-4 hover:underline">Contratos de urgencia manifiesta</Link>
           <span className="ml-auto flex gap-4 text-zinc-500">
             <a href="/api/v1/openapi.json" className="underline-offset-4 hover:underline">API pública (OpenAPI)</a>
             <a href="/llms.txt" className="underline-offset-4 hover:underline">llms.txt</a>
           </span>
+          <Suspense fallback={null}><Sesion /></Suspense>
         </nav>
         {children}
         <GlassToaster side="bottom" align="end" title="Veredictos" labels={{ less: "Mostrar menos", clear: "Borrar" }} />

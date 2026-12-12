@@ -5,7 +5,7 @@
 // distribuido (ClickHouse Keeper o un Postgres pequeño como dueño del cupo).
 import type { ClickHouseClient } from "@clickhouse/client";
 import { cliente } from "./ch.ts";
-import { evaluar, type Decision, type Estado, type Prm, type Proveedor, type Solicitud } from "./compuerta.ts";
+import { evaluar, type Decision, type Estado, type Evento, type Prm, type Proveedor, type Solicitud } from "./compuerta.ts";
 
 const colas = new Map<string, Promise<unknown>>();
 
@@ -89,4 +89,31 @@ export function registrar(pedido: Pedido, c: ClickHouseClient = cliente()): Prom
     });
     return d;
   });
+}
+
+// Evalúa sin registrar, fuera de la cola: solo sirve para que la UI sepa si debe pedir la segunda firma antes de
+// enviar. La decisión que cuenta es la de registrar(), que vuelve a leer el estado dentro de la cola.
+export async function simular(pedido: Pedido, c: ClickHouseClient = cliente()): Promise<Decision> {
+  const estado = await leerEstado(c, pedido.emergencia_id);
+  const solicitud = pedido.tipo === "ASIGNACION" && pedido.proveedor_nit
+    ? { ...pedido, proveedor: await leerProveedor(c, pedido.emergencia_id, pedido.proveedor_nit) }
+    : pedido;
+  return evaluar(estado, solicitud);
+}
+
+// Rechazo que no decide la compuerta (rol o separación de funciones, regla R1) pero que igual queda en el libro.
+// No mueve cupo, así que no pasa por la cola; el token de deduplicación es su id.
+export async function registrarRechazo(pedido: Pedido, regla: string, motivo: string, c: ClickHouseClient = cliente()): Promise<Decision> {
+  const v: Evento = {
+    id: pedido.id, tipo: "RECHAZO", rubro: pedido.tipo === "ASIGNACION" ? pedido.rubro : "GLOBAL", monto: pedido.monto,
+    usuario: pedido.usuario, motivo, regla, tipo_intentado: pedido.tipo, actor_id: pedido.actor_id,
+    proveedor_nit: pedido.tipo === "ASIGNACION" ? pedido.proveedor_nit : undefined,
+  };
+  await c.insert({
+    table: "eventos_libro",
+    format: "JSONEachRow",
+    values: [{ ...v, emergencia_id: pedido.emergencia_id, ts: ahora(), pesos: {}, aprobaciones: pedido.tipo === "ASIGNACION" ? pedido.aprobaciones ?? [] : [] }],
+    clickhouse_settings: { insert_deduplication_token: pedido.id },
+  });
+  return { aceptado: false, regla, motivo, eventos: [v] };
 }
