@@ -21,6 +21,10 @@ export const SALIDA = {
   auditoria: ["ts", "origen", "tipo", "rubro", "monto", "usuario", "actor_id", "motivo", "regla", "ref",
     "total_vigente_despues", "detalle"],
   integridad: ["invariante", "chequeo", "entidad", "valor", "esperado", "ok"],
+  // Píldoras APROBADAS (ADR 0004). `datos` = cifras que pintó la plantilla; personas = rol + id.
+  pildoras: ["id", "emergencia_id", "aprobada_ts", "origen", "evento_id", "fecha_resumen", "titular", "frase", "regla_en_claro",
+    "datos", "modelo", "mp4", "aprobada_por", "generada_por"],
+  pildora_datos: ["tipo", "regla", "nombre_regla", "rubro", "cifra", "etiqueta_cifra", "lineas", "fecha", "fuente"],
 } as const satisfies Record<string, readonly string[]>;
 
 export type Recurso = keyof typeof SALIDA;

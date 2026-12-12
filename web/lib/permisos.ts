@@ -2,7 +2,7 @@
 // sesion.ts las usa con los roles que lee de `roles_vigentes` y la cookie que firma.
 import { createHmac, scrypt as scryptCb, timingSafeEqual, type ScryptOptions } from "node:crypto";
 
-export const ROLES = ["COORDINADOR", "APROBADOR", "REVISOR_COMPRAS", "RECEPTOR", "PAGADOR", "SUPERVISOR"] as const;
+export const ROLES = ["COORDINADOR", "APROBADOR", "REVISOR_COMPRAS", "RECEPTOR", "PAGADOR", "SUPERVISOR", "COMUNICACIONES"] as const;
 export type Rol = (typeof ROLES)[number];
 export type RolAsignado = { rol: Rol; emergencia_id: string };
 
@@ -19,6 +19,7 @@ export const ACCION_ROL = {
   recibido: "RECEPTOR",
   pago: "PAGADOR",
   cambiar_parametros: "SUPERVISOR",
+  aprobar_pildora: "COMUNICACIONES", // aprobar o rechazar una píldora para la ciudadanía (ADR 0004)
 } as const satisfies Record<string, Rol>;
 export type Accion = keyof typeof ACCION_ROL;
 
@@ -34,7 +35,8 @@ export const rolesEn = (roles: RolAsignado[], emergencia_id: string): Rol[] =>
 export type Caso =
   | { tipo: "FIRMA"; solicitante: string; aprobadores: string[] } // (1) nadie se firma a sí mismo
   | { tipo: "EXCEPCION"; solicitante: string; aprobador: string; excepcion: string } // (2) nadie aprueba su propia excepción
-  | { tipo: "PAGO"; factura_id: string; receptor: string; pagador: string }; // (3) quien recibió no paga
+  | { tipo: "PAGO"; factura_id: string; receptor: string; pagador: string } // (3) quien recibió no paga
+  | { tipo: "PILDORA"; pildora_id: string; generador: string; aprobador: string }; // (4) quien generó una píldora no la aprueba
 
 export function conflictoFunciones(c: Caso): string | null {
   if (c.tipo === "FIRMA") {
@@ -43,6 +45,8 @@ export function conflictoFunciones(c: Caso): string | null {
   }
   if (c.tipo === "EXCEPCION")
     return c.aprobador === c.solicitante ? `${c.solicitante} pidió la excepción «${c.excepcion}» y no puede aprobarla` : null;
+  if (c.tipo === "PILDORA")
+    return c.generador === c.aprobador ? `${c.aprobador} generó la píldora ${c.pildora_id} y no puede aprobarla ni rechazarla` : null;
   return c.receptor === c.pagador
     ? `${c.pagador} registró el recibido de la factura ${c.factura_id} y no puede registrar su pago`
     : null;

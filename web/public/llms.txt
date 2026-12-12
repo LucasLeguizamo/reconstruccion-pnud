@@ -25,11 +25,16 @@
 - `/api/v1/emergencias/{id}/proveedores` y `/api/v1/emergencias/{id}/proveedores/{nit}` — score con desglose S1–S8.
 - `/api/v1/emergencias/{id}/auditoria` — línea de tiempo; `desde`, `hasta`; paginado.
 - `/api/v1/emergencias/{id}/integridad` — invariantes, `ok` por chequeo.
+- `/api/v1/pildoras` — píldoras de video APROBADAS para la ciudadanía: titular, frase y regla en claro (redactados por Claude, revisados por una persona de comunicaciones), `datos` con las cifras tal como salen del libro, y `mp4` (ruta del video vertical); filtro `emergencia`; paginado.
 - `/api/v1/openapi.json` — descripción OpenAPI 3.1 de todo lo anterior.
 
 Paginación: `?pagina=1&limite=100` (máximo 500); la respuesta trae `hay_mas`. Fechas en ISO 8601, en UTC (`YYYY-MM-DD` = fin de ese día). Montos en pesos colombianos (COP) enteros.
 
 Límites: 60 consultas por minuto por IP (responde 429 con `Retry-After`), cada consulta a la base tiene tope de tiempo y de filas, y las respuestas se cachean unos 10 segundos (un dato nuevo puede tardar eso en aparecer). Si necesitás más, bajá todo una vez y trabajá local.
+
+## Píldoras
+
+Videos verticales cortos que cuentan un hecho del libro (un rechazo, un sobregiro, un rubro reabierto, una adición o reducción) o el resumen de un día. Las cifras del video y de `datos.cifra` salen del libro; el texto lo redacta Claude sin ver ninguna cifra y una verificación rechaza el texto si contiene números o nombres de proveedor. Nunca nombran empresas ni personas. Solo salen por la API las que aprobó una persona con rol `COMUNICACIONES`. Se ven y descargan en `/pildoras`.
 
 ## Solo lectura
 

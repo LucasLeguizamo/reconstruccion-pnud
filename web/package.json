@@ -8,11 +8,14 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
-    "test": "node --test test/compuerta.test.ts test/publico.test.ts test/permisos.test.ts test/parametros.test.ts test/rechazos.test.ts test/croma.test.ts",
+    "test": "node --test test/compuerta.test.ts test/publico.test.ts test/permisos.test.ts test/parametros.test.ts test/rechazos.test.ts test/croma.test.ts test/pildoras.test.ts",
     "escena": "node scripts/escena.ts",
-    "test:cola": "node --test test/cola.test.ts"
+    "test:cola": "node --test test/cola.test.ts",
+    "pildoras:diario": "node scripts/pildoras.ts diario",
+    "pildoras": "node scripts/pildoras.ts"
   },
   "dependencies": {
+    "@anthropic-ai/sdk": "^1.20.0",
     "@clickhouse/client": "^1.26.0",
     "@ui-sdk/core": "0.1.0-beta.13",
     "@ui-sdk/react": "0.1.0-beta.13",

@@ -32,8 +32,24 @@ La escena deja `AGUA` BLOQUEADO, `SAL` CRITICO, `ALB` ALERTA y `RES` con saldo, 
 | recibido | `RECEPTOR` |
 | pago | `PAGADOR` (distinto de quien registró el recibido) |
 | cambiar parámetros | `SUPERVISOR` |
+| aprobar o rechazar una píldora | `COMUNICACIONES` (`comunica1`; distinto de quien la generó) |
 
 En la web hoy existen asignar, adición/reducción y segunda firma; el resto del mapeo está en `web/lib/permisos.ts` (`ACCION_ROL`) para cuando tengan pantalla.
+
+### Píldoras para la ciudadanía (ADR 0004)
+
+Videos verticales de 8 s, solo texto en pantalla, sobre lo que pasó con el dinero: un gasto detenido, un rubro sobregirado o reabierto, recursos que entraron o salieron, y un resumen diario. Claude redacta el texto; **las cifras salen del libro y nunca pasan por Claude**; una verificación rechaza el texto si trae números o nombres de proveedor. `COMUNICACIONES` aprueba antes de publicar.
+
+**Hace falta `ANTHROPIC_API_KEY`** en el `.env` de la raíz (`ANTHROPIC_API_KEY=sk-ant-...`). Sin ella, «Generar píldora» y el script fallan con un mensaje que lo dice; el resto de la app no se ve afectado. Los tests usan un redactor falso y no la necesitan. El render usa la CLI de HyperFrames (`npx hyperframes`, con Chrome y FFmpeg locales).
+
+```bash
+# Generar: botón «Generar píldora» en «Lo que el sistema detuvo» y en el libro de /cuadre (pide sesión), o:
+cd web && npm run pildoras:diario -- escena-<fecha-hora> [AAAA-MM-DD]   # resumen del día, como «sistema»
+cd web && npm run pildoras -- evento escena-<fecha-hora> <evento_id>     # un evento
+cd web && npm run pildoras -- muestra escena-<fecha-hora> 3               # solo prueba de la plantilla (sin Claude ni base)
+```
+
+Aprobar: `/pildoras/cola` con `comunica1` (PIN 1234). Publicado: `/pildoras` (ver y descargar) y `/api/v1/pildoras`. Los MP4 quedan en `web/public/pildoras/` (ignorado por git); en producción, Vercel Blob (ver ADR 0004). Formato y modelo: PARAMETROS §19.
 
 ## Tesis en una línea
 

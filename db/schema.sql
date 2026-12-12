@@ -204,7 +204,7 @@ CREATE TABLE IF NOT EXISTS roles_asignados
     usuario_id      String,
     nombre          String,                                  -- PII (nombre de persona)
     emergencia_id   LowCardinality(String) DEFAULT '*',
-    rol             Enum8('COORDINADOR' = 1, 'APROBADOR' = 2, 'REVISOR_COMPRAS' = 3, 'RECEPTOR' = 4, 'PAGADOR' = 5, 'SUPERVISOR' = 6),
+    rol             Enum8('COORDINADOR' = 1, 'APROBADOR' = 2, 'REVISOR_COMPRAS' = 3, 'RECEPTOR' = 4, 'PAGADOR' = 5, 'SUPERVISOR' = 6, 'COMUNICACIONES' = 7),
     accion          Enum8('OTORGA' = 1, 'REVOCA' = 2),
     vigente_desde   DateTime64(3, 'UTC'),
     otorgado_por    String,
@@ -214,6 +214,10 @@ CREATE TABLE IF NOT EXISTS roles_asignados
 )
 ENGINE = MergeTree
 ORDER BY (usuario_id, emergencia_id, rol, vigente_desde);
+
+-- Migracion compatible para bases ya creadas: agregar un valor al final de un Enum8 solo cambia metadatos
+-- (no reescribe partes) y repetirla es un no-op. Los valores existentes conservan su numero.
+ALTER TABLE roles_asignados MODIFY COLUMN rol Enum8('COORDINADOR' = 1, 'APROBADOR' = 2, 'REVISOR_COMPRAS' = 3, 'RECEPTOR' = 4, 'PAGADOR' = 5, 'SUPERVISOR' = 6, 'COMUNICACIONES' = 7);
 
 -- roles_vigentes(a_fecha): por (usuario, emergencia, rol) la ultima accion con
 -- vigente_desde <= a_fecha; solo si es OTORGA. Las filas con emergencia_id '*' valen
@@ -674,7 +678,7 @@ FROM values('clave String, valor_num Decimal(18, 6), valor_txt String, unidad St
 WHERE clave NOT IN (SELECT clave FROM parametros WHERE emergencia_id = '*' AND version = 1);
 
 -- -----------------------------------------------------------------------------
--- Semilla demo de roles: un usuario por rol y un segundo COORDINADOR y un segundo
+-- Semilla demo de roles: un usuario por rol (comunica1 = COMUNICACIONES, aprueba pildoras) y un segundo COORDINADOR y un segundo
 -- APROBADOR (para mostrar la separacion de funciones). Todos con emergencia '*'.
 -- PIN DE DEMO: 1234 para todos (scrypt N=16384, r=8, p=1, keylen 32, sal propia por usuario;
 -- generado con node crypto.scryptSync). Nunca usar en produccion.
@@ -691,7 +695,8 @@ FROM values('usuario_id String, nombre String, emergencia_id String, rol String,
     ('compras1', 'Carla Compras', '*', 'REVISOR_COMPRAS', 'scrypt$16384$8$1$d2b40d58cf8fc3a86819a961bc49993c$031cbf0f4a54aa1b312fd171810da8b99dabacbc2a66508a1d1e052e3822f5df'),
     ('receptor1', 'Diego Receptor', '*', 'RECEPTOR', 'scrypt$16384$8$1$ce672abd737fff2e4cebb18aea87bc32$0d32c75434017fc2bb35010e7b9dfaab50fd911947a3c35e4d777cd176d63d0d'),
     ('pagador1', 'Elena Pagadora', '*', 'PAGADOR', 'scrypt$16384$8$1$d7b0741e4d6dbc2fc025a8e9887ab19e$d6f700e625e6be646ce0924b422249a8ffd0cde19cdd8f973cb516f2be7df8ce'),
-    ('super1', 'Sofia Supervisora', '*', 'SUPERVISOR', 'scrypt$16384$8$1$dfa0b38e0fbb6848c2cbde87a6a691da$bd5959328f570abc3a22ea1a39a62af9cf8e9a689de1f8ecd9e167e1368e72b0'))
+    ('super1', 'Sofia Supervisora', '*', 'SUPERVISOR', 'scrypt$16384$8$1$dfa0b38e0fbb6848c2cbde87a6a691da$bd5959328f570abc3a22ea1a39a62af9cf8e9a689de1f8ecd9e167e1368e72b0'),
+    ('comunica1', 'Camila Comunicaciones', '*', 'COMUNICACIONES', 'scrypt$16384$8$1$8104b368cf94a773a13dff8ad11d9071$f717065baf336a03a5d77a76375367e4fbb78bb0adbe8f275d95371fc683863e'))
 WHERE usuario_id NOT IN (SELECT usuario_id FROM roles_asignados);
 
 -- Catalogo minimo de rubros de la demo se carga por emergencia desde la app o la
@@ -764,3 +769,63 @@ CREATE VIEW IF NOT EXISTS v_contratos AS
 SELECT c.*, if(u.rubro = '', 'OTRO', u.rubro) AS rubro_sugerido
 FROM (SELECT * FROM contratos_observados FINAL) AS c
 LEFT JOIN (SELECT segmento, rubro FROM unspsc_rubro FINAL) AS u ON u.segmento = substring(c.unspsc, 1, 2);
+
+-- -----------------------------------------------------------------------------
+-- pildoras: videos cortos para la ciudadania sobre hechos del libro (ADR 0004).
+-- Append-only como el libro: cada cambio de estado (BORRADOR -> APROBADA | RECHAZADA) es una fila
+-- nueva con quien, cuando y por que; nunca UPDATE/DELETE (insert-mutation-avoid-update).
+-- Cada fila repite el contenido (texto de Claude, datos usados, modelo, ruta del MP4) para que
+-- cualquier version se lea sola. datos = JSON con las cifras que puso la plantilla (nunca Claude).
+-- ORDER BY (emergencia_id, id, ts): la cola y la pagina publica leen por emergencia y por pildora.
+-- -----------------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS pildoras
+(
+    id              String,
+    emergencia_id   LowCardinality(String),
+    estado          Enum8('BORRADOR' = 1, 'APROBADA' = 2, 'RECHAZADA' = 3),
+    ts              DateTime64(3, 'UTC') DEFAULT now64(3),
+    usuario         String,                                  -- quien registra este estado (id, no nombre)
+    motivo          String DEFAULT '',                       -- obligatorio al rechazar
+    origen          Enum8('EVENTO' = 1, 'RESUMEN' = 2),
+    evento_id       String DEFAULT '',                       -- evento del libro (origen EVENTO)
+    fecha_resumen   String DEFAULT '',                       -- AAAA-MM-DD (origen RESUMEN)
+    generada_por    String,                                  -- quien pidio la generacion ('sistema' si fue el script)
+    titular         String DEFAULT '',                       -- texto de Claude
+    frase           String DEFAULT '',                       -- texto de Claude
+    regla_en_claro  String DEFAULT '',                       -- texto de Claude
+    datos           String DEFAULT '',                       -- JSON: cifras y regla puestas por la plantilla
+    modelo          LowCardinality(String) DEFAULT '',
+    mp4             String DEFAULT '',                       -- ruta servible (/pildoras/<id>.mp4)
+    CONSTRAINT c_pildora_quien CHECK usuario != '' AND generada_por != '',
+    CONSTRAINT c_pildora_rechazo_motivo CHECK estado != 'RECHAZADA' OR motivo != ''
+)
+ENGINE = MergeTree
+ORDER BY (emergencia_id, id, ts);
+
+-- pildoras_vigentes: el ultimo estado de cada pildora. Si dos estados caen en el mismo instante gana el de
+-- mayor Enum (RECHAZADA sobre APROBADA sobre BORRADOR), el lado seguro.
+CREATE OR REPLACE VIEW pildoras_vigentes AS
+SELECT
+    id,
+    argMax(p_emergencia_id, (p_ts, p_estado)) AS emergencia_id,
+    argMax(p_estado, (p_ts, p_estado)) AS estado,
+    argMax(p_usuario, (p_ts, p_estado)) AS usuario,
+    argMax(p_motivo, (p_ts, p_estado)) AS motivo,
+    argMax(p_origen, (p_ts, p_estado)) AS origen,
+    argMax(p_evento_id, (p_ts, p_estado)) AS evento_id,
+    argMax(p_fecha_resumen, (p_ts, p_estado)) AS fecha_resumen,
+    argMax(p_generada_por, (p_ts, p_estado)) AS generada_por,
+    argMax(p_titular, (p_ts, p_estado)) AS titular,
+    argMax(p_frase, (p_ts, p_estado)) AS frase,
+    argMax(p_regla_en_claro, (p_ts, p_estado)) AS regla_en_claro,
+    argMax(p_datos, (p_ts, p_estado)) AS datos,
+    argMax(p_modelo, (p_ts, p_estado)) AS modelo,
+    argMax(p_mp4, (p_ts, p_estado)) AS mp4,
+    max(p_ts) AS ts,
+    min(p_ts) AS creada_ts
+FROM
+(
+    SELECT id, ts AS p_ts, emergencia_id AS p_emergencia_id, usuario AS p_usuario, motivo AS p_motivo, origen AS p_origen, evento_id AS p_evento_id, fecha_resumen AS p_fecha_resumen, generada_por AS p_generada_por, titular AS p_titular, frase AS p_frase, regla_en_claro AS p_regla_en_claro, datos AS p_datos, modelo AS p_modelo, mp4 AS p_mp4, estado AS p_estado
+    FROM pildoras
+)
+GROUP BY id;
