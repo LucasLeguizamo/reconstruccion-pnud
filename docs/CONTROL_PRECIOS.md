@@ -2,6 +2,8 @@
 
 Estado: especificación propuesta para implementación. Complementa SPEC §1.2 y sustituye interpretaciones del control de precios que ignoren comparabilidad o calidad de evidencia. Los parámetros viven en PARAMETROS §4 y §13. No se ha entrenado, contratado ni evaluado un modelo adicional en esta tarea.
 
+Decisión de arquitectura posterior: [JEV.md](JEV.md) diseña Jev de TypeSafe AI para evaluar atributos semánticos de comparabilidad. Es un piloto en observación, todavía sin implementar ni evaluar. El extractor conserva su responsabilidad y el motor de política mantiene la decisión operativa. La recomendación de Jev no basta para declarar equivalencia ni evidencia suficiente; durante el piloto requiere confirmación humana. Su configuración propuesta vive en PARAMETROS §15.
+
 ## Propósito y alcance
 
 Detectar desviaciones de precio con evidencia reproducible y reducir exposición a compras injustificadamente costosas, manteniendo trazabilidad de las decisiones durante la emergencia. No se promete un precio «óptimo» universal: precio, calidad, disponibilidad y entrega deben evaluarse juntos. Una anomalía no demuestra corrupción.

@@ -26,18 +26,20 @@ Este documento manda sobre `PLAN.md` donde se contradigan. Los números viven en
 | Pieza | Herramienta | Por qué |
 |---|---|---|
 | Base de datos | **ClickHouse Cloud** (patrocinador) | libro append-only, cuadre por rubro en una vista materializada, alertas en SQL (mediana, MAD, ventanas) sobre SECOP |
-| App + API | **Next.js** (App Router, server actions), TypeScript, `@clickhouse/client` | una sola app, sin backend aparte |
+| App + API | **Next.js** (App Router, server actions), TypeScript, `@clickhouse/client` | interfaz y API de dominio; si se aloja en Vercel, separar la compuerta persistente según [AGENTES.md](AGENTES.md) |
+| Agentes | **Eve de Vercel**, integrado con Next.js | raíz de auditoría, especialistas de extracción/comparabilidad y workflows; contratos y fases en [AGENTES.md](AGENTES.md). Implementación pendiente |
 | Compuerta de cupo | cola en memoria por emergencia, **un solo proceso Node** | ClickHouse no tiene transacciones; serializar evita doble asignación. Ver §5 riesgo |
 | IA | **Claude API** (`claude-sonnet-5-5`) con salida estructurada | extraer datos de RUT/cámara de comercio y facturas PDF/XML → JSON; normalizar ítem a catálogo |
+| Evaluación semántica | **Jev de TypeSafe AI**, SDK server-only y modelo fijado al integrar | comparar atributos de líneas con evidencia; piloto en observación y revisión humana. Diseño aceptado, implementación pendiente: [JEV.md](JEV.md) |
 | Similaridad de ítems | ClickHouse (`ngramDistance` / `cosineDistance` sobre embeddings) | no hace falta una vector DB aparte |
 | UI | Tailwind v4 + shadcn con `--base ui-sdk` (UI SDK) + Liquid Glass UI | una sola base de primitivas; controles de vidrio en WebGL2 con fallback CSS; datos en componentes planos, que se leen bien proyectados |
-| Deploy | un servicio Node persistente (Railway/Fly) o local + video de respaldo | Vercel serverless rompe la cola en memoria |
+| Deploy | un servicio Node persistente (Railway/Fly) o local + video de respaldo; web/Eve en Vercel requiere compuerta persistente separada | Vercel serverless rompe la cola en memoria; la durabilidad de Eve no sustituye exclusión por emergencia ni idempotencia contable; ver [AGENTES.md](AGENTES.md) |
 | Datos públicos | **Croma API** (`https://api.croma.run`; la cuenta hoy tiene el plan gratuito, 1.500 créditos/mes) | SECOP I+II, proveedores, sanciones y RUES con una sola llave; ver §1.1 |
 | DIAN (CUFE) | **Croma** `dian/electronic-document` (live, 10 cr.) | el reto asumía que había que simularla; Croma ya la expone. Mock solo de respaldo |
 | Respaldo | datos.gov.co (Socrata, `jbjy-vk9h`) y mocks de RUES/DIAN con los mismos campos | si se acaban los créditos o cae la red |
 | Entrega | hack.usecroma.com: video, post LinkedIn/X, repo | plataforma del evento |
 
-Descartado: vector DB aparte (ClickHouse ya hace similaridad), Postgres (solo si escalamos la compuerta), ML para alertas (no explicable).
+Descartado: vector DB aparte (ClickHouse ya hace similaridad), Postgres (solo si escalamos la compuerta), modelos opacos como sustituto de las reglas de alerta. Jev aporta recomendaciones semánticas por atributo; cálculos, umbrales y efectos operativos siguen políticas deterministas.
 
 ### 1.1 Croma: qué se usa y para qué
 
@@ -86,6 +88,12 @@ Embudo y costos según la skill `croma` (repo `LucasLeguizamo/croma-skill`, `ref
 **Contrato de integración a diseñar:** evaluar una solicitud identificada por clave de idempotencia y hash del contenido devuelve decisión, motivos, evidencia, versión de política y vigencia. Una evaluación favorable no reserva recursos por sí sola: la aprobación vuelve a validar precio y cupo y registra la reserva dentro de la cola por emergencia. Cambiar líneas, precio o condiciones invalida la evaluación anterior. La respuesta identifica claramente `OBSERVACION` o `CONTROL_INTEGRADO` y si existe capacidad efectiva de bloqueo.
 
 El marco de precios y el papel del modelo están definidos en [CONTROL_PRECIOS.md](CONTROL_PRECIOS.md); los números configurables están en PARAMETROS §4 y §13.
+
+### 1.3 Jev: evaluaciones semánticas en la auditoría
+
+Decisión aceptada: incorporar Jev de TypeSafe AI para preguntas acotadas sobre evidencia, comenzando por equivalencia de líneas candidatas a comparables. [JEV.md](JEV.md) define arquitectura, módulos, contratos, eventos auditables, errores, evaluación y entrega incremental. Los parámetros propuestos viven en PARAMETROS §15; aún no están migrados ni calibrados.
+
+El piloto es en modo observación: Jev recomienda y el auditor confirma; ninguna probabilidad activa bloqueos, reserva recursos o acredita cumplimiento. La ausencia de soporte exige revisión incluso con respuesta favorable. El motor de política de CONTROL_PRECIOS.md compone atributos y calidad de evidencia; la compuerta revalida cupo y condiciones al aprobar. La integración no está implementada y no se ha probado una key.
 
 ---
 
