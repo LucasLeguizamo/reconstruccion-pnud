@@ -2,7 +2,8 @@
 // Los vigentes de prueba son los valores por defecto de PARAMETROS.md (§2, §4, §5) tal como los siembra db/schema.sql.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { explicarP1, grupo, noEditable, unidadVisible, validarCambios, type Vigente } from "../lib/parametros.ts";
+import { readFileSync } from "node:fs";
+import { AFLOJA, aflojamientos, explicarP1, grupo, noEditable, reglaAfloja, unidadVisible, validarCambios, type Vigente } from "../lib/parametros.ts";
 
 const v = (clave: string, valor_num: number, unidad: string, version_max = 1, valor_txt = ""): Vigente =>
   ({ clave, valor_num, valor_txt, unidad, version_max });
@@ -85,4 +86,40 @@ test("grupo: las claves con orden entre sí se editan juntas", () => {
   assert.deepEqual(grupo("umbral_bloqueo"), ["umbral_alerta", "umbral_critico", "umbral_bloqueo"]);
   assert.deepEqual(grupo("z_alerta"), ["z_alerta", "z_bloqueo"]);
   assert.deepEqual(grupo("dup_ventana_dias"), ["dup_ventana_dias"]);
+});
+
+// ── §16 «Qué afloja un control»: segunda firma ──────────────────────────────────────────────────────────────
+const actuales = new Map([...VIGENTES.map((x) => [x.clave, x.valor_num] as const), ["monto_max_temprano", 0.1] as const]);
+const af = (cambios: Record<string, number>) => aflojamientos(actuales, new Map(Object.entries(cambios)));
+
+test("afloja: subir umbrales, montos, sobreprecio, z y score; bajar aprobaciones", () => {
+  for (const c of [{ umbral_critico: 0.97 }, { umbral_bloqueo: 1.05 }, { monto_max_temprano: 0.2 }, { sobreprecio_alerta: 1.3 }, { sobreprecio_bloqueo: 1.6 },
+    { z_alerta: 2.5 }, { z_bloqueo: 4 }, { score_alerta_min: 35 }, { score_no_validado_min: 70 }, { aprobaciones_critico: 1 }] as Record<string, number>[]) {
+    assert.equal(af(c).length, 1, JSON.stringify(c));
+  }
+  assert.match(af({ umbral_critico: 0.97 })[0], /^umbral_critico sube de 0.95 a 0.97/);
+  assert.match(af({ aprobaciones_critico: 1 })[0], /^aprobaciones_critico baja de 2 a 1/);
+  assert.equal(reglaAfloja("monto_max_tardio")?.afloja, "sube");
+});
+
+test("endurecer no pide firma: bajar umbrales y score, subir aprobaciones; claves sin dirección tampoco", () => {
+  for (const c of [{ umbral_critico: 0.9 }, { sobreprecio_alerta: 1.1 }, { z_bloqueo: 3 }, { score_no_validado_min: 50 },
+    { aprobaciones_critico: 3 }, { umbral_alerta: 0.85 }, { dup_ventana_dias: 5 }, { umbral_critico: 0.95 }] as Record<string, number>[])
+    assert.deepEqual(af(c), [], JSON.stringify(c));
+});
+
+test("afloja: dejar umbral_critico = umbral_bloqueo, aunque sea bajando el bloqueo", () => {
+  const r = af({ umbral_bloqueo: 0.95 });
+  assert.equal(r.length, 1);
+  assert.match(r[0], /umbral_critico = umbral_bloqueo = 0.95: desaparece el tramo CRITICO/);
+  assert.equal(af({ umbral_critico: 1 }).length, 2); // sube y además iguala
+  assert.deepEqual(af({ umbral_alerta: 0.7 }), []); // no toca critico ni bloqueo
+});
+
+test("la tabla AFLOJA es la de PARAMETROS §16 (md y código dicen lo mismo)", () => {
+  const md = readFileSync(new URL("../../docs/PARAMETROS.md", import.meta.url), "utf8");
+  const seccion = md.split("### Qué afloja un control")[1]?.split(/\n#{2,3} /)[0] ?? "";
+  const filas = [...seccion.matchAll(/^\| `([a-z_*]+)` \| (sube|baja) \| (.+?) \|$/gm)].map((m) => ({ patron: m[1], afloja: m[2], porque: m[3] }));
+  assert.ok(filas.length > 0, "no se encontró la tabla en §16");
+  assert.deepEqual(filas, AFLOJA);
 });

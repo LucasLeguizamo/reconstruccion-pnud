@@ -356,6 +356,24 @@ Unidades nuevas requieren su fila aquí antes de poder editarse.
 | `z_alerta` < `z_bloqueo` | idem, con z robusto (§4) |
 | `score_alerta_min` < `score_no_validado_min` | `VALIDADO_CON_ALERTA` es un tramo no vacío (§5) |
 
+### Qué afloja un control (exige segunda firma)
+
+Un cambio válido que **afloja** un control no se registra con una sola persona: pide segunda firma de un usuario con rol `APROBADOR` en la emergencia, con su PIN, **distinto del solicitante** (misma regla de separación de funciones de §17). Sin firma, el cambio se rechaza con regla `P1` (alerta + `RECHAZO` en el libro); una firma inválida (propia, PIN incorrecto, sin rol `APROBADOR`) se rechaza con `R1`. El cambio firmado deja al aprobador en `parametros.fuente`. Endurecer un control (la dirección contraria) no pide firma.
+
+Dirección en que cada clave afloja (`*` = prefijo; misma tabla en `web/lib/parametros.ts`, `AFLOJA`, y un test compara ambas):
+
+| Clave | Afloja si | Por qué |
+|---|---|---|
+| `umbral_critico` | sube | más uso del rubro antes de exigir segunda aprobación |
+| `umbral_bloqueo` | sube | más uso del rubro antes de bloquear |
+| `monto_max_*` | sube | asignaciones más grandes por proveedor |
+| `sobreprecio_*` | sube | más sobreprecio antes de alertar o retener |
+| `z_*` | sube | más desviación antes de alertar o retener |
+| `score_*` | sube | más riesgo de proveedor antes de alertar o rechazar |
+| `aprobaciones_*` | baja | menos firmas para operar |
+
+Además, cualquier cambio de `umbral_critico` o `umbral_bloqueo` que los deje **iguales** afloja: desaparece el tramo `CRITICO` y el rubro pasa de `ALERTA` a `BLOQUEADO` sin segunda aprobación.
+
 ## 17. Roles y separación de funciones
 
 Decisión en [ADR 0002](adr/0002-roles-y-login.md). **Leer es público**; el login solo protege acciones que escriben. Roles en `roles_asignados` (append-only, `OTORGA`/`REVOCA`), leídos con `roles_vigentes(a_fecha)`; alcance por emergencia o `'*'`. Cada acción verifica el rol en el servidor (`exigir(rol, emergencia)`); un intento sin rol se rechaza y queda como alerta regla `R1`.
@@ -375,7 +393,7 @@ Decisión en [ADR 0002](adr/0002-roles-y-login.md). **Leer es público**; el log
 | Excepción de precio | la solicita `REVISOR_COMPRAS` | siempre (`precio_aprobadores_excepcion`, §13) |
 | Constancia de recibido (`RECIBIDO`) | `RECEPTOR` | — |
 | Giro (`PAGO`) | `PAGADOR` | — |
-| Cambiar parámetros (§16) | `SUPERVISOR` | — |
+| Cambiar parámetros (§16) | `SUPERVISOR` | cuando el cambio afloja un control (§16 «Qué afloja un control») |
 | Aprobar excepciones de política | `SUPERVISOR` | — |
 | Otorgar o revocar roles | demo: solo semilla/migración · producción: `SUPERVISOR` | producción: otorgar `SUPERVISOR` exige dos firmas |
 
@@ -396,6 +414,9 @@ Se rechaza en el servidor y cada rechazo queda como alerta regla `R1` (nivel `BL
 |---|---|---|
 | `sesion_ttl_horas` | 8 | vida de la cookie `httpOnly` firmada (HMAC-SHA256 con `SESION_SECRETO`); configuración de la app, no fila de `parametros` |
 | PIN de demo | 1234 | todos los usuarios semilla; hash `scrypt` en `roles_asignados.pin_hash` (SCHEMA.md). Solo demo |
+| `rechazos_anonimos_ip_por_minuto` | 10 | rechazos R1 **sin sesión** que se escriben (alerta + `RECHAZO`) por IP; pasado el límite el intento se rechaza igual pero no se escribe y el motivo lo dice. Memoria del proceso en demo (`web/lib/publico/limites.ts`); configuración de la app, no fila de `parametros` |
+
+Antes de escribir un rechazo, `exigir()` verifica que la emergencia exista: si no existe, rechaza **sin escribir nada** (ni alerta ni `RECHAZO`) y devuelve el motivo «la emergencia X no existe». Un `RECHAZO` en una emergencia inexistente no tiene cuadre al que pertenecer.
 
 Producción (propuesta, ADR 0002): OIDC con Microsoft Entra ID vía Better Auth; roles desde `roles_asignados`, no desde grupos del IdP; MFA obligatorio para `APROBADOR`, `PAGADOR` y `SUPERVISOR`; segunda firma desde la sesión propia del aprobador por cola de pendientes.
 

@@ -3,10 +3,13 @@
 // la cookie solo dice quién es, los roles se releen de `roles_vigentes` en cada exigir().
 // ponytail: login de demo con PIN (1234 para los usuarios sembrados) y sesión de 8 h. Producción: OIDC con
 // Entra ID + MFA; la cookie firmada se reemplaza por la sesión del proveedor de identidad.
-import { cookies } from "next/headers";
+import { cookies, headers } from "next/headers";
 import { io } from "next/cache";
 import { cliente, q } from "./ch.ts";
 import { registrarRechazo, registrarRechazoAccion, type Pedido } from "./libro.ts";
+import { OBSERVACION } from "./publico/datos.ts";
+import { permitirRechazoAnonimo } from "./publico/limites.ts";
+import { antesDeRechazar } from "./rechazos.ts";
 import { firmarSesion, leerSesion, tieneRol, verificarPin, type Rol, type RolAsignado } from "./permisos.ts";
 
 export type { Rol } from "./permisos.ts";
@@ -97,14 +100,29 @@ export async function alertaR1(a: { emergencia_id: string; usuario: string; rol?
   });
 }
 
+export async function emergenciaExiste(e: string): Promise<boolean> {
+  if (e === OBSERVACION) return true; // pseudo-emergencia de observación externa: sin fila en emergencias
+  return (await q(`SELECT 1 FROM emergencias FINAL WHERE id = {e:String} LIMIT 1`, { e })).length > 0;
+}
+
+async function ipActual(): Promise<string> {
+  const h = await headers();
+  return h.get("x-real-ip") ?? h.get("x-forwarded-for")?.split(",")[0]?.trim() ?? "local";
+}
+
 // Exige que haya sesión y que el usuario tenga `rol` en `emergencia_id` (o en '*'). Si no: alerta R1 + RECHAZO R1 en el
 // libro (regla 5: lo bloqueado también queda en el libro, sin importar quién llame) y lanza Rechazo con el motivo.
+// Antes de escribir (rechazos.ts): la emergencia tiene que existir y los rechazos sin sesión tienen límite por IP;
+// si no, se rechaza igual pero sin escribir nada, y el motivo lo dice.
 // `accion` nombra lo que se intentó. `pedido`, si la acción mueve plata, da monto/rubro/tipo al RECHAZO.
 export async function exigir(
   rol: Rol, emergencia_id: string, accion: string = `acción que requiere ${rol}`, pedido?: (usuario: string) => Pedido,
 ): Promise<Usuario> {
   const u = await usuarioActual();
   if (u && tieneRol(u.roles, rol, emergencia_id)) return u;
+  const previo = await antesDeRechazar({ emergencia_id, usuario: u?.id ?? null, ip: await ipActual() },
+    { existe: emergenciaExiste, permitirAnonimo: permitirRechazoAnonimo });
+  if (!previo.escribir) throw new Rechazo(previo.motivo);
   const quien = u?.id ?? "anonimo";
   const tiene = u?.roles.map((r) => `${r.rol}@${r.emergencia_id}`).join(", ") || "ninguno";
   const detalle = u
