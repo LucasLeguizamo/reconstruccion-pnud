@@ -11,6 +11,21 @@ Hackathon PNUD × ClickHouse, reto "Reconstrucción". Leé `README.md`, `docs/PL
 5. **Rechazos también se registran** — el jurado tiene que ver lo que el sistema bloqueó.
 6. **Recortar alcance en el orden de PLAN §5.** F1 (cupos) no se recorta.
 
+7. **UI siempre con UI SDK.** shadcn con `--base ui-sdk` (`@ui-sdk/react`, ui-sdk.dev); nunca `radix` ni `base`. Antes de escribir UI, leer las reglas de `ui-sdk.md` de la skill `shadcn`. Controles con efecto vidrio desde Liquid Glass UI (`npx shadcn@4.24.1 add https://liquidglass.onemorethink.dev/r/<item>.json`, skill `liquid-glass`), instalados tal cual, sin editar `components/liquid-glass/`. Fijar las versiones de UI SDK que traiga la instalación (está en beta). Tablas, cifras y alertas en componentes UI SDK planos: tienen que leerse bien en un proyector.
+
+## Skills a usar
+
+| Tarea | Skill |
+|---|---|
+| Componentes, init, presets (`--base ui-sdk`) | `shadcn` |
+| Controles de vidrio | `liquid-glass` |
+| Panel conversacional del agente | `vercel:eve` (`useEveAgent`), con UI de UI SDK |
+| Llamadas a modelos | `vercel:ai-sdk` |
+| Esquema y consultas | `clickhouse-best-practices` (citar la regla) |
+| Gráficas del cuadre y KPIs | `dataviz` |
+| Pulido visual y revisión de UX | `impeccable` |
+| Patrones de React y Next | `vercel:react-best-practices` |
+
 ## Router de tareas → agente
 
 | Tarea | Agente |

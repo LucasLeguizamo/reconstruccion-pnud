@@ -30,7 +30,7 @@ Este documento manda sobre `PLAN.md` donde se contradigan. Los números viven en
 | Compuerta de cupo | cola en memoria por emergencia, **un solo proceso Node** | ClickHouse no tiene transacciones; serializar evita doble asignación. Ver §5 riesgo |
 | IA | **Claude API** (`claude-sonnet-5-5`) con salida estructurada | extraer datos de RUT/cámara de comercio y facturas PDF/XML → JSON; normalizar ítem a catálogo |
 | Similaridad de ítems | ClickHouse (`ngramDistance` / `cosineDistance` sobre embeddings) | no hace falta una vector DB aparte |
-| UI | Tailwind + shadcn/ui | rápido, legible proyectado |
+| UI | Tailwind v4 + shadcn con `--base ui-sdk` (UI SDK) + Liquid Glass UI | una sola base de primitivas; controles de vidrio en WebGL2 con fallback CSS; datos en componentes planos, que se leen bien proyectados |
 | Deploy | un servicio Node persistente (Railway/Fly) o local + video de respaldo | Vercel serverless rompe la cola en memoria |
 | Datos públicos | **Croma API** (`https://api.croma.run`, plan Hobby del evento) | SECOP I+II, proveedores, sanciones y RUES con una sola llave; ver §1.1 |
 | DIAN (CUFE) | **Croma** `dian/electronic-document` (live, 10 cr.) | el reto asumía que había que simularla; Croma ya la expone. Mock solo de respaldo |
