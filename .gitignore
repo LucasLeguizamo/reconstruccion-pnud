@@ -1,0 +1,6 @@
+.env
+.env.*
+!.env.example
+.croma-cache/
+node_modules/
+.next/

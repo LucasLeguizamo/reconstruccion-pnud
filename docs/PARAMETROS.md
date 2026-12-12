@@ -95,7 +95,7 @@ Se compara el **precio unitario** de cada ítem (normalizado a unidad y catálog
 
 **Referencia, en orden de preferencia:**
 1. Mediana del mismo ítem en esta emergencia (si hay `n ≥ 5` observaciones).
-2. Precio de referencia de SECOP II / Colombia Compra Eficiente para el ítem (últimos 12 meses, ajustado a la región si hay datos).
+2. Precio de referencia de SECOP I/II (vía Croma `secop/contracts-search`) para el ítem (últimos 12 meses, ajustado a la región si hay datos).
 3. Precio techo cargado manualmente en el catálogo.
 
 **Reglas:**
@@ -129,16 +129,26 @@ Score de riesgo 0–100 = suma de señales. Se calcula al **validar** el proveed
 | S2 — Actividad económica (CIIU) no relacionada con el rubro | 20 | RUES / RUT |
 | S3 — Sin contratos públicos previos | 15 | SECOP II |
 | S4 — Monto pedido > 5× su mayor contrato histórico | 15 | SECOP II |
-| S5 — Comparte dirección, teléfono, email o representante legal con otro proveedor de la emergencia | 25 | datos del propio registro |
+| S5 — Comparte dirección, teléfono, email o representante legal con otro proveedor de la emergencia | 25 | registro propio + `secop/profile` + `related_parties` de RUES |
 | S6 — Concentración: tendría > 30 % del rubro | 10 | libro |
 | S7 — Matrícula mercantil no renovada / cancelada | 40 | RUES |
-| S8 — Aparece en listas restrictivas (antecedentes, sanciones) | 100 | fuente manual en la demo |
+| S8 — Sanciones SECOP, responsable fiscal o antecedentes disciplinarios | 100 | Croma: `secop/profile`, `contraloria/fiscal-records`, `procuraduria/disciplinary-records` |
 
 | Score | Decisión |
 |---|---|
 | 0 – 29 | ✅ `VALIDADO` |
 | 30 – 59 | 🟡 `VALIDADO_CON_ALERTA` (asignaciones requieren segunda aprobación) |
 | ≥ 60 | 🔴 `NO_VALIDADO` (no se le puede asignar) |
+
+### Inscripción tardía
+
+La inscripción sigue abierta toda la emergencia; quien se inscribe tarde queda con un monto máximo menor por asignación.
+
+| Parámetro | Valor |
+|---|---|
+| `dias_inscripcion_temprana` | 30 (desde la declaratoria) |
+| `monto_max_temprano` | 10 % del tope del rubro por asignación |
+| `monto_max_tardio` | 3 % del tope del rubro por asignación |
 
 ## 6. Constancia de recibido
 
@@ -155,9 +165,48 @@ Score de riesgo 0–100 = suma de señales. Se calcula al **validar** el proveed
 
 | Parámetro | Valor |
 |---|---|
-| Emergencia | "Inundaciones — Mojana 2026" (ficticia) |
+| Emergencia | "Sismo del 10 de agosto — bolsa de demo" (datos sintéticos, municipios de la zona afectada) |
 | Presupuesto inicial | $2.000.000.000 COP |
 | Proveedores semilla | 12 (8 sanos, 4 con señales de riesgo distintas) |
 | Facturas semilla | ~60, con 3 duplicados plantados, 4 sobreprecios, 1 fraccionamiento |
 | Evento de recorte en vivo | `REDUCCION` de $400.000.000 → al menos un rubro queda `SOBREGIRADO` |
 | Evento de adición en vivo | `ADICION` de $300.000.000 → un rubro `BLOQUEADO` se reabre |
+
+## 8. Actores y total vigente
+
+`total_vigente = Σ compromisos verificados`. Cada compromiso entra como `ADICION`; cada retiro, como `REDUCCION`.
+
+| Tipo | Registro | Soporte exigido para sumar al total |
+|---|---|---|
+| `PUBLICO` | obligatorio | CDP, acto administrativo o convenio |
+| `PRIVADO` | voluntario | carta de compromiso firmada + certificado bancario |
+| `ONG` / `COOPERANTE` | voluntario | convenio o carta del donante |
+
+Sin soporte el compromiso queda `ANUNCIADO`: se muestra, pero no suma al total vigente ni abre cupo.
+
+## 9. Gasto duplicado entre actores (D6, deseable)
+
+| Regla | Nivel | Criterio |
+|---|---|---|
+| D6 — Misma necesidad, dos actores | 🟡 alerta | mismo `municipio_dane` + `rubro` + `item_catalogo` asignado por actores distintos dentro de la ventana, y Σ cantidad > necesidad registrada × tolerancia |
+
+| Parámetro | Valor |
+|---|---|
+| `d6_ventana_dias` | 15 |
+| `d6_tolerancia_necesidad` | 1.10 |
+
+## 10. Extracción con IA
+
+| Parámetro | Valor |
+|---|---|
+| `ia_confianza_min_campo` | 0.90 (por debajo, el campo va a revisión humana) |
+| `ia_campos_nunca_inferidos` | CUFE, NIT, total (se leen literales y se validan contra DIAN y RUES vía Croma) |
+
+## 11. Croma (datos públicos)
+
+| Parámetro | Valor |
+|---|---|
+| `croma_cache_ttl_horas` | 24 (la demo nunca gasta créditos dos veces por la misma consulta) |
+| `croma_creditos_tope_demo` | 5.000 (alerta interna si se supera; plan Hobby = 20.000) |
+| `croma_per_page` | 100 |
+| `croma_monto_controles_completos` | 5 % del tope del rubro (por encima se consultan Contraloría y Procuraduría: +20 créditos) |

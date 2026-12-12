@@ -55,11 +55,11 @@ flowchart LR
 4. **Factura**: cargar factura (XML/PDF o formulario) + constancia de recibido → alertas en línea.
 5. **Alertas**: lista priorizada, cada una con su número ("+89 % sobre la mediana").
 
-## 4. Guion de demo (5 min, el mínimo PNUD + lo que pesa)
+## 4. Guion de demo en vivo (5 min; el video de entrega es de 60–90 s, ver SPEC §6)
 
 | Min | Paso | Criterio que demuestra |
 |---|---|---|
-| 0:00 | Cuadre de "Inundaciones Mojana": 6 rubros, $2.000 M | contexto |
+| 0:00 | Cuadre de "Sismo 10 de agosto": 6 rubros, $2.000 M, varios actores | contexto |
 | 0:30 | Validar proveedor sano → ✅ score 5. Validar uno creado hace 12 días con CIIU de software → 🔴 score 65 | mínimo PNUD + proveedor atípico |
 | 1:15 | Asignar $300 M a Albergue con el proveedor sano → aprobado, barra se mueve | mínimo PNUD |
 | 1:45 | Intentar asignar en Agua por encima del disponible → **BLOQUEADO** con motivo | **cupo** |

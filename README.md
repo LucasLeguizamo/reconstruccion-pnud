@@ -8,19 +8,22 @@ Repo de planeación para el hackathon. Todavía sin código: solo el plan, los p
 
 Un **libro de compromisos** donde ningún peso sale sin pasar por una compuerta: proveedor validado → cupo del rubro disponible → reserva. Factura y pago solo existen colgados de una reserva previa. ClickHouse guarda cada movimiento y calcula el cuadre de cada rubro en tiempo real.
 
-## Qué pide el jurado (y cuánto esfuerzo le damos)
+## Rúbrica del reto (pesos oficiales)
 
-| # | Criterio | Peso que le asignamos | Dónde se resuelve |
+| Criterio | Peso | Qué hay que demostrar | Dónde |
 |---|---|---|---|
-| 1 | **Cupo por rubro**: bloquear el rubro que llegó a su tope y recalcular topes cuando entra o sale presupuesto. *"Es lo que más pesa."* | **50 %** | [`docs/PARAMETROS.md` §1–2](docs/PARAMETROS.md) · agente `budget-engine` |
-| 2 | **Alertas**: factura repetida, sobreprecio, proveedor atípico | **30 %** | [`docs/PARAMETROS.md` §3–5](docs/PARAMETROS.md) · agente `fraud-detector` |
-| 3 | **Mínimo PNUD**: validar proveedor → asignar recursos → cargar factura con constancia de recibido → ver cuadre por rubro | **20 %** (pero es requisito: sin esto no hay demo) | [`docs/PLAN.md` §4](docs/PLAN.md) |
+| Impacto público | 30 % | sobrecosto, proveedor atípico y factura duplicada detenidos **antes del giro**; cuadre por rubro al instante | [`docs/SPEC.md`](docs/SPEC.md) §3 · `fraud-detector` |
+| Solución técnica | 25 % | **cupo dinámico**: % de un total que cambia con cada compromiso; qué pasa con el rubro sobre su tope | SPEC §2 · PARAMETROS §1–2 · `budget-engine` |
+| Innovación | 20 % | la regla impide gastar; no es un tablero de lo ejecutado | SPEC §4 |
+| Viabilidad | 15 % | complementa SECOP, DIAN y RUES verificados vía Croma (mock de respaldo), cambios de topes auditables, Ley 1581 | SPEC §5 · `procurement-expert` |
+| Pitch | 10 % | video 1–1,5 min con el ciclo completo y la alerta | SPEC §6 · `demo-director` |
 
 ## Mapa del repo
 
 ```
 README.md               ← estás aquí
 CLAUDE.md               ← reglas para los agentes + router de tareas
+docs/SPEC.md            ← spec alineada al reto real (manda sobre PLAN)
 docs/PLAN.md            ← plan óptimo: alcance, arquitectura, cronograma, guion de demo
 docs/PARAMETROS.md      ← todos los números: rubros, topes, umbrales, scores
 .claude/agents/         ← el set de expertos (7 agentes)

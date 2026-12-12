@@ -1,0 +1,204 @@
+# SPEC — Gasto de la emergencia con control previo
+
+Reto PNUD · SIGOB, track Reconstrucción, GovTech Hackathon 2026 (12–13 dic, U. del Rosario).
+Fuente: https://hack.usecroma.com/retos/gasto-de-la-emergencia
+
+> **Pregunta:** ¿cómo poner en una misma plataforma el gasto de la emergencia de todos los actores, con reglas que se verifican **antes** de asignar recursos y no solo después?
+
+Este documento manda sobre `PLAN.md` donde se contradigan. Los números viven en `PARAMETROS.md`.
+
+---
+
+## 0. Rúbrica real → dónde se gana cada punto
+
+| Criterio | Peso | Qué tenemos que mostrar | Sección |
+|---|---|---|---|
+| Impacto público | 30 % | sobrecosto, proveedor atípico y factura duplicada **detenidos antes del giro**; cuadre por rubro al instante | §3 F3, §3 F5 |
+| Solución técnica | 25 % | **cupo dinámico**: % de un total que cambia con cada compromiso; qué pasa con el rubro que queda por encima | §2 |
+| Innovación | 20 % | la regla **impide** gastar; no es un tablero de lo ejecutado | §2, §4 |
+| Viabilidad | 15 % | complementa SECOP; DIAN y RUES verificados vía Croma (el reto pedía al menos simularlos); todo cambio de topes auditable; Ley 1581 | §5 |
+| Pitch | 10 % | video 1–1,5 min con el ciclo: proveedor → rubro → asignación → factura → recibido → alerta | §6 |
+
+---
+
+## 1. Stack (decisión)
+
+| Pieza | Herramienta | Por qué |
+|---|---|---|
+| Base de datos | **ClickHouse Cloud** (patrocinador) | libro append-only, cuadre por rubro en una vista materializada, alertas en SQL (mediana, MAD, ventanas) sobre SECOP |
+| App + API | **Next.js** (App Router, server actions), TypeScript, `@clickhouse/client` | una sola app, sin backend aparte |
+| Compuerta de cupo | cola en memoria por emergencia, **un solo proceso Node** | ClickHouse no tiene transacciones; serializar evita doble asignación. Ver §5 riesgo |
+| IA | **Claude API** (`claude-sonnet-5-5`) con salida estructurada | extraer datos de RUT/cámara de comercio y facturas PDF/XML → JSON; normalizar ítem a catálogo |
+| Similaridad de ítems | ClickHouse (`ngramDistance` / `cosineDistance` sobre embeddings) | no hace falta una vector DB aparte |
+| UI | Tailwind + shadcn/ui | rápido, legible proyectado |
+| Deploy | un servicio Node persistente (Railway/Fly) o local + video de respaldo | Vercel serverless rompe la cola en memoria |
+| Datos públicos | **Croma API** (`https://api.croma.run`, plan Hobby del evento) | SECOP I+II, proveedores, sanciones y RUES con una sola llave; ver §1.1 |
+| DIAN (CUFE) | **Croma** `dian/electronic-document` (live, 10 cr.) | el reto asumía que había que simularla; Croma ya la expone. Mock solo de respaldo |
+| Respaldo | datos.gov.co (Socrata, `jbjy-vk9h`) y mocks de RUES/DIAN con los mismos campos | si se acaban los créditos o cae la red |
+| Entrega | hack.usecroma.com: video, post LinkedIn/X, repo | plataforma del evento |
+
+Descartado: vector DB aparte (ClickHouse ya hace similaridad), Postgres (solo si escalamos la compuerta), ML para alertas (no explicable).
+
+### 1.1 Croma: qué se usa y para qué
+
+Todo `POST https://api.croma.run/co/{fuente}/{endpoint}/v1`, header `Authorization: Bearer $CROMA_API_KEY` (llave de **organización**, creada en platform.usecroma.com con el correo del registro al hackathon; nunca en el cliente).
+
+Embudo y costos según la skill `croma` (repo `LucasLeguizamo/croma-skill`, `references/colombia-contratacion.md`). Costos leídos del OpenAPI: dataset = 1, live = 10.
+
+| Orden | Endpoint | Cr. | Alimenta |
+|---|---|---|---|
+| 1 | `secop/profile` (`document`) | 1 | S3 sin contratos previos, S4 monto > 5× su mayor contrato, S5 dirección/teléfono/email/rep. legal compartidos, S8 sanciones SECOP. Sanción grave → se corta aquí |
+| 2 | `funcion-publica-pep/person` (rep. legal) | 1 | contexto PEP (no suma puntos; se muestra) |
+| 3 | `rues/entity-by-nit` (`document_number`) | 10 | S1 `registration_date`, S2 `ciiu_*`, S7 `registration_status` + `last_renewed_year` |
+| 4 | `contraloria/fiscal-records` + `procuraduria/disciplinary-records` (rep. legal) | 10 + 10 | S8 antecedentes, solo si 1–3 no rechazaron y la asignación supera `croma_monto_controles_completos` |
+| factura | `dian/electronic-document` (`cufe`, `document_number`) | 10 | CUFE válido, emisor, receptor, totales: **la DIAN deja de ser simulada** |
+| ingesta | `secop/contracts-search` (`unspsc_code`, `year`, `department`, `per_page` 100) | 1 por página | `precios_referencia` para sobreprecio |
+
+**Reglas de integración:**
+1. Un solo módulo `lib/croma/` = `client/croma.ts` + `costs.json` de la skill (caché, fusión de llamadas, presupuesto en créditos, ledger, 402 terminal); el resto de la app no conoce la API. La caché usa `store` sobre ClickHouse.
+2. **Toda respuesta se guarda en ClickHouse** (`croma_cache`: endpoint, request_hash, response JSON, `as_of`, ts). Se consulta la caché antes de gastar créditos; la demo corre aunque no haya red.
+3. Cada señal del score guarda la fuente y el `as_of` de Croma: "S1: matrícula 2026-07-29 (RUES vía Croma, al 2026-12-11)". Explicable y auditable.
+4. Si Croma falla → mock con los mismos campos, y la alerta lo dice ("fuente simulada").
+
+**Presupuesto de créditos (Hobby = 20.000):** 12 proveedores × 12 = 144 (× 32 con controles completos = 384); ~60 facturas × 10 = 600 (las duplicadas salen de caché: 0); precios 20 ítems × 6 regiones = 120. Total ≈ 1.100; con 5 ensayos sobre caché, casi 0 extra. `CROMA_BUDGET=5000`.
+
+**Viabilidad (lo decimos en el pitch):** SECOP, RUES y la factura electrónica DIAN por CUFE se verifican en vivo vía Croma; nada del control previo depende de un mock.
+
+---
+
+## 2. El punto difícil: cupo dinámico
+
+### Definiciones
+
+```
+total_vigente   = Σ compromisos VERIFICADOS de todos los actores (públicos + privados + cooperantes)
+tope_rubro      = total_vigente × peso_rubro
+comprometido    = Σ asignaciones aprobadas del rubro
+disponible      = tope_rubro − comprometido
+```
+
+"Un total que cambia con cada compromiso": cada vez que un actor compromete o retira recursos, entra un evento `ADICION` / `REDUCCION`; el total se mueve y **todos los topes se recalculan en el mismo instante**, porque el tope no se guarda: se deriva del libro.
+
+### Algoritmo (función pura, testeable)
+
+```
+evaluar(estado, evento) -> {aceptado, eventos_a_registrar[], motivo}
+```
+
+| Evento | Regla |
+|---|---|
+| `ASIGNACION(rubro, monto, proveedor)` | rechaza si proveedor ≠ validado; si `monto > disponible`; si rubro ∈ {BLOQUEADO, SOBREGIRADO}; si `monto > monto_max_proveedor` (inscripción tardía); si rubro = RES sin 2 firmas |
+| `ADICION(monto, actor)` | `total += monto`; topes se recalculan; rubro que pasa de BLOQUEADO a disponible → evento `DESBLOQUEO` |
+| `REDUCCION(monto, actor)` | primero se descuenta del disponible de `RES`; el resto se reparte por pesos; se emite `REPROGRAMACION` con los pesos nuevos. Si `tope_nuevo < comprometido` → rubro `SOBREGIRADO` |
+| `REPROGRAMACION(pesos)` | Σ pesos = 100 %; ningún peso puede dejar un rubro con `tope < comprometido` salvo que se marque explícitamente; queda quién, cuándo, por qué |
+| `FACTURA` / `RECIBIDO` / `PAGO` | invariantes 2–4 de PARAMETROS §2 |
+
+### Qué pasa con el rubro por encima de su tope (`SOBREGIRADO`)
+
+1. **No se cancela nada solo**: los compromisos ya firmados siguen (no se frena una compra urgente en curso).
+2. Rubro bloqueado para asignaciones nuevas.
+3. Aparece en la **cola de reprogramación** con la cifra exacta: "Salud: comprometido $420 M, tope $384 M → sobregiro $36 M".
+4. El coordinador lo resuelve en un clic con una de tres salidas, todas registradas en el libro:
+   - mover peso desde un rubro con disponible (reprogramación ágil),
+   - liberar saldo de asignaciones no ejecutadas,
+   - aceptar el sobregiro con justificación y doble firma.
+
+### Pruebas obligatorias (invariantes)
+
+Test de propiedades: secuencias aleatorias de eventos → después de cada uno, `comprometido ≤ tope` salvo rubros marcados SOBREGIRADO, `causado ≤ comprometido`, `pagado ≤ causado`, toda factura con una asignación. Más un test de concurrencia: 50 asignaciones simultáneas al mismo rubro nunca superan el tope.
+
+---
+
+## 3. Funcionalidades paso a paso (orden de construcción)
+
+### F0 — Cimientos (~10 %)
+1. ClickHouse Cloud arriba; esquema de `PLAN.md` §2 + tablas `actores` y `necesidades` (abajo).
+2. App Next.js vacía conectada; `.env` con credenciales de ClickHouse, Anthropic y `CROMA_API_KEY`. Smoke test: una llamada a `secop/profile` (1 crédito).
+3. Seed mínimo: 1 emergencia, 6 rubros, 3 actores.
+
+### F1 — Libro y cupo dinámico (~30 %) · **no se recorta**
+1. `eventos_libro` (MergeTree, append-only, `insert_deduplication_token = id`).
+2. Función `evaluar()` de §2 + cola por emergencia.
+3. Vista materializada `mv_cuadre_rubro` (comprometido, causado, pagado por rubro) — el tope se calcula al leer: `total_vigente × peso`.
+4. Rechazos también se insertan como `RECHAZO` con motivo.
+5. Tests de invariantes y concurrencia.
+
+### F2 — Actores, proveedores, factura y recibido (~20 %)
+1. **Actores** (pieza 1): perfil, tipo (público/privado/ONG/cooperante), rol, compromiso con soporte. Público: soporte obligatorio (CDP o acto). Privado: voluntario; sin soporte = "anunciado", no suma al total vigente.
+2. **Proveedor**: subir RUT/certificado → Claude extrae NIT, razón social, CIIU, fecha de matrícula, rep. legal, beneficiarios finales → RUES vía Croma confirma (mock si falla) → score (PARAMETROS §5) → `VALIDADO` / `CON_ALERTA` / `NO_VALIDADO`. Inscripción siempre abierta; la tardía tiene monto máximo menor.
+3. **Factura**: subir XML/PDF → Claude extrae encabezado e ítems → DIAN vía Croma valida CUFE (caché por CUFE: la factura repetida no vuelve a cobrar) → reglas D1–D5 y sobreprecio **antes** de aceptar.
+4. **Recibido**: quién, cuándo, dónde, cantidades, foto/firma. Sin recibido no hay causado ni pago.
+
+### F3 — Alertas (~15 %)
+1. Duplicados D1–D5 (PARAMETROS §3).
+2. Sobreprecio contra mediana local / SECOP / techo (PARAMETROS §4), con el número visible.
+3. Proveedor atípico S1–S8 (PARAMETROS §5).
+4. **D6 — gasto duplicado entre actores** (deseable): mismo municipio + rubro + ítem por dos actores en la ventana → alerta (PARAMETROS §9). Base del "quién hace qué dónde" (3W).
+
+### F4 — Datos y UI (~15 %)
+1. Ingesta SECOP vía Croma filtrada por ítems del catálogo (carpas, kits, agua, mercados) → `precios_referencia` (con caché).
+2. Semilla sintética con fraudes plantados conocidos (PARAMETROS §7).
+3. Pantallas: Cuadre (home), Proveedor, Asignar, Factura+Recibido, Alertas, Auditoría (línea de tiempo del libro).
+
+### F5 — Pitch y entrega (~10 %)
+1. Guion de 90 s (§6), grabado.
+2. Post LinkedIn/X con 1 GIF del bloqueo.
+3. Subir a Croma: video, link del post, repo.
+4. `jury-simulator` ≥ 4/5 en los 5 criterios.
+
+### Esquema adicional
+
+| Tabla | Columnas |
+|---|---|
+| `actores` | `id, nombre, tipo, nit, rol, compromiso_monto, soporte_url, verificado, ts` |
+| `necesidades` | `id, emergencia_id, municipio_dane, rubro, item_catalogo, cantidad, fuente, ts` |
+| `asignaciones` (vista sobre el libro) | `id, actor_id, rubro, proveedor_nit, municipio_dane, item_catalogo, cantidad, monto` |
+
+---
+
+## 4. Innovación: qué decimos que es nuevo
+
+- **El tope no es un número guardado, es una consecuencia del libro**: cambia el total, cambian todos los topes, en el mismo evento.
+- **Compuerta, no tablero**: el tablero de la Contraloría y el del Fondo Milagro muestran lo ejecutado; aquí la asignación que rompe una regla no existe.
+- **Todos los actores en un libro**: los compromisos privados (> $1 billón por fuera del Estado) entran como actores voluntarios y suman al total sobre el que se calculan los topes.
+- **IA donde quita digitación** (extracción), **reglas donde se decide** (explicables).
+
+---
+
+## 5. Viabilidad
+
+| Requisito | Cómo |
+|---|---|
+| Complementa SECOP | cada asignación pública guarda `id_secop` cuando exista; exportable con un identificador común del sismo (lo que hoy falta) |
+| DIAN/RUES sin integración libre | DIAN (CUFE), RUES y SECOP vía Croma, un proveedor que ya resolvió el acceso; mocks con los mismos campos solo como respaldo |
+| Cambios auditables | libro append-only; cambio de topes = `REPROGRAMACION` con actor, motivo, ts; reconstrucción del cuadre a cualquier fecha |
+| No frena compras urgentes | reprogramación en un clic; SOBREGIRADO no cancela lo firmado |
+| Inscripción abierta | siempre; la tardía con monto máximo menor |
+| Ley 1581 | datos personales (rep. legal, quien recibe) en tabla separada, visibles solo con rol; el tablero público agrega y no muestra personas |
+
+**Riesgo conocido**: la cola en memoria vale para un proceso. Producción: lock distribuido (ClickHouse Keeper o un Postgres pequeño como dueño del cupo). Se dice en el pitch como siguiente paso.
+
+---
+
+## 6. Pitch (video 60–90 s)
+
+| Seg | Imagen | Voz |
+|---|---|---|
+| 0–10 | cifras: $58,29 billones, 84 % contratación directa | "En la pandemia, Providencia y La Guajira, el sobrecosto se vio cuando la plata ya se había girado." |
+| 10–20 | cuadre por rubro, todos los actores | "Una plataforma, todos los actores, reglas antes de asignar." |
+| 20–35 | proveedor creado hace 12 días con CIIU de software → 🔴 | proveedor atípico |
+| 35–50 | asignación por encima del cupo → **BLOQUEADO**; un actor retira $400 M → topes se recalculan, Salud SOBREGIRADO | cupo dinámico |
+| 50–70 | factura con recibido → causado sube; misma factura otra vez → 🔴 CUFE repetido; carpas a +89 % → pago bloqueado | duplicado y sobreprecio |
+| 70–85 | consulta ClickHouse en vivo: libro completo, quién bloqueó qué | auditoría |
+| 85–90 | "Ningún peso sale sin pasar la compuerta." | cierre |
+
+---
+
+## 7. Definición de terminado
+
+- [ ] Invariantes y concurrencia con test en verde.
+- [ ] Adición y reducción en vivo mueven todos los topes sin recargar.
+- [ ] Cada alerta muestra su regla y su número.
+- [ ] Extracción IA de una factura real de ejemplo con confianza por campo.
+- [ ] Video ≤ 90 s, post publicado, entrega en Croma.
+- [ ] `jury-simulator` ≥ 4/5 en los 5 criterios reales.
