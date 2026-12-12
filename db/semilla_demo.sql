@@ -22,7 +22,7 @@ FROM values('id String, nombre String, tipo String, monto Int64, soporte String,
 WHERE id NOT IN (SELECT id FROM actores WHERE emergencia_id = 'sismo-demo');
 
 INSERT INTO proveedores (emergencia_id, nit, razon_social, fecha_matricula, ciiu, municipio_dane, estado_rues, ultimo_anio_renovado, fecha_inscripcion, inscripcion_tardia, estado, score, vinculos, version, usuario)
-SELECT 'sismo-demo', nit, razon, toDate(matricula), ciiu, '27001', 'ACTIVA', 2026, toDate(inscripcion), tardia, estado, score, [], 1, 'coord-1'
+SELECT 'sismo-demo', nit, razon, toDate(matricula), ciiu, '27001', 'ACTIVA', 2026, toDate(inscripcion), tardia, estado, score, [], 1, 'compras1'
 FROM values('nit String, razon String, matricula String, ciiu String, inscripcion String, tardia UInt8, estado String, score UInt8',
     ('900100001', 'Carpas del Pacifico SAS (sintetica)', '2015-03-01', '1392', '2026-08-12', 0, 'VALIDADO', 0),
     ('900100002', 'Agua Segura del Choco SAS (sintetica)', '2012-05-01', '3600', '2026-08-12', 0, 'VALIDADO', 15),
@@ -31,7 +31,7 @@ FROM values('nit String, razon String, matricula String, ciiu String, inscripcio
 WHERE nit NOT IN (SELECT nit FROM proveedores WHERE emergencia_id = 'sismo-demo');
 
 INSERT INTO eventos_libro (id, emergencia_id, rubro, tipo, monto, ts, usuario, actor_id, motivo, pesos)
-SELECT id, 'sismo-demo', 'GLOBAL', tipo, monto, toDateTime64(ts, 3, 'UTC'), 'coord-1', actor, motivo, pesos
+SELECT id, 'sismo-demo', 'GLOBAL', tipo, monto, toDateTime64(ts, 3, 'UTC'), 'coord1', actor, motivo, pesos
 FROM values('id String, tipo String, monto Int64, ts String, actor String, motivo String, pesos Map(String, UInt32)',
     ('demo-rep', 'REPROGRAMACION', 0, '2026-08-10 09:00:00', '', 'Distribucion inicial de PARAMETROS §1',
      map('AGUA', 200000, 'ALB', 250000, 'SAL', 200000, 'ALI', 200000, 'LOG', 100000, 'RES', 50000)),

@@ -38,11 +38,11 @@ INSERT INTO necesidades (id, emergencia_id, municipio_dane, rubro, item_catalogo
 ('nec-1', 'sismo-2026', '27001', 'ALB', 'CARPA_4P', 300, 'evaluacion EDAN', 1);
 
 INSERT INTO proveedores (emergencia_id, nit, razon_social, fecha_matricula, ciiu, direccion, municipio_dane, estado_rues, ultimo_anio_renovado, fecha_inscripcion, inscripcion_tardia, estado, score, evaluacion_id, rep_legal_pii_id, vinculos, version, usuario) VALUES
-('sismo-2026', '900100001', 'Carpas del Pacifico SAS', '2015-03-01', '1392', 'Cra 1 # 1-1', '27001', 'ACTIVA', 2026, '2026-08-12', 0, 'VALIDADO', 0, 'ev-A-1', '', [('direccion', 'h-dir-A')], 1, 'coord-1'),
-('sismo-2026', '900100002', 'Colchones del Choco SAS', '2012-05-01', '3101', 'Cra 2 # 2-2', '27001', 'ACTIVA', 2026, '2026-08-12', 0, 'VALIDADO', 15, 'ev-B-1', '', [('direccion', 'h-dir-B')], 1, 'coord-1'),
-('sismo-2026', '900100003', 'Importadora Rapida SAS', '2026-07-29', '6201', 'Calle 3 # 3-3', '11001', 'ACTIVA', 2026, '2026-08-22', 1, 'PENDIENTE', 0, '', 'pii-rl-C', [('telefono', 'h-tel-X'), ('direccion', 'h-dir-C')], 1, 'coord-1'),
-('sismo-2026', '900100003', 'Importadora Rapida SAS', '2026-07-29', '6201', 'Calle 3 # 3-3', '11001', 'ACTIVA', 2026, '2026-08-22', 1, 'NO_VALIDADO', 90, 'ev-C-1', 'pii-rl-C', [('telefono', 'h-tel-X'), ('direccion', 'h-dir-C')], 2, 'coord-1'),
-('sismo-2026', '900100004', 'Servicios Andinos SAS', '2018-01-15', '4690', 'Calle 4 # 4-4', '05001', 'ACTIVA', 2026, '2026-08-20', 0, 'VALIDADO_CON_ALERTA', 40, 'ev-D-1', 'pii-rl-D', [('telefono', 'h-tel-X'), ('direccion', 'h-dir-D')], 1, 'coord-1');
+('sismo-2026', '900100001', 'Carpas del Pacifico SAS', '2015-03-01', '1392', 'Cra 1 # 1-1', '27001', 'ACTIVA', 2026, '2026-08-12', 0, 'VALIDADO', 0, 'ev-A-1', '', [('direccion', 'h-dir-A')], 1, 'compras1'),
+('sismo-2026', '900100002', 'Colchones del Choco SAS', '2012-05-01', '3101', 'Cra 2 # 2-2', '27001', 'ACTIVA', 2026, '2026-08-12', 0, 'VALIDADO', 15, 'ev-B-1', '', [('direccion', 'h-dir-B')], 1, 'compras1'),
+('sismo-2026', '900100003', 'Importadora Rapida SAS', '2026-07-29', '6201', 'Calle 3 # 3-3', '11001', 'ACTIVA', 2026, '2026-08-22', 1, 'PENDIENTE', 0, '', 'pii-rl-C', [('telefono', 'h-tel-X'), ('direccion', 'h-dir-C')], 1, 'compras1'),
+('sismo-2026', '900100003', 'Importadora Rapida SAS', '2026-07-29', '6201', 'Calle 3 # 3-3', '11001', 'ACTIVA', 2026, '2026-08-22', 1, 'NO_VALIDADO', 90, 'ev-C-1', 'pii-rl-C', [('telefono', 'h-tel-X'), ('direccion', 'h-dir-C')], 2, 'compras1'),
+('sismo-2026', '900100004', 'Servicios Andinos SAS', '2018-01-15', '4690', 'Calle 4 # 4-4', '05001', 'ACTIVA', 2026, '2026-08-20', 0, 'VALIDADO_CON_ALERTA', 40, 'ev-D-1', 'pii-rl-D', [('telefono', 'h-tel-X'), ('direccion', 'h-dir-D')], 1, 'compras1');
 
 INSERT INTO proveedor_senales (emergencia_id, nit, evaluacion_id, codigo, disparada, puntos, valor, umbral, fuente, croma_endpoint, as_of, fuente_simulada, detalle, ts) VALUES
 ('sismo-2026', '900100003', 'ev-C-1', 'S1', 1, 30, '2026-07-29', 'menos de 90 dias antes de 2026-08-10', 'RUES', 'rues/entity-by-nit', '2026-12-11 10:00:00', 0, 'S1: matricula 2026-07-29, 12 dias antes de la emergencia (RUES via Croma, al 2026-12-11)', '2026-08-22 10:00:00'),
@@ -57,45 +57,45 @@ INSERT INTO proveedor_senales (emergencia_id, nit, evaluacion_id, codigo, dispar
 ('sismo-2026', '900100004', 'ev-D-1', 'S5', 1, 25, 'telefono compartido', '1 proveedor vinculado', 'LIBRO', '', NULL, 0, 'S5: comparte telefono con 900100003', '2026-08-20 10:00:00');
 
 INSERT INTO eventos_libro (id, emergencia_id, rubro, tipo, monto, ts, usuario, actor_id, motivo, regla, tipo_intentado, proveedor_nit, asignacion_id, factura_id, municipio_dane, item_catalogo, cantidad, pesos, aprobaciones) VALUES
-('ev-01', 'sismo-2026', 'GLOBAL', 'REPROGRAMACION', 0, '2026-08-10 09:00:00', 'coord-1', '', 'Distribucion inicial de PARAMETROS §1', '', '', '', '', '', '', '', 0, map('AGUA', 200000, 'ALB', 250000, 'SAL', 200000, 'ALI', 200000, 'LOG', 100000, 'RES', 50000), []),
-('ev-02', 'sismo-2026', 'GLOBAL', 'ADICION', 1000000000, '2026-08-10 09:01:00', 'coord-1', 'act-gob', 'Compromiso con CDP 001', '', '', '', '', '', '', '', 0, map(), []),
-('ev-03', 'sismo-2026', 'GLOBAL', 'ADICION', 600000000, '2026-08-10 09:02:00', 'coord-1', 'act-priv', 'Carta de compromiso 002', '', '', '', '', '', '', '', 0, map(), []),
-('ev-04', 'sismo-2026', 'GLOBAL', 'ADICION', 400000000, '2026-08-10 09:03:00', 'coord-1', 'act-coop', 'Convenio 003', '', '', '', '', '', '', '', 0, map(), []),
-('asig-1', 'sismo-2026', 'ALB', 'ASIGNACION', 300000000, '2026-08-10 10:00:00', 'coord-1', 'act-gob', 'Carpas para Quibdo', '', '', '900100001', 'asig-1', '', '27001', 'CARPA_4P', 300, map(), []),
-('asig-2', 'sismo-2026', 'ALB', 'ASIGNACION', 50000000, '2026-08-10 10:05:00', 'coord-1', 'act-coop', 'Colchonetas y carpas para Quibdo', '', '', '900100002', 'asig-2', '', '27001', 'CARPA_4P', 50, map(), []),
-('asig-3', 'sismo-2026', 'SAL', 'ASIGNACION', 380000000, '2026-08-10 10:10:00', 'coord-1', 'act-gob', 'Brigadas de salud, segunda aprobacion por rubro critico', '', '', '900100002', 'asig-3', '', '27001', '', 0, map(), ['coord-1', 'coord-2']),
-('asig-4', 'sismo-2026', 'LOG', 'ASIGNACION', 168420800, '2026-08-10 10:20:00', 'coord-1', 'act-gob', 'Fletes', '', '', '900100001', 'asig-4', '', '27001', '', 0, map(), []),
-('rech-1', 'sismo-2026', 'AGUA', 'RECHAZO', 450000000, '2026-08-10 10:30:00', 'coord-1', 'act-gob', 'monto 450.000.000 > disponible 400.000.000 en AGUA', 'CUPO', 'ASIGNACION', '900100001', '', '', '', '', 0, map(), []),
-('fac-1001-ev', 'sismo-2026', 'ALB', 'FACTURA', 19600000, '2026-08-11 10:00:00', 'coord-1', '', 'Factura FE-1001 aceptada', '', '', '900100001', 'asig-1', 'fac-1001', '', '', 0, map(), []),
-('rec-1001-ev', 'sismo-2026', 'ALB', 'RECIBIDO', 19600000, '2026-08-11 12:00:00', 'coord-1', '', 'Constancia de recibido rec-1001', '', '', '900100001', 'asig-1', 'fac-1001', '27001', '', 20, map(), []),
-('pago-1001', 'sismo-2026', 'ALB', 'PAGO', 19600000, '2026-08-11 13:00:00', 'coord-1', '', 'Giro de FE-1001', '', '', '900100001', 'asig-1', 'fac-1001', '', '', 0, map(), []),
-('rech-dup', 'sismo-2026', 'ALB', 'RECHAZO', 19600000, '2026-08-11 10:10:00', 'coord-1', '', 'Factura FE-1001-R repite el CUFE de FE-1001', 'D1', 'FACTURA', '900100001', 'asig-1', 'fac-1001-dup', '', '', 0, map(), []),
-('fac-over-ev', 'sismo-2026', 'ALB', 'FACTURA', 18500000, '2026-08-11 15:00:00', 'coord-1', '', 'Factura FE-1090 aceptada, pago retenido por sobreprecio', '', '', '900100001', 'asig-1', 'fac-over', '', '', 0, map(), []),
-('rec-over-ev', 'sismo-2026', 'ALB', 'RECIBIDO', 18500000, '2026-08-11 15:30:00', 'coord-1', '', 'Constancia de recibido rec-over', '', '', '900100001', 'asig-1', 'fac-over', '27001', '', 10, map(), []),
-('ev-red', 'sismo-2026', 'GLOBAL', 'REDUCCION', 400000000, '2026-08-12 12:00:00', 'coord-1', 'act-coop', 'El cooperante retira su compromiso', '', '', '', '', '', '', '', 0, map(), []),
-('ev-rep', 'sismo-2026', 'GLOBAL', 'REPROGRAMACION', 0, '2026-08-12 12:00:00', 'coord-1', '', 'Reserva absorbe 100 M y el resto se reparte por pesos', '', '', '', '', '', '', '', 0, map('AGUA', 210526, 'ALB', 263159, 'SAL', 210526, 'ALI', 210526, 'LOG', 105263, 'RES', 0), []),
+('ev-01', 'sismo-2026', 'GLOBAL', 'REPROGRAMACION', 0, '2026-08-10 09:00:00', 'coord1', '', 'Distribucion inicial de PARAMETROS §1', '', '', '', '', '', '', '', 0, map('AGUA', 200000, 'ALB', 250000, 'SAL', 200000, 'ALI', 200000, 'LOG', 100000, 'RES', 50000), []),
+('ev-02', 'sismo-2026', 'GLOBAL', 'ADICION', 1000000000, '2026-08-10 09:01:00', 'coord1', 'act-gob', 'Compromiso con CDP 001', '', '', '', '', '', '', '', 0, map(), []),
+('ev-03', 'sismo-2026', 'GLOBAL', 'ADICION', 600000000, '2026-08-10 09:02:00', 'coord1', 'act-priv', 'Carta de compromiso 002', '', '', '', '', '', '', '', 0, map(), []),
+('ev-04', 'sismo-2026', 'GLOBAL', 'ADICION', 400000000, '2026-08-10 09:03:00', 'coord1', 'act-coop', 'Convenio 003', '', '', '', '', '', '', '', 0, map(), []),
+('asig-1', 'sismo-2026', 'ALB', 'ASIGNACION', 300000000, '2026-08-10 10:00:00', 'coord1', 'act-gob', 'Carpas para Quibdo', '', '', '900100001', 'asig-1', '', '27001', 'CARPA_4P', 300, map(), []),
+('asig-2', 'sismo-2026', 'ALB', 'ASIGNACION', 50000000, '2026-08-10 10:05:00', 'coord1', 'act-coop', 'Colchonetas y carpas para Quibdo', '', '', '900100002', 'asig-2', '', '27001', 'CARPA_4P', 50, map(), []),
+('asig-3', 'sismo-2026', 'SAL', 'ASIGNACION', 380000000, '2026-08-10 10:10:00', 'coord1', 'act-gob', 'Brigadas de salud, segunda aprobacion por rubro critico', '', '', '900100002', 'asig-3', '', '27001', '', 0, map(), ['coord1', 'aprob1']),
+('asig-4', 'sismo-2026', 'LOG', 'ASIGNACION', 168420800, '2026-08-10 10:20:00', 'coord1', 'act-gob', 'Fletes', '', '', '900100001', 'asig-4', '', '27001', '', 0, map(), []),
+('rech-1', 'sismo-2026', 'AGUA', 'RECHAZO', 450000000, '2026-08-10 10:30:00', 'coord1', 'act-gob', 'monto 450.000.000 > disponible 400.000.000 en AGUA', 'CUPO', 'ASIGNACION', '900100001', '', '', '', '', 0, map(), []),
+('fac-1001-ev', 'sismo-2026', 'ALB', 'FACTURA', 19600000, '2026-08-11 10:00:00', 'compras1', '', 'Factura FE-1001 aceptada', '', '', '900100001', 'asig-1', 'fac-1001', '', '', 0, map(), []),
+('rec-1001-ev', 'sismo-2026', 'ALB', 'RECIBIDO', 19600000, '2026-08-11 12:00:00', 'receptor1', '', 'Constancia de recibido rec-1001', '', '', '900100001', 'asig-1', 'fac-1001', '27001', '', 20, map(), []),
+('pago-1001', 'sismo-2026', 'ALB', 'PAGO', 19600000, '2026-08-11 13:00:00', 'pagador1', '', 'Giro de FE-1001', '', '', '900100001', 'asig-1', 'fac-1001', '', '', 0, map(), []),
+('rech-dup', 'sismo-2026', 'ALB', 'RECHAZO', 19600000, '2026-08-11 10:10:00', 'compras1', '', 'Factura FE-1001-R repite el CUFE de FE-1001', 'D1', 'FACTURA', '900100001', 'asig-1', 'fac-1001-dup', '', '', 0, map(), []),
+('fac-over-ev', 'sismo-2026', 'ALB', 'FACTURA', 18500000, '2026-08-11 15:00:00', 'compras1', '', 'Factura FE-1090 aceptada, pago retenido por sobreprecio', '', '', '900100001', 'asig-1', 'fac-over', '', '', 0, map(), []),
+('rec-over-ev', 'sismo-2026', 'ALB', 'RECIBIDO', 18500000, '2026-08-11 15:30:00', 'receptor1', '', 'Constancia de recibido rec-over', '', '', '900100001', 'asig-1', 'fac-over', '27001', '', 10, map(), []),
+('ev-red', 'sismo-2026', 'GLOBAL', 'REDUCCION', 400000000, '2026-08-12 12:00:00', 'coord1', 'act-coop', 'El cooperante retira su compromiso', '', '', '', '', '', '', '', 0, map(), []),
+('ev-rep', 'sismo-2026', 'GLOBAL', 'REPROGRAMACION', 0, '2026-08-12 12:00:00', 'coord1', '', 'Reserva absorbe 100 M y el resto se reparte por pesos', '', '', '', '', '', '', '', 0, map('AGUA', 210526, 'ALB', 263159, 'SAL', 210526, 'ALI', 210526, 'LOG', 105263, 'RES', 0), []),
 ('ev-sob', 'sismo-2026', 'SAL', 'SOBREGIRO', 43158400, '2026-08-12 12:00:00', 'sistema', '', 'SAL comprometido 380.000.000 > tope 336.841.600', 'RECORTE', '', '', '', '', '', '', 0, map(), []),
-('ev-add', 'sismo-2026', 'GLOBAL', 'ADICION', 300000000, '2026-08-12 12:30:00', 'coord-1', 'act-gob', 'Adicion de la Gobernacion', '', '', '', '', '', '', '', 0, map(), []),
+('ev-add', 'sismo-2026', 'GLOBAL', 'ADICION', 300000000, '2026-08-12 12:30:00', 'coord1', 'act-gob', 'Adicion de la Gobernacion', '', '', '', '', '', '', '', 0, map(), []),
 ('ev-des', 'sismo-2026', 'LOG', 'DESBLOQUEO', 0, '2026-08-12 12:30:00', 'sistema', '', 'LOG recupera disponible tras la adicion', 'ADICION', '', '', '', '', '', '', 0, map(), []);
 
 INSERT INTO facturas (id, emergencia_id, asignacion_id, nit, numero_factura, cufe, sha256, fecha_emision, total, dian_validada, dian_fuente, dian_as_of, usuario, ts) VALUES
-('fac-1001', 'sismo-2026', 'asig-1', '900100001', 'FE-1001', 'cufe-aaa', 'sha-1001', '2026-08-11', 19600000, 1, 'CROMA', '2026-12-11 10:00:00', 'coord-1', '2026-08-11 10:00:00'),
-('fac-1001-dup', 'sismo-2026', 'asig-1', '900100001', 'FE-1001-R', 'cufe-aaa', 'sha-1001b', '2026-08-11', 19600000, 1, 'CROMA', '2026-12-11 10:00:00', 'coord-1', '2026-08-11 10:10:00'),
-('fac-n2', 'sismo-2026', 'asig-1', '900100001', 'FE-1002', 'cufe-n2', 'sha-n2', '2026-08-11', 4750000, 1, 'CROMA', '2026-12-11 10:00:00', 'coord-1', '2026-08-11 10:20:00'),
-('fac-n3', 'sismo-2026', 'asig-1', '900100001', 'FE-1003', 'cufe-n3', 'sha-n3', '2026-08-11', 4800000, 1, 'CROMA', '2026-12-11 10:00:00', 'coord-1', '2026-08-11 10:30:00'),
-('fac-n4', 'sismo-2026', 'asig-1', '900100001', 'FE-1004', 'cufe-n4', 'sha-n4', '2026-08-11', 4850000, 1, 'CROMA', '2026-12-11 10:00:00', 'coord-1', '2026-08-11 10:40:00'),
-('fac-n5', 'sismo-2026', 'asig-1', '900100001', 'FE-1005', 'cufe-n5', 'sha-n5', '2026-08-11', 4950000, 1, 'CROMA', '2026-12-11 10:00:00', 'coord-1', '2026-08-11 10:50:00'),
-('fac-n6', 'sismo-2026', 'asig-1', '900100001', 'FE-1006', 'cufe-n6', 'sha-n6', '2026-08-11', 5000000, 1, 'CROMA', '2026-12-11 10:00:00', 'coord-1', '2026-08-11 11:00:00'),
-('fac-n7', 'sismo-2026', 'asig-1', '900100001', 'FE-1007', 'cufe-n7', 'sha-n7', '2026-08-11', 5050000, 1, 'CROMA', '2026-12-11 10:00:00', 'coord-1', '2026-08-11 11:10:00'),
-('fac-over', 'sismo-2026', 'asig-1', '900100001', 'FE-1090', 'cufe-over', 'sha-over', '2026-08-11', 18500000, 1, 'CROMA', '2026-12-11 10:00:00', 'coord-1', '2026-08-11 15:00:00'),
-('fac-2001', 'sismo-2026', 'asig-2', '900100002', 'B-77', 'cufe-b1', 'sha-b1', '2026-08-11', 5000000, 1, 'CROMA', '2026-12-11 10:00:00', 'coord-1', '2026-08-11 09:00:00'),
-('fac-2002', 'sismo-2026', 'asig-2', '900100002', 'B-77', 'cufe-b2', 'sha-b2', '2026-08-13', 9000000, 1, 'CROMA', '2026-12-11 10:00:00', 'coord-1', '2026-08-11 09:30:00'),
-('fac-colch', 'sismo-2026', 'asig-2', '900100002', 'B-90', 'cufe-b3', 'sha-b3', '2026-08-11', 2100000, 1, 'CROMA', '2026-12-11 10:00:00', 'coord-1', '2026-08-11 16:00:00'),
-('fac-3001', 'sismo-2026', 'asig-1', '900100001', 'X-1', 'cufe-x1', 'sha-same', '2026-08-11', 1000000, 1, 'CROMA', '2026-12-11 10:00:00', 'coord-1', '2026-08-11 17:00:00'),
-('fac-3002', 'sismo-2026', 'asig-2', '900100002', 'X-2', 'cufe-x2', 'sha-same', '2026-08-11', 2000000, 1, 'CROMA', '2026-12-11 10:00:00', 'coord-1', '2026-08-11 17:30:00'),
-('fac-f1', 'sismo-2026', 'asig-2', '900100002', 'B-101', 'cufe-f1', 'sha-f1', '2026-08-14', 16500000, 1, 'CROMA', '2026-12-11 10:00:00', 'coord-1', '2026-08-14 09:00:00'),
-('fac-f2', 'sismo-2026', 'asig-2', '900100002', 'B-102', 'cufe-f2', 'sha-f2', '2026-08-15', 17200000, 1, 'CROMA', '2026-12-11 10:00:00', 'coord-1', '2026-08-15 09:00:00'),
-('fac-f3', 'sismo-2026', 'asig-2', '900100002', 'B-103', 'cufe-f3', 'sha-f3', '2026-08-16', 18900000, 1, 'CROMA', '2026-12-11 10:00:00', 'coord-1', '2026-08-16 09:00:00');
+('fac-1001', 'sismo-2026', 'asig-1', '900100001', 'FE-1001', 'cufe-aaa', 'sha-1001', '2026-08-11', 19600000, 1, 'CROMA', '2026-12-11 10:00:00', 'compras1', '2026-08-11 10:00:00'),
+('fac-1001-dup', 'sismo-2026', 'asig-1', '900100001', 'FE-1001-R', 'cufe-aaa', 'sha-1001b', '2026-08-11', 19600000, 1, 'CROMA', '2026-12-11 10:00:00', 'compras1', '2026-08-11 10:10:00'),
+('fac-n2', 'sismo-2026', 'asig-1', '900100001', 'FE-1002', 'cufe-n2', 'sha-n2', '2026-08-11', 4750000, 1, 'CROMA', '2026-12-11 10:00:00', 'compras1', '2026-08-11 10:20:00'),
+('fac-n3', 'sismo-2026', 'asig-1', '900100001', 'FE-1003', 'cufe-n3', 'sha-n3', '2026-08-11', 4800000, 1, 'CROMA', '2026-12-11 10:00:00', 'compras1', '2026-08-11 10:30:00'),
+('fac-n4', 'sismo-2026', 'asig-1', '900100001', 'FE-1004', 'cufe-n4', 'sha-n4', '2026-08-11', 4850000, 1, 'CROMA', '2026-12-11 10:00:00', 'compras1', '2026-08-11 10:40:00'),
+('fac-n5', 'sismo-2026', 'asig-1', '900100001', 'FE-1005', 'cufe-n5', 'sha-n5', '2026-08-11', 4950000, 1, 'CROMA', '2026-12-11 10:00:00', 'compras1', '2026-08-11 10:50:00'),
+('fac-n6', 'sismo-2026', 'asig-1', '900100001', 'FE-1006', 'cufe-n6', 'sha-n6', '2026-08-11', 5000000, 1, 'CROMA', '2026-12-11 10:00:00', 'compras1', '2026-08-11 11:00:00'),
+('fac-n7', 'sismo-2026', 'asig-1', '900100001', 'FE-1007', 'cufe-n7', 'sha-n7', '2026-08-11', 5050000, 1, 'CROMA', '2026-12-11 10:00:00', 'compras1', '2026-08-11 11:10:00'),
+('fac-over', 'sismo-2026', 'asig-1', '900100001', 'FE-1090', 'cufe-over', 'sha-over', '2026-08-11', 18500000, 1, 'CROMA', '2026-12-11 10:00:00', 'compras1', '2026-08-11 15:00:00'),
+('fac-2001', 'sismo-2026', 'asig-2', '900100002', 'B-77', 'cufe-b1', 'sha-b1', '2026-08-11', 5000000, 1, 'CROMA', '2026-12-11 10:00:00', 'compras1', '2026-08-11 09:00:00'),
+('fac-2002', 'sismo-2026', 'asig-2', '900100002', 'B-77', 'cufe-b2', 'sha-b2', '2026-08-13', 9000000, 1, 'CROMA', '2026-12-11 10:00:00', 'compras1', '2026-08-11 09:30:00'),
+('fac-colch', 'sismo-2026', 'asig-2', '900100002', 'B-90', 'cufe-b3', 'sha-b3', '2026-08-11', 2100000, 1, 'CROMA', '2026-12-11 10:00:00', 'compras1', '2026-08-11 16:00:00'),
+('fac-3001', 'sismo-2026', 'asig-1', '900100001', 'X-1', 'cufe-x1', 'sha-same', '2026-08-11', 1000000, 1, 'CROMA', '2026-12-11 10:00:00', 'compras1', '2026-08-11 17:00:00'),
+('fac-3002', 'sismo-2026', 'asig-2', '900100002', 'X-2', 'cufe-x2', 'sha-same', '2026-08-11', 2000000, 1, 'CROMA', '2026-12-11 10:00:00', 'compras1', '2026-08-11 17:30:00'),
+('fac-f1', 'sismo-2026', 'asig-2', '900100002', 'B-101', 'cufe-f1', 'sha-f1', '2026-08-14', 16500000, 1, 'CROMA', '2026-12-11 10:00:00', 'compras1', '2026-08-14 09:00:00'),
+('fac-f2', 'sismo-2026', 'asig-2', '900100002', 'B-102', 'cufe-f2', 'sha-f2', '2026-08-15', 17200000, 1, 'CROMA', '2026-12-11 10:00:00', 'compras1', '2026-08-15 09:00:00'),
+('fac-f3', 'sismo-2026', 'asig-2', '900100002', 'B-103', 'cufe-f3', 'sha-f3', '2026-08-16', 18900000, 1, 'CROMA', '2026-12-11 10:00:00', 'compras1', '2026-08-16 09:00:00');
 
 INSERT INTO factura_items (emergencia_id, item_catalogo, factura_id, linea, nit, unidad, cantidad, precio_unitario, subtotal, municipio_dane, fecha) VALUES
 ('sismo-2026', 'CARPA_4P', 'fac-1001', 1, '900100001', 'unidad', 20, 980000, 19600000, '27001', '2026-08-11'),
