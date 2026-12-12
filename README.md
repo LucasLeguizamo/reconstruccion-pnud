@@ -9,8 +9,18 @@ db/apply.sh && db/ingesta_secop.sh && db/agentes/correr.sh   # esquema, índice 
 db/apply.sh pnud db/semilla_demo.sql                         # emergencia sismo-demo para /cuadre
 bash db/test/verificar.sh                                    # 67 chequeos SQL en una base temporal
 cd web && npm i && npm test && npm run test:cola             # compuerta pura + 50 asignaciones simultáneas
-npm run dev                                                  # http://localhost:3000/cuadre y /
+npm run dev                                                  # http://localhost:3000/cuadre (portada) y /observacion
 ```
+
+## Cómo correr la demo
+
+```bash
+db/apply.sh                      # esquema y parámetros (idempotente)
+db/escena.sh                     # crea escena-<fecha-hora>: emergencia nueva, no toca sismo-demo; imprime la URL
+cd web && npm run dev            # http://localhost:3000/cuadre?e=escena-<fecha-hora>
+```
+
+La escena deja `AGUA` BLOQUEADO, `SAL` CRITICO, `ALB` ALERTA y `RES` con saldo, con cada evento pasando por la compuerta. Entrá en `/login` como `coord1` (coordinador) con PIN `1234`; `aprob1` da la segunda firma (mismo PIN); `compras1`, `receptor1`, `pagador1` y `super1` completan los roles. Un recorte de 400 M deja `SAL` SOBREGIRADO. Cada ensayo se hace con otra escena (`db/escena.sh` otra vez, o `db/escena.sh mi-id`). El guion paso a paso está en [docs/PLAN.md §4](docs/PLAN.md). `SESION_SECRETO` debe estar en `.env` (ver abajo).
 
 **Sesión (solo para escribir).** Leer es público; asignar, adicionar o recortar piden ingresar en `/login` (usuarios de demo de `roles_asignados`, PIN de demo `1234`). La cookie se firma con `SESION_SECRETO`: agregala al `.env` de la raíz (`SESION_SECRETO=$(openssl rand -hex 32)`); sin ella la app falla con un mensaje claro. Cada server action revisa el rol en `roles_vigentes` con `exigir()` (`web/lib/sesion.ts`); un rechazo por rol o por separación de funciones deja alerta `R1` y, donde el flujo ya registra rechazos, un `RECHAZO` con regla `R1` en el libro.
 

@@ -20,6 +20,12 @@ const COLOR: Record<string, string> = {
 const cop = (n: number | string) => "$" + Math.round(Number(n)).toLocaleString("es-CO");
 const mill = (n: number | string) => "$" + (Number(n) / 1e6).toLocaleString("es-CO", { maximumFractionDigits: 1 }) + " M";
 
+// Etiquetas en lenguaje de auditor de las reglas que rechazan (el número de cada una va en el motivo del evento).
+const REGLA: Record<string, string> = {
+  CUPO: "Cupo agotado o insuficiente", MONTO_MAX: "Excede el máximo por asignación", PROVEEDOR: "Proveedor no validado",
+  FIRMAS: "Faltan firmas", R1: "Rol o separación de funciones", MONTO: "Monto inválido", TOTAL: "Reducción mayor al total", RUBRO: "Rubro inexistente",
+};
+
 type SP = Record<string, string | string[] | undefined>;
 
 export default function Page({ searchParams }: { searchParams: Promise<SP> }) {
@@ -36,7 +42,7 @@ async function Cuadre({ searchParams }: { searchParams: Promise<SP> }) {
   const sp = await searchParams;
   const e = (Array.isArray(sp.e) ? sp.e[0] : sp.e) || "sismo-demo";
   await io(); // sesión y libro se leen en cada petición (Cache Components)
-  const [usuario, usuarios, rubros, proveedores, libro] = await Promise.all([
+  const [usuario, usuarios, rubros, proveedores, libro, detenido, ultimos] = await Promise.all([
     usuarioActual(), usuariosDemo(),
     q<{ rubro: string; nombre: string; total_vigente: string; tope: string; comprometido: string; causado: string; pagado: string; disponible: string; sobregiro: string; uso_pct: number; estado: string }>(CUADRE, { emergencia_id: e }),
     q<{ nit: string; razon_social: string; estado: string }>(
@@ -44,7 +50,15 @@ async function Cuadre({ searchParams }: { searchParams: Promise<SP> }) {
     q<{ ts: string; tipo: string; rubro: string; monto: string; regla: string; motivo: string; usuario: string }>(
       `SELECT toString(ts) AS ts, toString(tipo) AS tipo, rubro, monto, regla, motivo, usuario FROM eventos_libro
        WHERE emergencia_id = {e:String} ORDER BY ts DESC, id DESC LIMIT 12`, { e }),
+    q<{ regla: string; n: string; bloqueado: string }>(
+      `SELECT regla, count() AS n, sum(monto) AS bloqueado FROM eventos_libro
+       WHERE emergencia_id = {e:String} AND tipo = 'RECHAZO' GROUP BY regla ORDER BY n DESC, regla`, { e }),
+    q<{ ts: string; regla: string; rubro: string; monto: string; motivo: string; usuario: string; intentado: string }>(
+      `SELECT toString(ts) AS ts, regla, rubro, monto, motivo, usuario, toString(tipo_intentado) AS intentado FROM eventos_libro
+       WHERE emergencia_id = {e:String} AND tipo = 'RECHAZO' ORDER BY ts DESC, id DESC LIMIT 5`, { e }),
   ]);
+  const nDetenidos = detenido.reduce((a, r) => a + Number(r.n), 0);
+  const montoDetenido = detenido.reduce((a, r) => a + Number(r.bloqueado), 0);
   if (!rubros.length) return <p className="mx-auto max-w-7xl px-6 py-10">No hay emergencia «{e}». Cargar la demo: <code>db/apply.sh pnud db/semilla_demo.sql</code></p>;
   // Solo para mostrar el botón deshabilitado con su motivo; la protección es exigir() en cada server action.
   const mis = usuario ? rolesEn(usuario.roles, e) : [];
@@ -97,6 +111,46 @@ async function Cuadre({ searchParams }: { searchParams: Promise<SP> }) {
               </CardContent>
             </Card>
           ))}
+        </section>
+
+        <section aria-labelledby="detenido">
+          <h2 id="detenido" className="mb-3 text-lg font-semibold">Lo que el sistema detuvo</h2>
+          <Card className={nDetenidos ? "border-red-600" : ""}>
+            <CardContent className="space-y-4">
+              <p className="text-xl">
+                {nDetenidos
+                  ? <><strong className="text-3xl tabular-nums text-red-700">{nDetenidos}</strong> solicitudes rechazadas por <strong className="tabular-nums">{cop(montoDetenido)}</strong> que no salieron.</>
+                  : "Ningún rechazo todavía: cada solicitud que no cumpla una regla quedará aquí con su motivo."}
+              </p>
+              {nDetenidos > 0 && (
+                <>
+                  <Table>
+                    <TableHeader>
+                      <TableRow><TableHead className="text-base">Regla</TableHead><TableHead className="text-right text-base">Cantidad</TableHead><TableHead className="text-right text-base">Monto bloqueado</TableHead></TableRow>
+                    </TableHeader>
+                    <TableBody>
+                      {detenido.map((r) => (
+                        <TableRow key={r.regla}>
+                          <TableCell className="text-base"><Badge variant="destructive">{r.regla || "—"}</Badge> <span className="ml-2">{REGLA[r.regla] ?? "Otra regla"}</span></TableCell>
+                          <TableCell className="text-right text-base tabular-nums">{r.n}</TableCell>
+                          <TableCell className="text-right text-base tabular-nums">{Number(r.bloqueado) ? cop(r.bloqueado) : "—"}</TableCell>
+                        </TableRow>
+                      ))}
+                    </TableBody>
+                  </Table>
+                  <ul className="space-y-2 text-base">
+                    {ultimos.map((u, i) => (
+                      <li key={i} className="rounded-md border border-red-600/40 bg-red-600/5 p-3">
+                        <span className="font-medium">{u.ts.slice(11, 19)} · {u.intentado || "solicitud"} {u.rubro !== "GLOBAL" ? `en ${u.rubro}` : ""} {Number(u.monto) ? `por ${cop(u.monto)}` : ""}</span>
+                        <span className="text-muted-foreground"> · {u.usuario}</span>
+                        <div>{u.motivo}</div>
+                      </li>
+                    ))}
+                  </ul>
+                </>
+              )}
+            </CardContent>
+          </Card>
         </section>
 
         <section aria-labelledby="libro">

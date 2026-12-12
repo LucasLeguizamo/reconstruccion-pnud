@@ -669,7 +669,8 @@ FROM values('clave String, valor_num Decimal(18, 6), valor_txt String, unidad St
     ('oc_dup_ventana_dias', 30, '', 'dias', '§14'),
     ('oc_dup_distancia_objeto', 0.15, '', 'ratio', '§14'),
     ('oc_monto_multiplo', 5, '', 'veces', '§14'),
-    ('oc_monto_min_n', 10, '', 'contratos', '§14'))
+    ('oc_monto_min_n', 10, '', 'contratos', '§14'),
+    ('oc_monto_severidad_alta', 100, '', 'veces', '§14'))
 WHERE clave NOT IN (SELECT clave FROM parametros WHERE emergencia_id = '*' AND version = 1);
 
 -- -----------------------------------------------------------------------------
