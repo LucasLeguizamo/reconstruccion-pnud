@@ -25,7 +25,7 @@ DB=default ch "DROP DATABASE IF EXISTS $T" >/dev/null
 "$ROOT/db/apply.sh" "$T" || exit 1
 "$ROOT/db/apply.sh" "$T" || exit 1   # idempotencia
 check "schema idempotente: 62 parametros, sin duplicar" "$(ch "SELECT count() FROM parametros")" "62"
-check "27 objetos (26 tablas y vistas + MV)" "$(ch "SELECT count() FROM system.tables WHERE database='$T'")" "27"
+check "29 objetos (28 tablas y vistas + MV)" "$(ch "SELECT count() FROM system.tables WHERE database='$T'")" "29"
 "$ROOT/db/apply.sh" "$T" "$ROOT/db/test/escenario.sql" || exit 1
 
 echo "== 1. cuadre"
@@ -184,7 +184,7 @@ check "C1 respeta el override de la emergencia 'observacion' (k3 ya no completa 
 
 echo "== 12. roles_asignados / roles_vigentes y alertas P1, R1"
 RI="INSERT INTO roles_asignados (usuario_id,nombre,emergencia_id,rol,accion,vigente_desde,otorgado_por,motivo,pin_hash) VALUES"
-check "semilla: 8 usuarios, uno por rol y 2 COORDINADOR + 2 APROBADOR" "$(ch "SELECT arrayStringConcat(arraySort(groupArray(concat(toString(rol),'=',toString(n)))),',') FROM (SELECT rol, count() AS n FROM roles_vigentes(a_fecha=now64(3)) GROUP BY rol)")" "APROBADOR=2,COORDINADOR=2,PAGADOR=1,RECEPTOR=1,REVISOR_COMPRAS=1,SUPERVISOR=1"
+check "semilla: 9 usuarios, uno por rol y 2 COORDINADOR + 2 APROBADOR" "$(ch "SELECT arrayStringConcat(arraySort(groupArray(concat(toString(rol),'=',toString(n)))),',') FROM (SELECT rol, count() AS n FROM roles_vigentes(a_fecha=now64(3)) GROUP BY rol)")" "APROBADOR=2,COMUNICACIONES=1,COORDINADOR=2,PAGADOR=1,RECEPTOR=1,REVISOR_COMPRAS=1,SUPERVISOR=1"
 check "el enum no incluye AUDITOR (la lectura es publica)" "$(ch "SELECT countIf(toString(rol)='AUDITOR') FROM roles_asignados")" "0"
 check "pin_hash tiene el formato scrypt\$N\$r\$p\$salt\$hash" "$(ch "SELECT countIf(NOT match(pin_hash, '^scrypt\\\\\$16384\\\\\$8\\\\\$1\\\\\$[0-9a-f]{32}\\\\\$[0-9a-f]{64}\$')) FROM roles_vigentes(a_fecha=now64(3))")" "0"
 H=$(ch "SELECT pin_hash FROM roles_vigentes(a_fecha=now64(3)) WHERE usuario_id='coord1'")
@@ -205,6 +205,17 @@ ch "INSERT INTO alertas (id,emergencia_id,regla,nivel,entidad_tipo,entidad_id,de
   ('p1-1','prio','P1','BLOQUEA','PARAMETRO','umbral_alerta','cambio de parametro rechazado: falta segunda firma',1,now64(3)),
   ('r1-1','prio','R1','BLOQUEA','USUARIO','aprob2','rechazado por separacion de funciones: quien solicita no aprueba',1,now64(3))" async_insert=0 >/dev/null
 check "alertas acepta las reglas P1 y R1" "$(ch "SELECT arrayStringConcat(arraySort(groupArray(regla)),',') FROM alertas FINAL WHERE emergencia_id='prio'")" "P1,R1"
+
+echo "== 13. pildoras (append-only, estado vigente) y migracion del enum de roles"
+check "el enum de roles incluye COMUNICACIONES (ALTER idempotente)" "$(ch "SELECT toInt8(CAST('COMUNICACIONES' AS Enum8('COORDINADOR' = 1, 'APROBADOR' = 2, 'REVISOR_COMPRAS' = 3, 'RECEPTOR' = 4, 'PAGADOR' = 5, 'SUPERVISOR' = 6, 'COMUNICACIONES' = 7))) * (SELECT count() FROM system.columns WHERE database='$T' AND table='roles_asignados' AND name='rol' AND position(type, 'COMUNICACIONES') > 0)")" "7"
+PI2="INSERT INTO pildoras (id,emergencia_id,estado,ts,usuario,motivo,origen,evento_id,generada_por,titular,modelo,mp4) VALUES"
+ch "$PI2 ('pl-1','prio','BORRADOR','2026-08-12 10:00:00','coord1','','EVENTO','ev-1','coord1','Una factura repetida fue detenida','claude-sonnet-5-5','/pildoras/pl-1.mp4'),
+  ('pl-1','prio','APROBADA','2026-08-12 10:05:00','comunica1','','EVENTO','ev-1','coord1','Una factura repetida fue detenida','claude-sonnet-5-5','/pildoras/pl-1.mp4'),
+  ('pl-2','prio','BORRADOR','2026-08-12 10:00:00','sistema','','RESUMEN','','sistema','Resumen del dia','claude-sonnet-5-5',''),
+  ('pl-2','prio','RECHAZADA','2026-08-12 10:01:00','comunica1','el titular no se entiende','RESUMEN','','sistema','Resumen del dia','claude-sonnet-5-5','')" async_insert=0 >/dev/null
+check "pildoras_vigentes: ultimo estado por pildora" "$(ch "SELECT arrayStringConcat(groupArray(concat(id,':',toString(estado),':',usuario)),',') FROM (SELECT id, estado, usuario FROM pildoras_vigentes WHERE emergencia_id='prio' ORDER BY id)")" "pl-1:APROBADA:comunica1,pl-2:RECHAZADA:comunica1"
+check "pildoras es append-only: los BORRADOR siguen ahi" "$(ch "SELECT count() FROM pildoras WHERE emergencia_id='prio'")" "4"
+check "RECHAZADA sin motivo rechazado" "$(rej "INSERT INTO pildoras (id,emergencia_id,estado,usuario,origen,generada_por) VALUES ('pl-3','prio','RECHAZADA','comunica1','EVENTO','coord1')" c_pildora_rechazo_motivo)" "1"
 
 echo "== resultado: $((n-fail))/$n"
 exit $fail

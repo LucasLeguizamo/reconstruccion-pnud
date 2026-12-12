@@ -30,6 +30,8 @@ Seis roles, con alcance por emergencia o `'*'` (todas). Tabla append-only `roles
 
 La tabla acción → rol completa está en PARAMETROS §17.
 
+> **Enmienda (2026-12-12, [ADR 0004](0004-pildoras-de-video-para-la-ciudadania.md)).** Séptimo rol: `COMUNICACIONES`, que aprueba o rechaza las píldoras de video para la ciudadanía. No mueve plata ni cambia reglas. Separación: quien generó una píldora no la aprueba. Usuario semilla `comunica1` (PIN de demo 1234). El `Enum8` de `roles_asignados.rol` suma `'COMUNICACIONES' = 7` con un `ALTER ... MODIFY COLUMN` (solo metadatos, idempotente).
+
 ### Separación de funciones
 
 Se rechaza **en el servidor** (no basta con ocultar el botón) y cada rechazo queda como alerta regla `R1`, con la regla y los usuarios involucrados, **y** como evento `RECHAZO` regla `R1` en el libro (regla 5 de AGENTS.md). Lo escribe `exigir()` mismo, así ninguna acción puede olvidarlo:

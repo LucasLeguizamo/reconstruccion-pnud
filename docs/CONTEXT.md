@@ -73,7 +73,7 @@ Si un término de este archivo choca con cómo lo usa el código o un documento,
 | Término | Definición | Dónde vive | Evitar |
 |---|---|---|---|
 | **Usuario** | Persona que escribe en el sistema, identificada por id; su nombre es PII. | `roles_asignados.usuario_id`; `eventos_libro.usuario` | cuenta, operador |
-| **Rol** | Permiso para un conjunto de acciones que escriben: `COORDINADOR`, `APROBADOR`, `REVISOR_COMPRAS`, `RECEPTOR`, `PAGADOR`, `SUPERVISOR`. | `roles_asignados.rol`; PARAMETROS §17 | perfil, grupo, permiso |
+| **Rol** | Permiso para un conjunto de acciones que escriben: `COORDINADOR`, `APROBADOR`, `REVISOR_COMPRAS`, `RECEPTOR`, `PAGADOR`, `SUPERVISOR`, `COMUNICACIONES`. | `roles_asignados.rol`; PARAMETROS §17 | perfil, grupo, permiso |
 | **Alcance** | Emergencia sobre la que vale un rol, o `'*'` para todas. | `roles_asignados.emergencia_id` | scope, ámbito |
 | **Otorgamiento** | Fila que da (`OTORGA`) o quita (`REVOCA`) un rol desde una fecha; append-only. | `roles_asignados`; `roles_vigentes(a_fecha)` | asignación de rol (asignación es del libro) |
 | **Sesión** | Prueba firmada de que un usuario se autenticó; solo hace falta para escribir. | cookie firmada (ADR 0002) | login (es la acción) |
@@ -86,3 +86,4 @@ Si un término de este archivo choca con cómo lo usa el código o un documento,
 |---|---|---|---|
 | **PII** | Dato personal protegido por la Ley 1581 de 2012: documento, nombre de persona natural, teléfono, email, dirección, representante legal. | `personas_pii`; columnas `-- PII` en `db/schema.sql`; SCHEMA.md | datos sensibles (en Ley 1581 es otra categoría) |
 | **Lectura pública** | Acceso sin login al cuadre, libro, alertas y parámetros, sin PII. | `/api/v1/*`, `/llms.txt` (ADR 0003) | datos abiertos (esos son SECOP) |
+| **Píldora** | Video vertical corto (solo texto en pantalla) que cuenta un hecho del libro o el resumen de un día a la ciudadanía. Claude redacta el texto; las cifras las pone la plantilla desde el libro; `COMUNICACIONES` la aprueba antes de publicarla. Estados `BORRADOR` → `APROBADA` \| `RECHAZADA`. | `pildoras`, `pildoras_vigentes`; `/pildoras`, `/api/v1/pildoras`; ADR 0004; PARAMETROS §19 | clip, reel, post |

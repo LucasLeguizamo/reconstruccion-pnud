@@ -63,6 +63,10 @@ export const OPENAPI = {
       ok("Página de la línea de tiempo", pag(SALIDA.auditoria))),
     "/api/v1/emergencias/{id}/integridad": get("Invariantes del libro (I0–I6, IMV), ok = 1 si se cumple", [id],
       ok("Chequeos", { type: "object", properties: { emergencia_id: {}, ok: { type: "boolean" }, chequeos: { type: "array", items: fila(SALIDA.integridad) } } })),
+    "/api/v1/pildoras": get("Píldoras de video APROBADAS para la ciudadanía (texto redactado por Claude, cifras del libro, ruta del MP4 vertical)",
+      [q("emergencia", "Filtrar por id de emergencia"), ...paginacion],
+      ok("Página de píldoras", { type: "object", properties: { pagina: { type: "integer" }, limite: { type: "integer" }, hay_mas: { type: "boolean" },
+        datos: { type: "array", items: { ...fila(SALIDA.pildoras), properties: { ...fila(SALIDA.pildoras).properties, datos: fila(SALIDA.pildora_datos) } } } } })),
   },
   components: {
     responses: {

@@ -39,3 +39,6 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+# píldoras: MP4 renderizados (se sirven en /pildoras/<id>.mp4; producción: Vercel Blob)
+/public/pildoras/

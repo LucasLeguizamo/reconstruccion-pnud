@@ -404,6 +404,7 @@ Decisión en [ADR 0002](adr/0002-roles-y-login.md). **Leer es público**; el log
 | Giro (`PAGO`) | `PAGADOR` | — |
 | Cambiar parámetros (§16) | `SUPERVISOR` | cuando el cambio afloja un control (§16 «Qué afloja un control») |
 | Aprobar excepciones de política | `SUPERVISOR` | — |
+| Aprobar o rechazar una píldora para la ciudadanía (§19) | `COMUNICACIONES` | — (no puede ser quien la generó) |
 | Otorgar o revocar roles | demo: solo semilla/migración · producción: `SUPERVISOR` | producción: otorgar `SUPERVISOR` exige dos firmas |
 
 ### Separación de funciones
@@ -415,6 +416,7 @@ Se rechaza en el servidor y cada rechazo queda como alerta regla `R1` (nivel `BL
 | Nadie se firma a sí mismo: la segunda firma es de un usuario distinto del solicitante | `coord1` asigna en rubro crítico y pone su propio usuario como aprobador |
 | Nadie aprueba su propia excepción | `aprob1` solicita una excepción de precio y luego la firma |
 | Quien registró el recibido de una factura no registra su pago | el usuario del `RECIBIDO` de `fac-1` intenta el `PAGO` de `fac-1` |
+| Quien generó una píldora no la aprueba ni la rechaza (§19) | `comunica1` genera una píldora y luego intenta aprobarla |
 | Producción: nadie se otorga un rol a sí mismo | `super1` se otorga `PAGADOR` |
 
 ### Sesión de demo
@@ -442,3 +444,20 @@ Valores operativos de demo, implementados en `web/lib/publico/` (PR #12); recali
 | `api_rate_limit_ip_por_minuto` | 60 | pedidos por IP; excedido → `429` con `Retry-After` (memoria en demo, Vercel Firewall en producción) |
 | `api_max_filas_consulta` | 5000 | `max_result_rows` de ClickHouse en consultas públicas |
 | `api_max_segundos_consulta` | 10 | `max_execution_time` de ClickHouse; excedido → `503` |
+
+## 19. Píldoras para la ciudadanía
+
+Decisión en [ADR 0004](adr/0004-pildoras-de-video-para-la-ciudadania.md). Videos verticales cortos, solo texto en pantalla, sobre hechos del libro (rechazo por regla, sobregiro, desbloqueo, adición, reducción) y un resumen diario. Claude redacta titular, frase y regla en claro; **las cifras salen del evento o de la API y van directo a la plantilla**. Una verificación rechaza el texto si trae un número que no está en los datos, un monto en palabras o el nombre o NIT de un proveedor. Aprueba `COMUNICACIONES` (§17), distinto de quien generó.
+
+Son configuración de la app (no filas de `parametros`: no cambian ninguna regla de gasto, solo cómo se cuenta lo que ya pasó). Copia en `web/lib/pildoras/config.ts`.
+
+| Parámetro | Valor de demo | Uso |
+|---|---|---|
+| `pildora_duracion_s` | 8 | duración del MP4 |
+| `pildora_formato` | 1080 × 1920, 30 fps | vertical 9:16; texto dentro de la franja 168–1330 px que no tapan las apps |
+| `pildora_modelo` | `claude-sonnet-5-5` | redacta con salida estructurada (JSON: titular, frase, regla_en_claro); respaldo del servidor ante rechazo de seguridad |
+| `pildora_esfuerzo` | low | `output_config.effort`: textos cortos, no razonamiento |
+| `pildora_max_tokens` | 1024 | tope de la respuesta de Claude |
+| `pildora_max_caracteres` | titular 60 · frase 140 · regla 90 | más largo = la verificación lo rechaza |
+| `pildora_sello` | «Datos del libro · /api/v1» | pie de cada video |
+| `pildora_zona_horaria` | America/Bogota | qué es «el día» del resumen diario |

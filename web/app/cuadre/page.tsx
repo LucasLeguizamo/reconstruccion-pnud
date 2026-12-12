@@ -9,6 +9,8 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { Asignar, Presupuesto } from "./formularios";
 import { usuarioActual, usuariosDemo } from "@/lib/sesion.ts";
 import { ACCION_ROL, rolesEn, type Rol } from "@/lib/permisos.ts";
+import { esEventoPildora } from "@/lib/pildoras/hechos.ts";
+import { GenerarPildora } from "../pildoras/formularios";
 
 // El cálculo del cuadre es el de db/queries/01_cuadre_actual.sql: una sola fuente, la misma que prueba verificar.sh.
 const CUADRE = readFileSync(join(process.cwd(), "../db/queries/01_cuadre_actual.sql"), "utf8");
@@ -47,14 +49,14 @@ async function Cuadre({ searchParams }: { searchParams: Promise<SP> }) {
     q<{ rubro: string; nombre: string; total_vigente: string; tope: string; comprometido: string; causado: string; pagado: string; disponible: string; sobregiro: string; uso_pct: number; estado: string }>(CUADRE, { emergencia_id: e }),
     q<{ nit: string; razon_social: string; estado: string }>(
       `SELECT nit, razon_social, toString(e) AS estado FROM (SELECT nit, razon_social, estado AS e FROM proveedores FINAL WHERE emergencia_id = {e:String}) ORDER BY e, nit`, { e }),
-    q<{ ts: string; tipo: string; rubro: string; monto: string; regla: string; motivo: string; usuario: string }>(
-      `SELECT toString(ts) AS ts, toString(tipo) AS tipo, rubro, monto, regla, motivo, usuario FROM eventos_libro
+    q<{ id: string; ts: string; tipo: string; rubro: string; monto: string; regla: string; motivo: string; usuario: string }>(
+      `SELECT id, toString(ts) AS ts, toString(tipo) AS tipo, rubro, monto, regla, motivo, usuario FROM eventos_libro
        WHERE emergencia_id = {e:String} ORDER BY ts DESC, id DESC LIMIT 12`, { e }),
     q<{ regla: string; n: string; bloqueado: string }>(
       `SELECT regla, count() AS n, sum(monto) AS bloqueado FROM eventos_libro
        WHERE emergencia_id = {e:String} AND tipo = 'RECHAZO' GROUP BY regla ORDER BY n DESC, regla`, { e }),
-    q<{ ts: string; regla: string; rubro: string; monto: string; motivo: string; usuario: string; intentado: string }>(
-      `SELECT toString(ts) AS ts, regla, rubro, monto, motivo, usuario, toString(tipo_intentado) AS intentado FROM eventos_libro
+    q<{ id: string; ts: string; regla: string; rubro: string; monto: string; motivo: string; usuario: string; intentado: string }>(
+      `SELECT id, toString(ts) AS ts, regla, rubro, monto, motivo, usuario, toString(tipo_intentado) AS intentado FROM eventos_libro
        WHERE emergencia_id = {e:String} AND tipo = 'RECHAZO' ORDER BY ts DESC, id DESC LIMIT 5`, { e }),
   ]);
   const nDetenidos = detenido.reduce((a, r) => a + Number(r.n), 0);
@@ -64,6 +66,8 @@ async function Cuadre({ searchParams }: { searchParams: Promise<SP> }) {
   const mis = usuario ? rolesEn(usuario.roles, e) : [];
   const falta = (rol: Rol) => (!usuario ? "Ingresá para operar" : mis.includes(rol) ? null : `requiere rol ${rol}`);
   const firmantes = usuarios.map((u) => ({ id: u.id, nombre: u.nombre, roles: rolesEn(u.roles, e) }));
+  // Generar una píldora pide sesión con algún rol en la emergencia (lo exige el servidor).
+  const faltaPildora = !usuario ? "Ingresá para generar píldora" : mis.length ? null : `sin rol en ${e}`;
   const bloqueados = rubros.filter((r) => r.estado === "BLOQUEADO" || r.estado === "SOBREGIRADO").length;
 
   return (
@@ -144,6 +148,7 @@ async function Cuadre({ searchParams }: { searchParams: Promise<SP> }) {
                         <span className="font-medium">{u.ts.slice(11, 19)} · {u.intentado || "solicitud"} {u.rubro !== "GLOBAL" ? `en ${u.rubro}` : ""} {Number(u.monto) ? `por ${cop(u.monto)}` : ""}</span>
                         <span className="text-muted-foreground"> · {u.usuario}</span>
                         <div>{u.motivo}</div>
+                        <div className="mt-2"><GenerarPildora e={e} evento_id={u.id} falta={faltaPildora} /></div>
                       </li>
                     ))}
                   </ul>
@@ -160,7 +165,7 @@ async function Cuadre({ searchParams }: { searchParams: Promise<SP> }) {
               <TableHeader>
                 <TableRow>
                   <TableHead>Hora</TableHead><TableHead>Evento · regla</TableHead><TableHead>Rubro</TableHead>
-                  <TableHead className="text-right">Monto</TableHead><TableHead>Motivo</TableHead><TableHead>Usuario</TableHead>
+                  <TableHead className="text-right">Monto</TableHead><TableHead>Motivo</TableHead><TableHead>Usuario</TableHead><TableHead><span className="sr-only">Píldora</span></TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -177,6 +182,7 @@ async function Cuadre({ searchParams }: { searchParams: Promise<SP> }) {
                       <TableCell className="text-right tabular-nums">{Number(v.monto) ? cop(v.monto) : ""}</TableCell>
                       <TableCell className="max-w-md whitespace-normal">{v.motivo}</TableCell>
                       <TableCell className="text-muted-foreground">{v.usuario}</TableCell>
+                      <TableCell>{esEventoPildora(v.tipo) && <GenerarPildora e={e} evento_id={v.id} falta={faltaPildora} />}</TableCell>
                     </TableRow>
                   );
                 })}
