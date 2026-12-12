@@ -32,9 +32,16 @@ flowchart LR
 | La compuerta **serializa por emergencia** en la app (una cola en memoria) | ClickHouse no tiene transacciones multi-fila: dos asignaciones simultáneas podrían pasar ambas el chequeo de cupo | confiar en "leer saldo e insertar" sin lock → doble asignación |
 | Rechazos también se guardan | el jurado ve que el sistema **bloqueó**, no solo que aprobó | solo guardar lo aprobado |
 | Idempotencia con `insert_deduplication_token` = id del evento | un reintento no duplica una asignación | dedupe manual |
-| Reglas de alerta en **SQL de ClickHouse** | mediana, MAD, ventanas de tiempo y joins con SECOP en una consulta; explicables | modelo de ML (caja negra, no se explica en 3 min) |
+| Reglas de alerta en **SQL de ClickHouse** | mediana, MAD, ventanas de tiempo y joins con SECOP; reglas y números trazables | delegar cálculo o autorización a un modelo probabilístico |
+| **Jev de TypeSafe AI** como evaluador semántico | juicios por atributo sobre evidencia, con probabilidades y revisión humana; primer piloto de comparabilidad en observación | una decisión global de aprobar/rechazar emitida por IA |
 
 > **Riesgo conocido:** la cola en memoria vale para un solo proceso. En producción: lock distribuido (ClickHouse Keeper o un Postgres pequeño como fuente de verdad del cupo). Lo nombramos en el pitch como "siguiente paso", no lo construimos.
+
+### Integración Jev (diseñada, pendiente de construir)
+
+[JEV.md](JEV.md) fija la secuencia: contratos y fixtures → adaptador server-only y eventos persistidos → smoke sintético autenticado → piloto en observación → revisión asistida. La automatización requiere evaluación y metas acordadas en PARAMETROS §15. La API key no es requisito para construir contratos, política o fixtures.
+
+El extractor y los validadores preparan pares con citas; Jev evalúa atributos; la política compone recomendaciones y el auditor confirma comparabilidad. La llamada se ejecuta fuera de la cola de cupos, y cualquier aprobación posterior revalida estado y presupuesto. Los eventos Jev viven separados del libro contable. F1 sigue siendo prioritario; la integración Jev no retrasa ni reemplaza las invariantes.
 
 ### Modelo de datos (borrador; `clickhouse-architect` lo cierra)
 

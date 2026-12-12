@@ -13,7 +13,7 @@ Hay dos modos (SPEC §1.2). La diferencia se dice siempre:
 
 | Agente | Modo | Reglas | Entrada | Estado |
 |---|---|---|---|---|
-| **Contratos de urgencia** | observación | C1 fraccionamiento · C2 concentración · C3 posible duplicado · C4 monto atípico · C5 ejecución sobre lo contratado (PARAMETROS §14) | `contratos_observados` (SECOP II, urgencia manifiesta) | **hecho**: `db/agentes/`, en la app `web/` |
+| **Contratos de urgencia** | observación | C1 fraccionamiento · C2 concentración · C3 posible duplicado · C4 monto atípico · C5 ejecución sobre lo contratado (PARAMETROS §15) | `contratos_observados` (SECOP II, urgencia manifiesta) | **hecho**: `db/agentes/`, en la app `web/` |
 | **Integridad del libro** | integrado | I0–I6 + IMV (`13_integridad_libro.sql`) | `eventos_libro`, `facturas`, `alertas` | consulta hecha. Falta correrla tras cada evento y alertar si algo da `ok = 0` |
 | **Factura** | integrado | D1 CUFE · D2 NIT+número · D3 archivo · D4 casi duplicado · D5 fraccionamiento · sobreprecio | factura cargada (modo compuerta: `factura_id`) | consultas hechas (`04`–`08`, `16`). Falta la compuerta que las llame antes de aceptar |
 | **Proveedor** | ambos | S1–S8 (PARAMETROS §5) | Croma `secop/profile` (1 cr.), RUES (10 cr.), Contraloría/Procuraduría (10 + 10) | score y desglose hechos (`14`). Falta el mapa rubro → CIIU (S2) y correrlo sobre los proveedores que ya tienen alerta C1–C5 |

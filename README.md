@@ -18,6 +18,10 @@ Un **libro de compromisos** donde ningún peso sale sin pasar por una compuerta:
 
 **Enfoque híbrido:** descubrimos procesos y contratos públicos automáticamente; las entidades pueden aplicar el control previo desde nuestra app o mediante una API en sus sistemas. El modelo ayuda a extraer y comparar; las decisiones siguen reglas y evidencia. Ver [SPEC §1.2](docs/SPEC.md) y [marco de precios](docs/CONTROL_PRECIOS.md).
 
+**Decisión de IA:** incorporar Jev de TypeSafe AI para evaluaciones semánticas acotadas. El primer piloto será comparabilidad de precios en modo observación, con revisión humana. Arquitectura, contratos, persistencia y fases en [diseño de Jev](docs/JEV.md); integración aún pendiente.
+
+**Agentes del producto:** usar Eve de Vercel con Next.js para ejecutar el asistente de auditoría, especialistas y workflows. Roles, permisos, contratos y plan del MVP en [spec de agentes](docs/AGENTES.md). Jev conserva la evaluación semántica; el presupuesto sigue bajo reglas deterministas. Implementación pendiente.
+
 ## Rúbrica del reto (pesos oficiales)
 
 | Criterio | Peso | Qué hay que demostrar | Dónde |
@@ -41,6 +45,7 @@ docs/AGENTES_CONTROL.md ← agentes de control: qué vigila cada uno, modo y hoj
 docs/SCHEMA.md          ← esquema ClickHouse, invariantes, observación externa
 db/                     ← schema.sql, consultas, ingesta SECOP, agentes, verificar.sh
 web/                    ← app Next.js: alertas de afectados + índice de contratos
+docs/JEV.md             ← decisión de usar Jev y diseño del piloto de comparabilidad
 .claude/agents/         ← el set de expertos (7 agentes)
 ```
 

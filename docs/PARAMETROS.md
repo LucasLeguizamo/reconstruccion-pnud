@@ -222,7 +222,7 @@ Sin soporte el compromiso queda `ANUNCIADO`: se muestra, pero no suma al total v
 
 ## 12. Convenciones del esquema (`db/schema.sql`)
 
-Las claves implementadas viven en la tabla `parametros` (append-only, versionada); las nuevas de §13 están pendientes de migración y no se asumen activas. Para las implementadas, `db/schema.sql` siembra los valores por defecto como versión 1 con `emergencia_id = '*'`. Cambiar un valor = insertar una fila con `version` mayor; una fila con `emergencia_id` propio gana sobre la global.
+Las claves implementadas viven en la tabla `parametros` (append-only, versionada); las nuevas de §13 y §15 están pendientes de migración y no se asumen activas. Para las implementadas, `db/schema.sql` siembra los valores por defecto como versión 1 con `emergencia_id = '*'`. Cambiar un valor = insertar una fila con `version` mayor; una fila con `emergencia_id` propio gana sobre la global.
 
 | Convención | Valor |
 |---|---|
@@ -283,3 +283,31 @@ Corren sobre el índice de contratos de urgencia manifiesta de SECOP II (`contra
 | `oc_monto_min_n` | 10 |
 
 El rubro sugerido de cada contrato sale del segmento UNSPSC (tabla `unspsc_rubro`, p. ej. 50 → ALI, 42/51/85 → SAL, 78/15 → LOG); lo que no mapea queda `OTRO`.
+
+## 15. Jev: piloto de evaluación semántica (pendiente de implementar)
+
+Decisión y diseño en [JEV.md](JEV.md). Configuración inicial propuesta para pruebas; no son límites legales ni resultados de calibración. No reutilizar `ia_confianza_min_campo` como umbral de Jev. Los parámetros de activación sin valor impiden automatización; no se sustituyen por valores implícitos.
+
+| Parámetro | Valor propuesto | Uso |
+|---|---|---|
+| `jev_habilitado` | `false` | activar explícitamente tras configurar modelo, persistencia y credencial |
+| `jev_modo` | `OBSERVACION` | recomendaciones sin efectos en decisiones operativas |
+| `jev_automatizacion_habilitada` | `false` | permanece desactivada durante el piloto |
+| `jev_timeout_ms` | 10000 | plazo por intento, cancelable |
+| `jev_intentos_max` | 2 | intentos totales por evaluación, incluida la primera llamada |
+| `jev_backoff_base_ms` | 1000 | backoff exponencial con jitter; respetar Retry-After sin exceder plazo total |
+| `jev_plazo_total_ms` | 30000 | límite total de intentos y esperas; después revisión |
+| `jev_concurrencia_max` | 2 | llamadas simultáneas en el único proceso del MVP |
+| `jev_estado_max_bytes` | 32000 | tamaño UTF-8 máximo del estado; exceso a revisión sin truncar silenciosamente |
+| `jev_presupuesto_tokens_entrada_dia` | 100000 | límite local propuesto; reservar capacidad antes de despachar y conciliar usage |
+| `jev_cache_ttl_horas` | 24 | vigencia máxima, siempre sujeta a versiones/hash y vigencia de los soportes |
+| `jev_prob_suma_tolerancia` | 0.01 | tolerancia al validar suma de probabilidades cercana a uno |
+| `jev_prob_coincide_min` | sin fijar | calibrar por atributo/categoría para proponer equivalencia automática |
+| `jev_prob_difiere_min` | sin fijar | calibrar por atributo/categoría para descartar pares automáticamente |
+| `jev_confianza_min` | sin fijar | si se utiliza, calibrar separadamente de probabilidad; no equivale a exactitud |
+| `jev_meta_error_aceptar_no_comparable_max` | sin fijar | meta obligatoria antes de automatizar, medida en corpus independiente |
+| `jev_meta_error_descartar_comparable_max` | sin fijar | medir pérdida de cobertura y comparables válidos |
+| `jev_meta_cobertura_min` | sin fijar | cobertura objetivo con las restricciones de error anteriores |
+| `jev_evaluacion_muestra_min` | sin fijar | acordar suficiencia de evaluación y distribución por categoría/región |
+
+`TYPESAFE_MODEL` es configuración de despliegue fijada a un modelo disponible y registrada por evaluación. `TYPESAFE_API_KEY` es un secreto del proceso; nunca una fila de `parametros`. Sin modelo, key o umbrales de activación válidos no hay automatización. Si no puede estimarse el consumo antes de una llamada, no despachar en lugar de saltar el presupuesto; tokens en vuelo cuentan para el límite. El costo monetario se estima con tarifa y fecha verificadas al integrar, sin asumir precios permanentes.
