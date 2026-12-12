@@ -123,7 +123,7 @@ function Salidas({ e, f, origenes, liberables, falta, firmantes, solicitante }: 
       </p>
       {!aceptado && (
         <div className="mt-3 space-y-3">
-          <GlassTabs aria-label={`Salida para ${f.rubro}`} size="sm" value={salida} onValueChange={setSalida}
+          <GlassTabs aria-label={`Salida para ${f.rubro}`} size="sm" className="bg-white/85" value={salida} onValueChange={setSalida}
             options={[{ value: "mover", label: "Mover peso" }, { value: "liberar", label: "Liberar saldo" }, { value: "aceptar", label: "Aceptar" }]} />
           {salida === "mover" && (
             <FormularioConFirma accion={moverPeso} enviar="Reprogramar" {...comun}>
@@ -140,7 +140,7 @@ function Salidas({ e, f, origenes, liberables, falta, firmantes, solicitante }: 
             <FormularioConFirma accion={liberar} enviar="Liberar" {...comun}>
               <input type="hidden" name="e" value={e} />
               <GlassSelect name="asignacion" label={<span className={etiqueta}>Asignación con saldo no facturado</span>} defaultValue={liberables[0].id} className="w-full"
-                options={liberables.map((l) => ({ value: l.id, label: `${l.id.slice(0, 8)} · ${l.proveedor} · liberable ${cop(l.liberable)}` }))} />
+                options={liberables.map((l) => ({ value: l.id, label: `${l.id} · NIT ${l.proveedor} · liberable ${cop(l.liberable)}` }))} />
               <Monto defecto={Math.min(f.sobregiro, liberables[0].liberable)} />
             </FormularioConFirma>
           ) : <p className="text-sm text-white/80">No hay asignaciones de {f.rubro} con saldo sin facturar.</p>)}
