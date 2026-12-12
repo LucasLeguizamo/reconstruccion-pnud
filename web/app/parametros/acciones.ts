@@ -1,7 +1,7 @@
 "use server";
 import { refresh } from "next/cache";
 import { cliente } from "@/lib/ch.ts";
-import { enCola } from "@/lib/libro.ts";
+import { enCola, registrarRechazoAccion } from "@/lib/libro.ts";
 import { ACCION_ROL } from "@/lib/permisos.ts";
 import { explicarP1, validarCambios, type Cambio, type ErrorP1, type Vigente } from "@/lib/parametros.ts";
 import { OBSERVACION } from "@/lib/publico/datos.ts";
@@ -11,6 +11,7 @@ import { exigir, Rechazo } from "@/lib/sesion.ts";
 export type Resultado = { aceptado: boolean; regla: string; motivo: string; errores?: ErrorP1[] } | null;
 
 const texto = (v: FormDataEntryValue | null) => String(v ?? "").trim();
+const ACCION = "cambiar parámetro";
 const FUERTE = { select_sequential_consistency: "1" } as const; // ver la versión que acaba de insertar otro cambio
 
 // Vigentes de la emergencia (por la vista única) + mayor versión existente de cada clave en la emergencia o el global.
@@ -35,7 +36,8 @@ export async function cambiarParametros(_: Resultado, f: FormData): Promise<Resu
   if (!e) return { aceptado: false, regla: "P1", motivo: "falta la emergencia" };
   let usuario: string;
   try {
-    usuario = (await exigir(ACCION_ROL.cambiar_parametros, e, "cambiar parámetro")).id; // R1 lo registra exigir()
+    // R1: exigir() registra la alerta y el RECHAZO en el libro; aquí solo se muestra el motivo.
+    usuario = (await exigir(ACCION_ROL.cambiar_parametros, e, ACCION)).id;
   } catch (err) {
     if (!(err instanceof Rechazo)) throw err;
     refresh();
@@ -63,6 +65,8 @@ export async function cambiarParametros(_: Resultado, f: FormData): Promise<Resu
           version: Date.now(), ts,
         })),
       });
+      // Los rechazos también quedan en el libro (RECHAZO P1, sin monto), además de la alerta.
+      await registrarRechazoAccion({ emergencia_id: e, usuario, accion: ACCION, regla: "P1", motivo: explicarP1(res.errores) }, c);
       return res;
     }
     await c.insert({
