@@ -1,7 +1,7 @@
 "use server";
 import { refresh } from "next/cache";
 import { registrar, registrarRechazo, simular, type Pedido } from "@/lib/libro.ts";
-import { alertaR1, autenticar, exigir, Rechazo, usuarioActual, type Rol, type Usuario } from "@/lib/sesion.ts";
+import { alertaR1, autenticar, exigir, Rechazo, type Rol, type Usuario } from "@/lib/sesion.ts";
 import { ACCION_ROL, conflictoFunciones, tieneRol } from "@/lib/permisos.ts";
 
 // pideFirma: la compuerta exige una firma más; la UI abre el modal de segunda firma y reenvía con aprobador + PIN.
@@ -12,16 +12,14 @@ const texto = (v: FormDataEntryValue | null) => String(v ?? "").trim();
 const salida = (d: { aceptado: boolean; regla: string; motivo: string }): Resultado => ({ aceptado: d.aceptado, regla: d.regla, motivo: d.motivo });
 
 // Permiso en CADA acción que escribe. El usuario del evento sale de la sesión, nunca del formulario.
-// Si falta el rol: alerta R1 (en exigir) + RECHAZO R1 en el libro, porque este flujo ya registra sus rechazos ahí.
+// Si falta el rol, exigir() deja alerta R1 + RECHAZO R1 en el libro; acá solo se muestra el motivo.
 async function operador(rol: Rol, e: string, accion: string, pedido: (usuario: string) => Pedido): Promise<Usuario | Resultado> {
   try {
-    return await exigir(rol, e, accion);
+    return await exigir(rol, e, accion, pedido);
   } catch (err) {
     if (!(err instanceof Rechazo)) throw err;
-    const quien = (await usuarioActual())?.id ?? "anonimo";
-    const d = await registrarRechazo(pedido(quien), err.regla, err.motivo);
     refresh();
-    return salida(d);
+    return { aceptado: false, regla: err.regla, motivo: err.motivo };
   }
 }
 const esUsuario = (x: Usuario | Resultado): x is Usuario => !!x && "roles" in x;

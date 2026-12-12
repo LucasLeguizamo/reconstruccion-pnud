@@ -32,13 +32,13 @@ La tabla acción → rol completa está en PARAMETROS §17.
 
 ### Separación de funciones
 
-Se rechaza **en el servidor** (no basta con ocultar el botón) y cada rechazo queda como alerta regla `R1`, con la regla y los usuarios involucrados:
+Se rechaza **en el servidor** (no basta con ocultar el botón) y cada rechazo queda como alerta regla `R1`, con la regla y los usuarios involucrados, **y** como evento `RECHAZO` regla `R1` en el libro (regla 5 de AGENTS.md). Lo escribe `exigir()` mismo, así ninguna acción puede olvidarlo:
 
 1. Nadie se firma a sí mismo: la segunda firma es de un usuario distinto del solicitante.
 2. Nadie aprueba su propia excepción.
 3. Quien registró el recibido de una factura no registra su pago.
 
-Una acción intentada sin el rol requerido también es `R1`.
+Una acción intentada sin el rol requerido también es `R1`, con alerta y `RECHAZO` en el libro.
 
 ### Demo (se implementa)
 
@@ -72,7 +72,7 @@ Una acción intentada sin el rol requerido también es `R1`.
 
 **Positivas**
 - Cada evento del libro y cada cambio de parámetro lleva un usuario autenticado con rol vigente.
-- La separación de funciones se demuestra en vivo: el intento queda como alerta `R1`.
+- La separación de funciones se demuestra en vivo: el intento queda como alerta `R1` y como `RECHAZO` en el libro.
 - El paso a producción cambia cómo se autentica, no cómo se autoriza.
 
 **Negativas**

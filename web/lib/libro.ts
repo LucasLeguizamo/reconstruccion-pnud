@@ -101,6 +101,19 @@ export async function simular(pedido: Pedido, c: ClickHouseClient = cliente()): 
   return evaluar(estado, solicitud);
 }
 
+// RECHAZO de una acción que no es un evento del libro (p. ej. cambiar un parámetro) por rol o separación de funciones.
+// Monto 0 y rubro GLOBAL: no toca el cuadre; tipo_intentado = la acción, para la línea de tiempo de auditoría.
+export async function registrarRechazoAccion(
+  r: { emergencia_id: string; usuario: string; accion: string; regla: string; motivo: string }, c: ClickHouseClient = cliente(),
+): Promise<void> {
+  await c.insert({
+    table: "eventos_libro",
+    format: "JSONEachRow",
+    values: [{ id: crypto.randomUUID(), emergencia_id: r.emergencia_id, tipo: "RECHAZO", rubro: "GLOBAL", monto: 0, ts: ahora(),
+      usuario: r.usuario, motivo: r.motivo, regla: r.regla, tipo_intentado: r.accion, pesos: {}, aprobaciones: [] }],
+  });
+}
+
 // Rechazo que no decide la compuerta (rol o separación de funciones, regla R1) pero que igual queda en el libro.
 // No mueve cupo, así que no pasa por la cola; el token de deduplicación es su id.
 export async function registrarRechazo(pedido: Pedido, regla: string, motivo: string, c: ClickHouseClient = cliente()): Promise<Decision> {

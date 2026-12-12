@@ -4,7 +4,7 @@ import { test, after } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { cliente } from "../lib/ch.ts";
-import { registrar, type Pedido } from "../lib/libro.ts";
+import { registrar, registrarRechazoAccion, type Pedido } from "../lib/libro.ts";
 
 process.loadEnvFile("../.env");
 const DB = "pnud_cola_test";
@@ -37,4 +37,13 @@ test("50 asignaciones simultáneas: pasan exactamente las que caben en el tope",
   assert.equal(otra.repetido, true);
   const [n] = await (await c.query({ query: `SELECT count() AS n FROM eventos_libro WHERE emergencia_id = '${E}' AND id = 'a0'`, format: "JSONEachRow" })).json<{ n: string }>();
   assert.equal(Number(n.n), 1);
+});
+
+test("rechazo por rol de una acción sin evento propio queda en el libro como RECHAZO R1 y no toca el cuadre", async () => {
+  const antes = async () => (await (await c.query({ query: `SELECT sumIf(monto, tipo = 'ASIGNACION') AS comp FROM eventos_libro WHERE emergencia_id = '${E}'`, format: "JSONEachRow" })).json<{ comp: string }>())[0].comp;
+  const comp = await antes();
+  await registrarRechazoAccion({ emergencia_id: E, usuario: "coord1", accion: "cambiar parámetro", regla: "R1", motivo: "requiere rol SUPERVISOR" }, c);
+  const [r] = await (await c.query({ query: `SELECT tipo, regla, tipo_intentado, monto, rubro, usuario FROM eventos_libro WHERE emergencia_id = '${E}' AND tipo_intentado = 'cambiar parámetro'`, format: "JSONEachRow" })).json<Record<string, string | number>>();
+  assert.deepEqual({ ...r, monto: Number(r.monto) }, { tipo: "RECHAZO", regla: "R1", tipo_intentado: "cambiar parámetro", monto: 0, rubro: "GLOBAL", usuario: "coord1" });
+  assert.equal(await antes(), comp);
 });

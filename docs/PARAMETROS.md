@@ -378,7 +378,7 @@ Decisión en [ADR 0002](adr/0002-roles-y-login.md). **Leer es público**; el log
 
 ### Separación de funciones
 
-Se rechaza en el servidor y cada rechazo queda como alerta regla `R1` (nivel `BLOQUEA`) con los usuarios involucrados:
+Se rechaza en el servidor y cada rechazo queda como alerta regla `R1` (nivel `BLOQUEA`) con los usuarios involucrados **y** como evento `RECHAZO` regla `R1` en el libro (monto 0 y `tipo_intentado` = la acción cuando no es un evento del libro, como cambiar un parámetro):
 
 | Regla | Ejemplo rechazado |
 |---|---|
