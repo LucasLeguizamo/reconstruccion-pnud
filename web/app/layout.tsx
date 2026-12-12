@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
 import Link from "next/link";
+import { GlassToaster } from "@/components/liquid-glass/glass-toast";
 import "./globals.css";
 
 const geistSans = Geist({
@@ -30,6 +31,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
           <Link href="/" className="underline-offset-4 hover:underline">Contratos de urgencia manifiesta</Link>
         </nav>
         {children}
+        <GlassToaster side="bottom" align="end" title="Veredictos" labels={{ less: "Mostrar menos", clear: "Borrar" }} />
       </body>
     </html>
   );
