@@ -16,20 +16,23 @@ pasos AS (
     SELECT {desde:DateTime64(3, 'UTC')} + toIntervalSecond(number * {paso_s:UInt32}) AS t
     FROM numbers(intDiv(toUInt32(dateDiff('second', {desde:DateTime64(3, 'UTC')}, {hasta:DateTime64(3, 'UTC')})), {paso_s:UInt32}) + 1)
 ),
+-- Series agregadas por ts: si dos eventos comparten ts (una misma operacion), el ASOF JOIN tomaba una fila
+-- cualquiera de ese ts y el acumulado quedaba a medias.
 serie_total AS (
-    SELECT 1 AS k, ts, sum(delta) OVER (ORDER BY ts, id ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW) AS total_vigente
-    FROM (SELECT ts, id, multiIf(tipo = 'ADICION', monto, -monto) AS delta
-          FROM eventos_libro WHERE emergencia_id = {emergencia_id:String} AND tipo IN ('ADICION', 'REDUCCION'))
+    SELECT 1 AS k, ts, sum(sum(multiIf(tipo = 'ADICION', monto, -monto))) OVER (ORDER BY ts ROWS UNBOUNDED PRECEDING) AS total_vigente
+    FROM eventos_libro WHERE emergencia_id = {emergencia_id:String} AND tipo IN ('ADICION', 'REDUCCION')
+    GROUP BY ts
 ),
 serie_pesos AS (
     SELECT ts, kv.1 AS rubro, kv.2 AS peso_ppm
-    FROM (SELECT ts, arrayJoin(arrayZip(mapKeys(pesos), mapValues(pesos))) AS kv
-          FROM eventos_libro WHERE emergencia_id = {emergencia_id:String} AND tipo = 'REPROGRAMACION')
+    FROM (SELECT ts, arrayJoin(arrayZip(mapKeys(m), mapValues(m))) AS kv
+          FROM (SELECT ts, argMax(pesos, id) AS m FROM eventos_libro
+                WHERE emergencia_id = {emergencia_id:String} AND tipo = 'REPROGRAMACION' GROUP BY ts))
 ),
 serie_comp AS (
-    SELECT ts, rubro, sum(delta) OVER (PARTITION BY rubro ORDER BY ts, id ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW) AS comprometido
-    FROM (SELECT ts, id, rubro, multiIf(tipo = 'ASIGNACION', monto, -monto) AS delta
-          FROM eventos_libro WHERE emergencia_id = {emergencia_id:String} AND tipo IN ('ASIGNACION', 'LIBERACION'))
+    SELECT ts, rubro, sum(sum(multiIf(tipo = 'ASIGNACION', monto, -monto))) OVER (PARTITION BY rubro ORDER BY ts ROWS UNBOUNDED PRECEDING) AS comprometido
+    FROM eventos_libro WHERE emergencia_id = {emergencia_id:String} AND tipo IN ('ASIGNACION', 'LIBERACION')
+    GROUP BY rubro, ts
 ),
 rejilla AS (
     SELECT 1 AS k, t, rubro FROM pasos CROSS JOIN (SELECT DISTINCT rubro FROM serie_pesos) AS r

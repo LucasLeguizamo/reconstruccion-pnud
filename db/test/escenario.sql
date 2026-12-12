@@ -1,6 +1,7 @@
 -- Escenario de prueba (NO se aplica a pnud). Lo carga db/test/verificar.sh en pnud_test.
 -- Emergencia sismo-2026 de $2.000 M, 6 rubros, una asignacion aprobada, recorte de $400 M que deja SAL
--- SOBREGIRADO, adicion de $300 M que reabre LOG, factura duplicada por CUFE y un item a +89 %.
+-- SOBREGIRADO, adicion de $300 M que reabre LOG, factura duplicada por CUFE, un item a +89 % y 3 facturas
+-- de 900100002 justo por debajo de $20 M en 3 dias (D5).
 INSERT INTO emergencias (id, nombre, declaratoria_ts, version) VALUES ('sismo-2026', 'Sismo del 10 de agosto, bolsa de demo', '2026-08-10 08:00:00', 1);
 
 INSERT INTO rubros (emergencia_id, codigo, nombre, asignable, orden, version) VALUES
@@ -91,7 +92,10 @@ INSERT INTO facturas (id, emergencia_id, asignacion_id, nit, numero_factura, cuf
 ('fac-2002', 'sismo-2026', 'asig-2', '900100002', 'B-77', 'cufe-b2', 'sha-b2', '2026-08-13', 9000000, 1, 'CROMA', '2026-12-11 10:00:00', 'coord-1', '2026-08-11 09:30:00'),
 ('fac-colch', 'sismo-2026', 'asig-2', '900100002', 'B-90', 'cufe-b3', 'sha-b3', '2026-08-11', 2100000, 1, 'CROMA', '2026-12-11 10:00:00', 'coord-1', '2026-08-11 16:00:00'),
 ('fac-3001', 'sismo-2026', 'asig-1', '900100001', 'X-1', 'cufe-x1', 'sha-same', '2026-08-11', 1000000, 1, 'CROMA', '2026-12-11 10:00:00', 'coord-1', '2026-08-11 17:00:00'),
-('fac-3002', 'sismo-2026', 'asig-2', '900100002', 'X-2', 'cufe-x2', 'sha-same', '2026-08-11', 2000000, 1, 'CROMA', '2026-12-11 10:00:00', 'coord-1', '2026-08-11 17:30:00');
+('fac-3002', 'sismo-2026', 'asig-2', '900100002', 'X-2', 'cufe-x2', 'sha-same', '2026-08-11', 2000000, 1, 'CROMA', '2026-12-11 10:00:00', 'coord-1', '2026-08-11 17:30:00'),
+('fac-f1', 'sismo-2026', 'asig-2', '900100002', 'B-101', 'cufe-f1', 'sha-f1', '2026-08-14', 16500000, 1, 'CROMA', '2026-12-11 10:00:00', 'coord-1', '2026-08-14 09:00:00'),
+('fac-f2', 'sismo-2026', 'asig-2', '900100002', 'B-102', 'cufe-f2', 'sha-f2', '2026-08-15', 17200000, 1, 'CROMA', '2026-12-11 10:00:00', 'coord-1', '2026-08-15 09:00:00'),
+('fac-f3', 'sismo-2026', 'asig-2', '900100002', 'B-103', 'cufe-f3', 'sha-f3', '2026-08-16', 18900000, 1, 'CROMA', '2026-12-11 10:00:00', 'coord-1', '2026-08-16 09:00:00');
 
 INSERT INTO factura_items (emergencia_id, item_catalogo, factura_id, linea, nit, unidad, cantidad, precio_unitario, subtotal, municipio_dane, fecha) VALUES
 ('sismo-2026', 'CARPA_4P', 'fac-1001', 1, '900100001', 'unidad', 20, 980000, 19600000, '27001', '2026-08-11'),

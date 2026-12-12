@@ -89,6 +89,8 @@ Evento `ADICION(monto)` o `REDUCCION(monto)` sobre la emergencia:
 | `dup_similitud_items` | 0.80 |
 | `fracc_ventana_dias` | 7 |
 | `fracc_min_facturas` | 3 |
+| `fracc_umbral_cop` | 20.000.000 (≈ USD 5.000, tope de micro-compra del PNUD; valor de demo, pendiente de calibrar) |
+| `fracc_banda_debajo` | 0.30 («justo por debajo» = cada factura en [umbral × 0,70, umbral)) |
 
 ## 4. Sobreprecio
 
@@ -152,6 +154,7 @@ La inscripción sigue abierta toda la emergencia; quien se inscribe tarde queda 
 | `s4_multiplo` | 5 (monto pedido > 5× su mayor contrato) |
 | `s6_concentracion` | 0.30 |
 | `score_alerta_min` / `score_no_validado_min` | 30 / 60 (el score se topa en 100) |
+| `aprobaciones_proveedor_alerta` | 2 (firmas para asignar a un proveedor `VALIDADO_CON_ALERTA`) |
 | `dias_inscripcion_temprana` | 30 (desde la declaratoria) |
 | `monto_max_temprano` | 10 % del tope del rubro por asignación |
 | `monto_max_tardio` | 3 % del tope del rubro por asignación |
@@ -254,3 +257,29 @@ Valores iniciales propuestos para ensayo, sin calibración con casos reales. La 
 | `precio_mad_escala` | 1.4826 | escala del z robusto definido en §4 |
 
 La ventana histórica de §4 sirve para buscar candidatos. La antigüedad máxima de esta sección limita su uso automático sin ajuste documentado. Una sola cohorte externa puede bastar si cumple todos los mínimos; si local y externa discrepan sobre el nivel de decisión, se requiere revisión. Un techo aprobado vigente puede retener por política aunque falte cohorte de mercado, identificándolo como tal.
+
+
+## 14. Agentes de control sobre contratos observados
+
+Corren sobre el índice de contratos de urgencia manifiesta de SECOP II (`contratos_observados`, observación externa de SPEC §1.2). **Solo alertan**: nunca bloquean ni crean eventos en el libro. Valores de demo, sin calibrar. Diseño en [AGENTES_CONTROL.md](AGENTES_CONTROL.md).
+
+| Regla | Criterio |
+|---|---|
+| C1 — Fraccionamiento | misma entidad + proveedor, ≥ `oc_fracc_min_contratos` contratos firmados en `oc_fracc_ventana_dias` |
+| C2 — Concentración | un proveedor > `oc_concentracion` del valor de urgencia de una entidad en un año, si esta firmó ≥ `oc_concentracion_min_contratos` |
+| C3 — Posible duplicado | misma entidad + proveedor, valor dentro de ± `dup_tolerancia_total` (§3), ≤ `oc_dup_ventana_dias` entre firmas y `ngramDistance` del objeto ≤ `oc_dup_distancia_objeto` |
+| C4 — Monto atípico | valor **total** > `oc_monto_multiplo` × mediana del mismo código UNSPSC, con ≥ `oc_monto_min_n` contratos. No es precio unitario |
+| C5 — Ejecución sobre lo contratado | facturado o pagado > valor del contrato (invariantes 2–3 vistas desde fuera); sin umbral |
+
+| Parámetro | Valor |
+|---|---|
+| `oc_fracc_ventana_dias` | 7 |
+| `oc_fracc_min_contratos` | 3 |
+| `oc_concentracion` | 0.30 |
+| `oc_concentracion_min_contratos` | 5 |
+| `oc_dup_ventana_dias` | 30 |
+| `oc_dup_distancia_objeto` | 0.15 |
+| `oc_monto_multiplo` | 5 |
+| `oc_monto_min_n` | 10 |
+
+El rubro sugerido de cada contrato sale del segmento UNSPSC (tabla `unspsc_rubro`, p. ej. 50 → ALI, 42/51/85 → SAL, 78/15 → LOG); lo que no mapea queda `OTRO`.
