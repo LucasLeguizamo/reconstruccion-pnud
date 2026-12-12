@@ -143,6 +143,13 @@ Score de riesgo 0–100 = suma de señales. Se calcula al **validar** el proveed
 | 30 – 59 | 🟡 `VALIDADO_CON_ALERTA` (asignaciones requieren segunda aprobación) |
 | ≥ 60 | 🔴 `NO_VALIDADO` (no se le puede asignar) |
 
+**Cómo se evalúa hoy al validar** (`web/lib/croma/senales.ts`, acción «validar proveedor» en `/proveedores`):
+
+- S1: días entre la fecha de matrícula de RUES y la declaratoria; dispara si `< s1_dias` (también si la matrícula es posterior a la declaratoria).
+- S7: dispara si la matrícula no está `ACTIVA`, tiene fecha de cancelación, o su `last_renewed_year` es menor que el año exigible. Año exigible: la renovación vence el **31 de marzo** (Código de Comercio art. 33; fecha legal, no un parámetro): hasta esa fecha basta la renovación del año anterior. Un NIT sin matrícula en RUES también dispara S7.
+- S3 y S8: de `secop/profile` (contratos firmados; multas y sanciones SECOP). Contraloría y Procuraduría no se consultan todavía.
+- S2, S4, S5, S6 quedan «no evaluada» al validar (0 puntos y el motivo en la señal): S4 y S6 dependen de la asignación; S2 necesita la tabla CIIU → rubro; S5 sale de `09_s5_vinculos`.
+
 ### Inscripción tardía
 
 La inscripción sigue abierta toda la emergencia; quien se inscribe tarde queda con un monto máximo menor por asignación.
@@ -218,7 +225,9 @@ Sin soporte el compromiso queda `ANUNCIADO`: se muestra, pero no suma al total v
 | `croma_cache_ttl_horas` | 24 (la demo nunca gasta créditos dos veces por la misma consulta) |
 | `croma_creditos_tope_demo` | 1.000 (alerta interna si se supera; la cuenta tiene 1.500 créditos/mes: plan gratuito, no el Hobby de 20.000) |
 | `croma_per_page` | 100 |
-| `croma_monto_controles_completos` | 5 % del tope del rubro (por encima se consultan Contraloría y Procuraduría: +20 créditos) |
+| `croma_monto_controles_completos` | 5 % del tope del rubro (por encima se consultan Contraloría y Procuraduría: +20 créditos; **pendiente**, hoy no se consulta) |
+
+Uso de `croma_cache_ttl_horas` y `croma_creditos_tope_demo` al validar un proveedor: primero `croma_cache` (respuesta 200 con `ts` dentro del TTL → 0 créditos); si no, se suman los créditos gastados de toda la cuenta (`db/queries/15_croma_creditos.sql`) más el costo de la consulta y, si pasa el tope, **no se llama** y el motivo lo dice. Todo intento (caché, red, error, tope) queda en `croma_llamadas`.
 
 ## 12. Convenciones del esquema (`db/schema.sql`)
 

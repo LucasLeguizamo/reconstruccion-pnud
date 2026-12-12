@@ -36,7 +36,7 @@ Este documento manda sobre `PLAN.md` donde se contradigan. Los números viven en
 | Deploy | un servicio Node persistente (Railway/Fly) o local + video de respaldo; web/Eve en Vercel requiere compuerta persistente separada | Vercel serverless rompe la cola en memoria; la durabilidad de Eve no sustituye exclusión por emergencia ni idempotencia contable; ver [AGENTES.md](AGENTES.md) |
 | Datos públicos | **Croma API** (`https://api.croma.run`; la cuenta hoy tiene el plan gratuito, 1.500 créditos/mes) | SECOP I+II, proveedores, sanciones y RUES con una sola llave; ver §1.1 |
 | DIAN (CUFE) | **Croma** `dian/electronic-document` (live, 10 cr.) | el reto asumía que había que simularla; Croma ya la expone. Mock solo de respaldo |
-| Respaldo | datos.gov.co (Socrata, `jbjy-vk9h`) y mocks de RUES/DIAN con los mismos campos | si se acaban los créditos o cae la red |
+| Respaldo | datos.gov.co (Socrata, `jbjy-vk9h`) para precios; para proveedores, la caché `croma_cache` (sin mocks: §1.1 regla 5) | si se acaban los créditos o cae la red |
 | Entrega | hack.usecroma.com: video, post LinkedIn/X, repo | plataforma del evento |
 
 Descartado: vector DB aparte (ClickHouse ya hace similaridad), Postgres (solo si escalamos la compuerta), modelos opacos como sustituto de las reglas de alerta. Jev aporta recomendaciones semánticas por atributo; cálculos, umbrales y efectos operativos siguen políticas deterministas.
@@ -56,15 +56,19 @@ Embudo y costos según la skill `croma` (repo `LucasLeguizamo/croma-skill`, `ref
 | factura | `dian/electronic-document` (`cufe`, `document_number`) | 10 | CUFE válido, emisor, receptor, totales: **la DIAN deja de ser simulada** |
 | ingesta | `secop/contracts-search` (`unspsc_code`, `year`, `department`, `per_page` 100) | 1 por página | `precios_referencia` para sobreprecio |
 
+**Qué está implementado (12 dic):** la acción «validar proveedor» (`/proveedores`, rol `REVISOR_COMPRAS`) llama a los pasos **1 y 3** del embudo: `secop/profile` (1) y `rues/entity-by-nit` (10) = **11 créditos** por NIT nuevo, 0 si está en caché. Calcula S1, S3, S7 y S8 (PARAMETROS §5 «Cómo se evalúa hoy»); S2, S4, S5 y S6 quedan «no evaluada» con el motivo. Los pasos 2 (PEP) y 4 (Contraloría, Procuraduría) y la DIAN por CUFE **no están implementados**. Prueba real: Almacenes Éxito (NIT 890900608), 11 créditos, score 0 → `VALIDADO`; la segunda validación del mismo NIT salió de caché con 0 créditos.
+
 **Reglas de integración:**
-1. Un solo módulo `lib/croma/` = `client/croma.ts` + `costs.json` de la skill (caché, fusión de llamadas, presupuesto en créditos, ledger, 402 terminal); el resto de la app no conoce la API. La caché usa `store` sobre ClickHouse.
-2. **Toda respuesta se guarda en ClickHouse** (`croma_cache`: endpoint, request_hash, response JSON, `as_of`, ts). Se consulta la caché antes de gastar créditos; la demo corre aunque no haya red.
-3. Cada señal del score guarda la fuente y el `as_of` de Croma: "S1: matrícula 2026-07-29 (RUES vía Croma, al 2026-12-11)". Explicable y auditable.
-4. Si Croma falla → mock con los mismos campos, y la alerta lo dice ("fuente simulada").
+1. Un solo módulo `web/lib/croma/`: `cliente.ts` + `costs.json` copiados de la skill (fusión de llamadas, 402 terminal, reintentos de 429/5xx), `senales.ts` (puro, probado) y `proveedor.ts` (caché, tope, escritura). El resto de la app no conoce la API.
+2. **Caché primero, en ClickHouse**: `croma_cache` (endpoint, request_hash, respuesta cruda, `as_of`, créditos, ts) con vigencia `croma_cache_ttl_horas`. Toda consulta, también las de caché y las fallidas, queda en `croma_llamadas`.
+3. **Tope antes de llamar**: créditos gastados (`15_croma_creditos.sql`) + costo ≤ `croma_creditos_tope_demo`; si no, no llama y lo dice.
+4. Cada señal guarda la fuente y el `as_of`: «Matrícula 1992-09-17: 12.380 días antes de la declaratoria (RUES vía Croma, al 2026-12-12)». Las disparadas se registran además como alertas S1–S8.
+5. **Fallback explícito, sin mocks**: si Croma no responde, no hay llave, no hay créditos (402) o se pasaría el tope, la validación **no decide**: no escribe proveedor ni señales, el proveedor queda como estaba y la acción devuelve el motivo («rues/entity-by-nit: Croma sin créditos (402)…»). Una validación a medias o con datos simulados no da estado.
+6. PII de las respuestas (rep. legal, teléfono, email, dirección) solo en `personas_pii` y `proveedores.direccion`; `croma_cache.response_json` es copia cruda marcada PII. Nada de eso sale por `/api/v1`.
 
-**Presupuesto de créditos (1.500/mes, plan gratuito; `CROMA_BUDGET=1000`):** usar proveedores **reales** de SECOP (validar uno cuesta 12: `secop/profile` 1 + RUES 10 + PEP 1; prueba real del 12 dic: 15 créditos con una búsqueda incluida). 12 proveedores ≈ 150; precios 20 ítems × 6 regiones = 120. La DIAN solo se consulta con un CUFE real: con facturas sintéticas, mock (consultar un CUFE inventado gasta 10 y devuelve `found: false`). Ensayos sobre caché ≈ 0.
+**Presupuesto de créditos (1.500/mes, plan gratuito; tope de demo 1.000):** validar un proveedor real cuesta 11 (`secop/profile` 1 + RUES 10). 12 proveedores ≈ 132; precios 20 ítems × 6 regiones = 120. La DIAN solo con un CUFE real (consultar uno inventado gasta 10 y devuelve `found: false`). Ensayos sobre caché ≈ 0.
 
-**Viabilidad (lo decimos en el pitch):** SECOP, RUES y la factura electrónica DIAN por CUFE se verifican en vivo vía Croma; nada del control previo depende de un mock.
+**Viabilidad (lo decimos en el pitch):** SECOP y RUES se verifican en vivo vía Croma al validar el proveedor; si Croma no responde, el sistema lo dice y no valida. DIAN por CUFE, PEP, Contraloría y Procuraduría son el siguiente paso (endpoints y costos ya identificados arriba).
 
 ---
 
@@ -156,7 +160,7 @@ Test de propiedades: secuencias aleatorias de eventos → después de cada uno, 
 
 ### F2 — Actores, proveedores, factura y recibido (~20 %)
 1. **Actores** (pieza 1): perfil, tipo (público/privado/ONG/cooperante), rol, compromiso con soporte. Público: soporte obligatorio (CDP o acto). Privado: voluntario; sin soporte = "anunciado", no suma al total vigente.
-2. **Proveedor**: subir RUT/certificado → Claude extrae NIT, razón social, CIIU, fecha de matrícula, rep. legal, beneficiarios finales → RUES vía Croma confirma (mock si falla) → score (PARAMETROS §5) → `VALIDADO` / `CON_ALERTA` / `NO_VALIDADO`. Inscripción siempre abierta; la tardía tiene monto máximo menor.
+2. **Proveedor**: subir RUT/certificado → Claude extrae NIT, razón social, CIIU, fecha de matrícula, rep. legal, beneficiarios finales → RUES y SECOP vía Croma confirman (si fallan, no se valida y se dice por qué) → score (PARAMETROS §5) → `VALIDADO` / `CON_ALERTA` / `NO_VALIDADO`. Inscripción siempre abierta; la tardía tiene monto máximo menor.
 3. **Factura**: subir XML/PDF → Claude extrae encabezado e ítems → DIAN vía Croma valida CUFE (caché por CUFE: la factura repetida no vuelve a cobrar) → reglas D1–D5 y sobreprecio **antes** de aceptar.
 4. **Recibido**: quién, cuándo, dónde, cantidades, foto/firma. Sin recibido no hay causado ni pago.
 
@@ -202,7 +206,7 @@ Test de propiedades: secuencias aleatorias de eventos → después de cada uno, 
 | Requisito | Cómo |
 |---|---|
 | Complementa SECOP | cada asignación pública guarda `id_secop` cuando exista; exportable con un identificador común del sismo (lo que hoy falta) |
-| DIAN/RUES sin integración libre | DIAN (CUFE), RUES y SECOP vía Croma, un proveedor que ya resolvió el acceso; mocks con los mismos campos solo como respaldo |
+| DIAN/RUES sin integración libre | RUES y SECOP vía Croma al validar el proveedor (implementado, §1.1); DIAN por CUFE vía Croma pendiente. Sin mocks: si Croma falla, la validación no decide y lo dice |
 | Cambios auditables | libro append-only; cambio de topes = `REPROGRAMACION` con actor, motivo, ts; reconstrucción del cuadre a cualquier fecha |
 | No frena compras urgentes | reprogramación en un clic; SOBREGIRADO no cancela lo firmado |
 | Inscripción abierta | siempre; la tardía con monto máximo menor |
