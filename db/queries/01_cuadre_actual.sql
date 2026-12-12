@@ -4,11 +4,9 @@
 -- Parametros: {emergencia_id:String}
 WITH
 prm AS (
-    SELECT clave, argMax(valor_num, (emergencia_id != '*', vigente_desde, version)) AS v
-    FROM parametros
-    WHERE emergencia_id IN ({emergencia_id:String}, '*')
-      AND clave IN ('umbral_alerta', 'umbral_critico', 'umbral_bloqueo')
-    GROUP BY clave
+    SELECT clave, valor_num AS v
+    FROM parametros_vigentes(emergencia_id = {emergencia_id:String}, a_fecha = now64(3))
+    WHERE clave IN ('umbral_alerta', 'umbral_critico', 'umbral_bloqueo')
 ),
 total AS (
     SELECT sum(total_delta) AS total_vigente

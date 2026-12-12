@@ -9,11 +9,9 @@
 WITH
 (x -> reverse(arrayStringConcat(extractAll(reverse(toString(toInt64(x))), '\\d{1,3}'), '.'))) AS cop,
 prm AS (
-    SELECT clave, argMax(valor_num, (emergencia_id != '*', vigente_desde, version)) AS v
-    FROM parametros
-    WHERE emergencia_id IN ({emergencia_id:String}, '*') AND vigente_desde <= {as_of:DateTime64(3, 'UTC')}
-      AND clave IN ('sobreprecio_alerta', 'sobreprecio_bloqueo', 'z_alerta', 'z_bloqueo', 'n_min_mediana_local', 'ventana_referencia_meses', 'prima_emergencia')
-    GROUP BY clave
+    SELECT clave, valor_num AS v
+    FROM parametros_vigentes(emergencia_id = {emergencia_id:String}, a_fecha = {as_of:DateTime64(3, 'UTC')})
+    WHERE clave IN ('sobreprecio_alerta', 'sobreprecio_bloqueo', 'z_alerta', 'z_bloqueo', 'n_min_mediana_local', 'ventana_referencia_meses', 'prima_emergencia')
 ),
 cand AS (
     SELECT factura_id, linea, item_catalogo AS item, precio_unitario AS precio, cantidad, substring(municipio_dane, 1, 2) AS region

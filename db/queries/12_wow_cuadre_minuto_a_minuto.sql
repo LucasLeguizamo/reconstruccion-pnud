@@ -6,11 +6,9 @@
 -- Parametros: {emergencia_id:String}, {desde:DateTime64(3, 'UTC')}, {hasta:DateTime64(3, 'UTC')}, {paso_s:UInt32}, {solo_cambios:UInt8}
 WITH
 prm AS (
-    SELECT clave, argMax(valor_num, (emergencia_id != '*', vigente_desde, version)) AS v
-    FROM parametros
-    WHERE emergencia_id IN ({emergencia_id:String}, '*') AND vigente_desde <= {hasta:DateTime64(3, 'UTC')}
-      AND clave IN ('umbral_alerta', 'umbral_critico', 'umbral_bloqueo')
-    GROUP BY clave
+    SELECT clave, valor_num AS v
+    FROM parametros_vigentes(emergencia_id = {emergencia_id:String}, a_fecha = {hasta:DateTime64(3, 'UTC')})
+    WHERE clave IN ('umbral_alerta', 'umbral_critico', 'umbral_bloqueo')
 ),
 pasos AS (
     SELECT {desde:DateTime64(3, 'UTC')} + toIntervalSecond(number * {paso_s:UInt32}) AS t

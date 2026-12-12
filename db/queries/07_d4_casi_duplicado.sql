@@ -5,11 +5,9 @@
 -- Parametros: {emergencia_id:String}, {factura_id:String} ('' = barrido)
 WITH
 prm AS (
-    SELECT clave, argMax(valor_num, (emergencia_id != '*', vigente_desde, version)) AS v
-    FROM parametros
-    WHERE emergencia_id IN ({emergencia_id:String}, '*')
-      AND clave IN ('dup_tolerancia_total', 'dup_ventana_dias', 'dup_similitud_items')
-    GROUP BY clave
+    SELECT clave, valor_num AS v
+    FROM parametros_vigentes(emergencia_id = {emergencia_id:String}, a_fecha = now64(3))
+    WHERE clave IN ('dup_tolerancia_total', 'dup_ventana_dias', 'dup_similitud_items')
 ),
 lineas AS (
     SELECT factura_id, groupArray(concat(item_catalogo, '|', toString(cantidad), '|', toString(precio_unitario))) AS ls

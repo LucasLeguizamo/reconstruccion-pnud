@@ -4,7 +4,7 @@
 set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 DB="$1"; FILE="$2"; shift 2
-set -a; . "$ROOT/.env"; set +a
+set -a; . "${ENV_FILE:-$ROOT/.env}"; set +a
 args=(); for kv in "$@"; do args+=(--data-urlencode "param_${kv%%=*}=${kv#*=}"); done
 curl -sS --fail-with-body --max-time 120 \
   --config <(printf 'user = "%s:%s"\n' "$CLICKHOUSE_USER" "$CLICKHOUSE_PASSWORD") \

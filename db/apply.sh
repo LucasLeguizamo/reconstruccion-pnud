@@ -1,14 +1,14 @@
 #!/usr/bin/env bash
 # Aplica db/schema.sql (o el archivo dado) a una base de ClickHouse Cloud.
 # Uso: db/apply.sh [base] [archivo.sql]   (por defecto: pnud db/schema.sql)
-# Lee CLICKHOUSE_URL, CLICKHOUSE_USER y CLICKHOUSE_PASSWORD de .env. Nunca imprime la clave.
+# Lee CLICKHOUSE_URL, CLICKHOUSE_USER y CLICKHOUSE_PASSWORD de .env (o de $ENV_FILE). Nunca imprime la clave.
 # Sale con error en la primera sentencia que falle.
 set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 DB="${1:-pnud}"
 FILE="${2:-$ROOT/db/schema.sql}"
 [[ "$DB" =~ ^[A-Za-z_][A-Za-z0-9_]*$ ]] || { echo "nombre de base invalido: $DB" >&2; exit 2; }
-set -a; . "$ROOT/.env"; set +a
+set -a; . "${ENV_FILE:-$ROOT/.env}"; set +a
 : "${CLICKHOUSE_URL:?falta CLICKHOUSE_URL}" "${CLICKHOUSE_USER:?}" "${CLICKHOUSE_PASSWORD:?}"
 
 run() { # $1 = sql, $2 = base ('' para ninguna)

@@ -1,6 +1,6 @@
 # SCHEMA — ClickHouse
 
-Base `pnud`, ClickHouse Cloud **26.6.1.2708** (motor por defecto `SharedMergeTree`). Todo sale de `db/schema.sql`, idempotente: `db/apply.sh [base]`. Verificación completa: `db/test/verificar.sh` (crea `pnud_test`, corre las consultas, los agentes y los tests de regresión, 66/66, y la borra).
+Base `pnud`, ClickHouse Cloud **26.6.1.2708** (motor por defecto `SharedMergeTree`). Todo sale de `db/schema.sql`, idempotente: `db/apply.sh [base]`. Verificación completa: `db/test/verificar.sh` (crea `pnud_test`, corre las consultas, los agentes y los tests de regresión, 85/85, y la borra). Los scripts de `db/` leen las credenciales de `.env` o de la ruta en `$ENV_FILE`.
 
 ## Tablas y flujos
 
@@ -10,8 +10,9 @@ flowchart LR
   EL -- "MV, sync" --> CR[(cuadre_rubro<br/>SummingMergeTree)]
   EL -. "ts &lt;= fecha" .-> HIST[cuadre a fecha / wow / auditoria]
   CR --> TAB[cuadre actual + semaforo]
-  P[(parametros<br/>append-only)] --> TAB
-  P --> ALR
+  P[(parametros<br/>append-only)] --> PV{{parametros_vigentes}} --> TAB
+  RA[(roles_asignados<br/>append-only)] --> RV{{roles_vigentes}} -.-> GATE
+  PV --> ALR
   ACT[(actores<br/>Replacing)] -. "verificado => ADICION" .-> EL
   PRV[(proveedores<br/>Replacing)] --- SEN[(proveedor_senales)]
   PII[(personas_pii<br/>Ley 1581)] -. "solo id" .-> PRV
@@ -32,6 +33,7 @@ flowchart LR
 | `eventos_libro` | MergeTree | `(emergencia_id, rubro, ts, id)` | Append-only. Cuadre y reconstrucción filtran emergencia y rubro y leen en orden de tiempo. Índices bloom en `id`, `asignacion_id`, `factura_id`. |
 | `cuadre_rubro` (+ `mv_cuadre_rubro`) | SummingMergeTree | `(emergencia_id, rubro)` | Una fila por rubro; deltas del libro. Fila `GLOBAL` = total vigente. |
 | `parametros` | MergeTree | `(emergencia_id, clave, vigente_desde, version)` | Todas las versiones se conservan (auditoría de umbrales y pesos). |
+| `roles_asignados` | MergeTree | `(usuario_id, emergencia_id, rol, vigente_desde)` | Quién puede hacer qué (solo protege escrituras). Append-only: `OTORGA` / `REVOCA` son filas, nunca `UPDATE`/`DELETE`. `rol` y `accion` son `Enum8`. |
 | `actores`, `proveedores`, `emergencias`, `rubros`, `catalogo_items`, `necesidades`, `personas_pii` | ReplacingMergeTree(`version`) | su clave natural | Cambian de estado sin `UPDATE`. Leer con `FINAL` (tablas chicas) o `argMax`. |
 | `proveedor_senales` | MergeTree | `(emergencia_id, nit, ts, codigo)` | Historial de evaluaciones, una fila por señal S1–S8 con fuente y `as_of`. |
 | `facturas` | MergeTree | `(nit, numero_factura, id)` | D2 = búsqueda por clave primaria; D1 y D3 con índice bloom en `cufe` y `sha256`. Inmutable: el estado se deriva (`v_facturas_estado`). |
@@ -41,6 +43,15 @@ flowchart LR
 | `alertas` | ReplacingMergeTree(`version`) | `(emergencia_id, regla, entidad_id, id)` | ABIERTA → RESUELTA sin `UPDATE`. |
 | `croma_cache` | ReplacingMergeTree(`ts`) | `(endpoint, request_hash)` | Última respuesta por consulta; JSON crudo con ZSTD. |
 | `croma_llamadas` | MergeTree | `(ts, id)` | Ledger por rango de tiempo (créditos). |
+
+Vistas parametrizadas (se llaman con argumentos, `parametros_vigentes(emergencia_id = 'x', a_fecha = now64(3))`):
+
+| Vista | Argumentos | Devuelve |
+|---|---|---|
+| `parametros_vigentes` | `emergencia_id String`, `a_fecha DateTime64(3,'UTC')` | por `clave`: `valor_num`, `valor_txt`, `unidad`, `version`, `vigente_desde`, `origen` (`'emergencia'` \| `'global'`). Prioridad: override de la emergencia > global `'*'`; dentro de cada uno la última por `(vigente_desde, version)`; solo filas con `vigente_desde <= a_fecha`. Un global más nuevo **no** tapa el override. |
+| `roles_vigentes` | `a_fecha DateTime64(3,'UTC')` | por `(usuario_id, emergencia_id, rol)` la última acción con `vigente_desde <= a_fecha`, solo si es `OTORGA`: `usuario_id, nombre, emergencia_id, rol, vigente_desde, otorgado_por, motivo, pin_hash`. Con `emergencia_id = '*'` el rol vale en todas; la app filtra `emergencia_id IN (la_emergencia, '*')`. En un empate de instante gana `REVOCA`. |
+
+Consumen `parametros_vigentes` las consultas `01, 02, 03, 07, 08, 09, 10, 12, 13, 14, 15, 16` y los agentes `C1–C4` (estos con `emergencia_id = 'observacion'`; antes leían solo `'*'` y no veían los overrides; el resto ya priorizaba con `argMax` pero cada archivo tenía su copia del CTE). `01, 03, 07, 09, 13–16` y `C1–C4` pasan `now64(3)`; `02` pasa `{as_of}`, `08` y `10` `{as_of}` y `12` `{hasta}`. `11_auditoria` lee `parametros` directo a propósito: lista el historial completo (versión > 1), no el valor vigente.
 
 Vistas: `v_asignaciones` (la "tabla" asignaciones de SPEC §3), `v_facturas_estado` (PENDIENTE_SOPORTE / RECIBIDA / PAGADA / RECHAZADA y `pago_bloqueado`).
 
@@ -63,7 +74,7 @@ estado        = SOBREGIRADO si comprometido > tope; si no, por uso = comprometid
                 ≥ umbral_bloqueo BLOQUEADO · ≥ umbral_critico CRITICO · ≥ umbral_alerta ALERTA · ABIERTO
 ```
 
-Solo los compromisos **verificados** suman: un actor `ANUNCIADO` no genera `ADICION`, así que no abre cupo. Los umbrales salen de `parametros`, no del SQL. Nada del tope se guarda; por eso un recorte mueve todos los topes en el mismo `INSERT`.
+Solo los compromisos **verificados** suman: un actor `ANUNCIADO` no genera `ADICION`, así que no abre cupo. Los umbrales salen de `parametros_vigentes`, no del SQL. Nada del tope se guarda; por eso un recorte mueve todos los topes en el mismo `INSERT`.
 
 Consultas (`db/queries/`, con parámetros `{nombre:Tipo}`): `01` cuadre actual, `02` a fecha, `03` disponible de un rubro (lo que lee la compuerta), `04–07` D1–D4, `08` sobreprecio, `09` S5, `10` D6, `11` auditoría, `12` wow, `13` invariantes, `14` score del proveedor, `15` créditos Croma. Las de alerta devuelven `regla, nivel, entidad_tipo, entidad_id, valor, umbral, detalle`, listas para insertar en `alertas`.
 
@@ -123,3 +134,23 @@ Correcciones de lógica (con test de regresión en `verificar.sh` §8):
 - `12_wow`: dos eventos con el mismo `ts` (una operación) hacían que el `ASOF JOIN` tomara uno solo. Las series se agregan por `ts`.
 - `08_sobreprecio` a una fecha usaba facturas cargadas después de esa fecha para la mediana local.
 - D5 (fraccionamiento de facturas) no tenía consulta: `16_d5_fraccionamiento.sql`.
+
+## Roles y separación de funciones
+
+`roles_asignados` guarda `usuario_id, nombre, emergencia_id ('*' = todas), rol, accion, vigente_desde, otorgado_por, motivo, pin_hash, ts`. Roles: `COORDINADOR, APROBADOR, REVISOR_COMPRAS, RECEPTOR, PAGADOR, SUPERVISOR` (no hay `AUDITOR`: la lectura es pública y el login solo protege escrituras). `pin_hash` es `scrypt$N$r$p$salt_hex$hash_hex` (N=16384, r=8, p=1, 32 bytes; vacío en `REVOCA`), se verifica en la app con `crypto.scryptSync` + `timingSafeEqual`. Semilla de demo: `coord1`, `coord2`, `aprob1`, `aprob2`, `compras1`, `receptor1`, `pagador1`, `super1`, todos con emergencia `'*'` y **PIN 1234** (documentado en `schema.sql`; solo demo). Dos coordinadores y dos aprobadores permiten mostrar que quien solicita no aprueba.
+
+Alertas nuevas (`alertas.regla` es `LowCardinality(String)`, no hizo falta tocar el tipo): `P1` cambio de parámetro rechazado y `R1` rechazo por rol o separación de funciones. Ambas con `nivel = BLOQUEA`, regla y número en `detalle`, como el resto.
+
+## Datos personales (Ley 1581): columnas que la API pública debe ocultar
+
+Marcadas con `-- PII` en `db/schema.sql`:
+
+| Tabla.columna | Qué es |
+|---|---|
+| `personas_pii.documento`, `.nombre`, `.telefono`, `.email` | persona natural (representante legal, quien recibe, contacto) |
+| `proveedores.direccion` | domicilio comercial del registro mercantil |
+| `roles_asignados.nombre` | nombre de la persona con el rol (el `usuario_id` no lo es) |
+| `actores.nombre` | PII solo cuando el actor es persona natural (sin NIT) |
+| `proveedores.rep_legal_pii_id`, `.contacto_pii_id`, `actores.contacto_pii_id`, `recibidos.recibido_por_pii_id` | solo ids; el dato personal está en `personas_pii`, no exponer el join |
+
+`roles_asignados.pin_hash` no es PII pero es secreto: nunca sale por la API. `eventos_libro.usuario` es un id, no un nombre. S5 usa hashes salados (`proveedores.vinculos`), seguros de mostrar.

@@ -2,8 +2,8 @@
 -- Ahorrado = lo que habria costado cada cache_hit (creditos de la entrada en croma_cache).
 -- Parametros: {emergencia_id:String} ('' = todas)
 WITH
-tope AS (SELECT argMax(valor_num, (emergencia_id != '*', vigente_desde, version)) AS v FROM parametros
-         WHERE emergencia_id IN ({emergencia_id:String}, '*') AND clave = 'croma_creditos_tope_demo'),
+tope AS (SELECT valor_num AS v FROM parametros_vigentes(emergencia_id = {emergencia_id:String}, a_fecha = now64(3))
+         WHERE clave = 'croma_creditos_tope_demo'),
 cache AS (SELECT endpoint, request_hash, creditos FROM croma_cache FINAL)
 SELECT
     if(grouping(l.endpoint) = 1, '(total)', toString(l.endpoint)) AS endpoint,

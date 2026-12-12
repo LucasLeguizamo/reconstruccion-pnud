@@ -5,7 +5,7 @@
 set -uo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 T=pnud_test; E=sismo-2026
-set -a; . "$ROOT/.env"; set +a
+set -a; . "${ENV_FILE:-$ROOT/.env}"; set +a
 ch() { # sql [setting=valor ...] -> stdout, usa base $T
   local sql="$1"; shift; local q="database=${DB:-$T}"; for kv in "$@"; do q="$q&$kv"; done
   curl -sS --fail-with-body --config <(printf 'user = "%s:%s"\n' "$CLICKHOUSE_USER" "$CLICKHOUSE_PASSWORD") \
@@ -25,7 +25,7 @@ DB=default ch "DROP DATABASE IF EXISTS $T" >/dev/null
 "$ROOT/db/apply.sh" "$T" || exit 1
 "$ROOT/db/apply.sh" "$T" || exit 1   # idempotencia
 check "schema idempotente: 61 parametros, sin duplicar" "$(ch "SELECT count() FROM parametros")" "61"
-check "24 objetos (23 tablas y vistas + MV)" "$(ch "SELECT count() FROM system.tables WHERE database='$T'")" "24"
+check "27 objetos (26 tablas y vistas + MV)" "$(ch "SELECT count() FROM system.tables WHERE database='$T'")" "27"
 "$ROOT/db/apply.sh" "$T" "$ROOT/db/test/escenario.sql" || exit 1
 
 echo "== 1. cuadre"
@@ -155,6 +155,56 @@ ch "INSERT INTO contratos_observados (id_contrato,nit_entidad,entidad,departamen
 check "C4 monto atipico: 12 M frente a mediana 1 M de 11 contratos del mismo UNSPSC" "$(ag C4)" "m10 12"
 check "C5 ejecucion: k5 publicado en 0 con 5 M facturado" "$(ag C5)" "k5 5000000"
 check "v_contratos: rubro sugerido por UNSPSC (56 -> ALB, 80 -> OTRO)" "$(ch "SELECT arrayStringConcat(groupArray(rubro_sugerido),',') FROM (SELECT rubro_sugerido FROM v_contratos WHERE id_contrato IN ('k1','k4') ORDER BY id_contrato)")" "ALB,OTRO"
+
+echo "== 10. PARAMETROS.md <-> semilla de parametros (version 1, '*')"
+MD=$(mktemp); SEED=$(mktemp)
+if [[ -n "${PARAMETROS_MD:-}" ]]; then cp "$PARAMETROS_MD" "$MD"
+else git -C "$ROOT" show origin/main:docs/PARAMETROS.md > "$MD" 2>/dev/null || cp "$ROOT/docs/PARAMETROS.md" "$MD"; fi
+ch "SELECT clave, toString(valor_num), valor_txt FROM parametros WHERE emergencia_id='*' AND version=1 ORDER BY clave" > "$SEED"
+out=$(python3 -I "$ROOT/db/test/parametros_md_vs_seed.py" "$MD" "$SEED" 2>&1); rc=$?
+[[ $rc -ne 0 ]] && echo "$out" | sed 's/^/      /'
+check "md = semilla (mismas claves y valores; texto de normalizacion en parametros_md_vs_seed.py)" "$rc" "0"
+rm -f "$MD" "$SEED"
+
+echo "== 11. parametros_vigentes: la emergencia gana sobre '*' y respeta a_fecha"
+PI="INSERT INTO parametros (emergencia_id,clave,valor_num,version,vigente_desde,usuario,motivo) VALUES"
+pv() { ch "SELECT concat(toString(valor_num),' ',origen,' v',toString(version)) FROM parametros_vigentes(emergencia_id='$1', a_fecha='$2') WHERE clave='umbral_alerta'"; }
+ch "$PI ('prio','umbral_alerta',0.50,1,'2026-03-01 00:00:00','u','override de la emergencia')" async_insert=0 >/dev/null
+check "con override vigente, la emergencia gana (0.5, origen emergencia)" "$(pv prio '2026-04-01 00:00:00')" "0.5 emergencia v1"
+check "a_fecha anterior al override devuelve el global (0.8)" "$(pv prio '2026-02-01 00:00:00')" "0.8 global v1"
+check "otra emergencia sigue en el global" "$(pv otra '2026-04-01 00:00:00')" "0.8 global v1"
+ch "$PI ('prio','umbral_alerta',0.60,2,'2026-06-01 00:00:00','u','segunda version')" async_insert=0 >/dev/null
+check "dentro del override gana la ultima version vigente a la fecha" "$(pv prio '2026-05-01 00:00:00') / $(pv prio '2026-07-01 00:00:00')" "0.5 emergencia v1 / 0.6 emergencia v2"
+ch "$PI ('*','umbral_alerta',0.90,2,'2026-05-01 00:00:00','u','global posterior al override')" async_insert=0 >/dev/null
+check "un global MAS NUEVO no tapa el override de la emergencia (el bug de C1-C4)" "$(pv prio '2026-05-15 00:00:00') / $(pv otra '2026-05-15 00:00:00')" "0.5 emergencia v1 / 0.9 global v2"
+check "una version con vigente_desde futuro no se ve antes de su fecha" "$(pv otra '2026-04-30 00:00:00')" "0.8 global v1"
+check "solo claves de la emergencia + globales: 61 claves" "$(ch "SELECT count() FROM parametros_vigentes(emergencia_id='prio', a_fecha=now64(3))")" "61"
+ch "$PI ('observacion','oc_fracc_min_contratos',4,2,'2026-01-01 00:00:00','u','override: C1 ahora exige 4 contratos')" async_insert=0 >/dev/null
+check "C1 respeta el override de la emergencia 'observacion' (k3 ya no completa 4 contratos)" "$(ag C1)" ""
+
+echo "== 12. roles_asignados / roles_vigentes y alertas P1, R1"
+RI="INSERT INTO roles_asignados (usuario_id,nombre,emergencia_id,rol,accion,vigente_desde,otorgado_por,motivo,pin_hash) VALUES"
+check "semilla: 8 usuarios, uno por rol y 2 COORDINADOR + 2 APROBADOR" "$(ch "SELECT arrayStringConcat(arraySort(groupArray(concat(toString(rol),'=',toString(n)))),',') FROM (SELECT rol, count() AS n FROM roles_vigentes(a_fecha=now64(3)) GROUP BY rol)")" "APROBADOR=2,COORDINADOR=2,PAGADOR=1,RECEPTOR=1,REVISOR_COMPRAS=1,SUPERVISOR=1"
+check "el enum no incluye AUDITOR (la lectura es publica)" "$(ch "SELECT countIf(toString(rol)='AUDITOR') FROM roles_asignados")" "0"
+check "pin_hash tiene el formato scrypt\$N\$r\$p\$salt\$hash" "$(ch "SELECT countIf(NOT match(pin_hash, '^scrypt\\\\\$16384\\\\\$8\\\\\$1\\\\\$[0-9a-f]{32}\\\\\$[0-9a-f]{64}\$')) FROM roles_vigentes(a_fecha=now64(3))")" "0"
+H=$(ch "SELECT pin_hash FROM roles_vigentes(a_fecha=now64(3)) WHERE usuario_id='coord1'")
+check "el PIN de demo 1234 verifica contra el hash de coord1 (node scryptSync)" "$(node -e '
+const c=require("crypto");const [,N,r,p,salt,hash]=process.argv[1].split("$");
+const h=c.scryptSync("1234",Buffer.from(salt,"hex"),32,{N:+N,r:+r,p:+p});
+console.log(c.timingSafeEqual(h,Buffer.from(hash,"hex"))?"ok":"mal")' "$H")" "ok"
+ch "$RI ('aprob2','Pedro Aprobador','*','APROBADOR','REVOCA','2026-06-01 00:00:00','coord1','salida del equipo',''),
+  ('aprob2','Pedro Aprobador','*','APROBADOR','OTORGA','2026-08-01 00:00:00','coord1','reincorporado','$H'),
+  ('ana','Ana Local','sismo-2026','PAGADOR','OTORGA','2026-03-01 00:00:00','coord1','solo esta emergencia','$H'),
+  ('ana','Ana Local','sismo-2026','PAGADOR','REVOCA','2026-03-01 00:00:00','coord1','mismo instante: gana la revocacion','')" async_insert=0 >/dev/null
+rv() { ch "SELECT count() FROM roles_vigentes(a_fecha='$2') WHERE usuario_id='$1'"; }
+check "REVOCA quita el rol a partir de su fecha; antes seguia vigente" "$(rv aprob2 '2026-05-01 00:00:00') / $(rv aprob2 '2026-07-01 00:00:00')" "1 / 0"
+check "una nueva OTORGA posterior lo restablece" "$(rv aprob2 '2026-09-01 00:00:00')" "1"
+check "OTORGA y REVOCA en el mismo instante: gana REVOCA (lado seguro)" "$(rv ana '2026-04-01 00:00:00')" "0"
+check "roles_asignados es append-only: las filas de la semilla siguen ahi" "$(ch "SELECT count() FROM roles_asignados WHERE usuario_id='aprob2'")" "3"
+ch "INSERT INTO alertas (id,emergencia_id,regla,nivel,entidad_tipo,entidad_id,detalle,version,ts) VALUES
+  ('p1-1','prio','P1','BLOQUEA','PARAMETRO','umbral_alerta','cambio de parametro rechazado: falta segunda firma',1,now64(3)),
+  ('r1-1','prio','R1','BLOQUEA','USUARIO','aprob2','rechazado por separacion de funciones: quien solicita no aprueba',1,now64(3))" async_insert=0 >/dev/null
+check "alertas acepta las reglas P1 y R1" "$(ch "SELECT arrayStringConcat(arraySort(groupArray(regla)),',') FROM alertas FINAL WHERE emergencia_id='prio'")" "P1,R1"
 
 echo "== resultado: $((n-fail))/$n"
 exit $fail

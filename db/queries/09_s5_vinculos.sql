@@ -5,8 +5,9 @@
 -- Parametros: {emergencia_id:String}, {nit:String} ('' = todos)
 WITH
 puntos AS (
-    SELECT argMax(valor_num, (emergencia_id != '*', vigente_desde, version)) AS v
-    FROM parametros WHERE emergencia_id IN ({emergencia_id:String}, '*') AND clave = 's5_puntos'
+    SELECT valor_num AS v
+    FROM parametros_vigentes(emergencia_id = {emergencia_id:String}, a_fecha = now64(3))
+    WHERE clave = 's5_puntos'
 ),
 v AS (
     SELECT nit, x.tipo AS tipo, x.hash AS h

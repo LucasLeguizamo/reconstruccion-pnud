@@ -6,7 +6,7 @@
 set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 DB="${1:-pnud}"
-set -a; . "$ROOT/.env"; set +a
+set -a; . "${ENV_FILE:-$ROOT/.env}"; set +a
 SRC='https://www.datos.gov.co/resource/jbjy-vk9h.csv'
 COLS='id_contrato,proceso_de_compra,nit_entidad,nombre_entidad,departamento,ciudad,estado_contrato,tipo_de_contrato,justificacion_modalidad_de,codigo_de_categoria_principal,objeto_del_contrato,fecha_de_firma,fecha_de_fin_del_contrato,tipodocproveedor,documento_proveedor,proveedor_adjudicado,valor_del_contrato,valor_facturado,valor_pagado,urlproceso'
 SQL="INSERT INTO contratos_observados (id_contrato, proceso_de_compra, nit_entidad, entidad, departamento, ciudad, estado_contrato,

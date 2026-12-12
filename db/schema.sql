@@ -163,6 +163,82 @@ ENGINE = MergeTree
 ORDER BY (emergencia_id, clave, vigente_desde, version);
 
 -- -----------------------------------------------------------------------------
+-- parametros_vigentes(emergencia_id, a_fecha)  -- VISTA PARAMETRIZADA
+-- Unica forma de leer parametros en consultas y agentes (reemplaza el CTE `prm`
+-- que estaba copiado en ~16 archivos y que en C1-C4 ignoraba el override).
+-- Prioridad: fila de la emergencia > global '*'; dentro de cada una, la ultima por
+-- (vigente_desde, version); solo filas con vigente_desde <= a_fecha.
+-- Uso: parametros_vigentes(emergencia_id = 'x', a_fecha = now64(3))
+-- Regla clickhouse-best-practices schema-pk-filter-on-orderby: el WHERE por
+-- emergencia_id usa el prefijo de la clave de `parametros`.
+-- CREATE OR REPLACE: idempotente y deja aplicar cambios de la definicion.
+-- -----------------------------------------------------------------------------
+CREATE OR REPLACE VIEW parametros_vigentes AS
+SELECT
+    clave,
+    argMax(valor_num, k) AS valor_num,
+    argMax(valor_txt, k) AS valor_txt,
+    argMax(unidad, k) AS unidad,
+    argMax(version, k) AS version,
+    argMax(vigente_desde, k) AS vigente_desde,
+    if(argMax(emergencia_id, k) = '*', 'global', 'emergencia') AS origen
+FROM
+(
+    SELECT *, (emergencia_id != '*', vigente_desde, version) AS k
+    FROM parametros
+    WHERE emergencia_id IN ({emergencia_id:String}, '*')
+      AND vigente_desde <= {a_fecha:DateTime64(3, 'UTC')}
+)
+GROUP BY clave;
+
+-- -----------------------------------------------------------------------------
+-- roles_asignados  (quien puede hacer que; solo protege ESCRITURAS)
+-- Append-only: otorgar y revocar son filas nuevas, nunca UPDATE/DELETE
+-- (clickhouse-best-practices insert-mutation-avoid-update / -delete).
+-- rol y accion son Enum8 (schema-types-enum). emergencia_id '*' = todas.
+-- pin_hash: scrypt, formato scrypt$N$r$p$salt_hex$hash_hex; vacio en REVOCA.
+-- ORDER BY (usuario_id, emergencia_id, rol, vigente_desde): la lectura es por usuario.
+-- -----------------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS roles_asignados
+(
+    usuario_id      String,
+    nombre          String,                                  -- PII (nombre de persona)
+    emergencia_id   LowCardinality(String) DEFAULT '*',
+    rol             Enum8('COORDINADOR' = 1, 'APROBADOR' = 2, 'REVISOR_COMPRAS' = 3, 'RECEPTOR' = 4, 'PAGADOR' = 5, 'SUPERVISOR' = 6),
+    accion          Enum8('OTORGA' = 1, 'REVOCA' = 2),
+    vigente_desde   DateTime64(3, 'UTC'),
+    otorgado_por    String,
+    motivo          String,
+    pin_hash        String DEFAULT '',
+    ts              DateTime64(3, 'UTC') DEFAULT now64(3)
+)
+ENGINE = MergeTree
+ORDER BY (usuario_id, emergencia_id, rol, vigente_desde);
+
+-- roles_vigentes(a_fecha): por (usuario, emergencia, rol) la ultima accion con
+-- vigente_desde <= a_fecha; solo si es OTORGA. Las filas con emergencia_id '*' valen
+-- para toda emergencia: la app filtra emergencia_id IN (la_emergencia, '*').
+-- Si el rol se otorga y se revoca el mismo instante gana REVOCA (el Enum8 la ordena
+-- despues: OTORGA = 1, REVOCA = 2), el lado seguro.
+CREATE OR REPLACE VIEW roles_vigentes AS
+SELECT usuario_id, nombre, emergencia_id, rol, desde AS vigente_desde, otorgado_por, motivo, pin_hash
+FROM
+(
+    SELECT
+        usuario_id, emergencia_id, rol,
+        argMax(nombre, (vigente_desde, accion)) AS nombre,
+        argMax(accion, (vigente_desde, accion)) AS ultima_accion,
+        max(vigente_desde) AS desde,
+        argMax(otorgado_por, (vigente_desde, accion)) AS otorgado_por,
+        argMax(motivo, (vigente_desde, accion)) AS motivo,
+        argMax(pin_hash, (vigente_desde, accion)) AS pin_hash
+    FROM roles_asignados
+    WHERE vigente_desde <= {a_fecha:DateTime64(3, 'UTC')}
+    GROUP BY usuario_id, emergencia_id, rol
+)
+WHERE ultima_accion = 'OTORGA';
+
+-- -----------------------------------------------------------------------------
 -- personas_pii  (Ley 1581)
 -- Unico lugar con datos personales: representante legal, quien recibe, telefonos,
 -- correos. El resto del esquema guarda solo el id. ReplacingMergeTree(version)
@@ -174,10 +250,10 @@ CREATE TABLE IF NOT EXISTS personas_pii
     id                String,
     relacion          LowCardinality(String),          -- REPRESENTANTE_LEGAL, RECEPTOR, CONTACTO
     tipo_documento    LowCardinality(String) DEFAULT '',
-    documento         String DEFAULT '',
-    nombre            String DEFAULT '',
-    telefono          String DEFAULT '',
-    email             String DEFAULT '',
+    documento         String DEFAULT '',               -- PII
+    nombre            String DEFAULT '',               -- PII
+    telefono          String DEFAULT '',               -- PII
+    email             String DEFAULT '',               -- PII
     finalidad         String DEFAULT '',
     consentimiento_ts Nullable(DateTime64(3, 'UTC')),
     anonimizado       UInt8 DEFAULT 0,
@@ -197,7 +273,7 @@ CREATE TABLE IF NOT EXISTS actores
 (
     id                String,
     emergencia_id     LowCardinality(String),
-    nombre            String,
+    nombre            String,                          -- PII si el actor es persona natural
     tipo              Enum8('PUBLICO' = 1, 'PRIVADO' = 2, 'ONG' = 3, 'COOPERANTE' = 4),
     nit               String DEFAULT '',
     rol               LowCardinality(String) DEFAULT '',
@@ -228,7 +304,7 @@ CREATE TABLE IF NOT EXISTS proveedores
     razon_social         String,
     fecha_matricula      Nullable(Date),
     ciiu                 LowCardinality(String) DEFAULT '',
-    direccion            String DEFAULT '',            -- domicilio comercial del registro mercantil
+    direccion            String DEFAULT '',            -- PII: domicilio comercial del registro mercantil
     municipio_dane       LowCardinality(String) DEFAULT '',
     estado_rues          LowCardinality(String) DEFAULT '',
     ultimo_anio_renovado UInt16 DEFAULT 0,
@@ -237,8 +313,8 @@ CREATE TABLE IF NOT EXISTS proveedores
     estado               Enum8('PENDIENTE' = 0, 'VALIDADO' = 1, 'VALIDADO_CON_ALERTA' = 2, 'NO_VALIDADO' = 3),
     score                UInt8 DEFAULT 0,
     evaluacion_id        String DEFAULT '',            -- une con proveedor_senales
-    rep_legal_pii_id     String DEFAULT '',
-    contacto_pii_id      String DEFAULT '',
+    rep_legal_pii_id     String DEFAULT '',            -- referencia a personas_pii (el id no es PII, el join si)
+    contacto_pii_id      String DEFAULT '',            -- idem
     vinculos             Array(Tuple(tipo LowCardinality(String), hash String)),
     version              UInt64,
     usuario              String DEFAULT '',
@@ -434,7 +510,7 @@ CREATE TABLE IF NOT EXISTS alertas
 (
     id              String,
     emergencia_id   LowCardinality(String),
-    regla           LowCardinality(String),             -- D1..D6, SOBREPRECIO, S1..S8, SOBREGIRO
+    regla           LowCardinality(String),             -- D1..D6, SOBREPRECIO, S1..S8, SOBREGIRO, C1..C5, P1 (cambio de parametro rechazado), R1 (rechazo por rol o separacion de funciones)
     nivel           Enum8('INFO' = 1, 'ALERTA' = 2, 'BLOQUEA' = 3),
     entidad_tipo    LowCardinality(String),             -- FACTURA, PROVEEDOR, ASIGNACION, RUBRO
     entidad_id      String,
@@ -595,6 +671,27 @@ FROM values('clave String, valor_num Decimal(18, 6), valor_txt String, unidad St
     ('oc_monto_multiplo', 5, '', 'veces', '§14'),
     ('oc_monto_min_n', 10, '', 'contratos', '§14'))
 WHERE clave NOT IN (SELECT clave FROM parametros WHERE emergencia_id = '*' AND version = 1);
+
+-- -----------------------------------------------------------------------------
+-- Semilla demo de roles: un usuario por rol y un segundo COORDINADOR y un segundo
+-- APROBADOR (para mostrar la separacion de funciones). Todos con emergencia '*'.
+-- PIN DE DEMO: 1234 para todos (scrypt N=16384, r=8, p=1, keylen 32, sal propia por usuario;
+-- generado con node crypto.scryptSync). Nunca usar en produccion.
+-- Idempotente: solo inserta usuarios que aun no tienen filas.
+-- -----------------------------------------------------------------------------
+INSERT INTO roles_asignados (usuario_id, nombre, emergencia_id, rol, accion, vigente_desde, otorgado_por, motivo, pin_hash)
+SELECT usuario_id, nombre, emergencia_id, rol, 'OTORGA', toDateTime64('1970-01-01 00:00:01', 3, 'UTC'), 'sistema',
+       'Semilla de demo (PIN 1234)', pin_hash
+FROM values('usuario_id String, nombre String, emergencia_id String, rol String, pin_hash String',
+    ('coord1', 'Ana Coordinadora', '*', 'COORDINADOR', 'scrypt$16384$8$1$3a109d7fa3051501318309cf60cfb8c4$d5c0c549d925f90076f9e9d5b5a2d8e4de716d76c6b6f59f421ba3b775271e60'),
+    ('coord2', 'Luis Coordinador', '*', 'COORDINADOR', 'scrypt$16384$8$1$02579f5c481fd258cef144b0727567fa$8c222dccb41d2d643ae4d8778c5bfe570310a6ec6c5ca219fabdb1fba63293dc'),
+    ('aprob1', 'Maria Aprobadora', '*', 'APROBADOR', 'scrypt$16384$8$1$269d24c9db4efab84c1f213026d57665$67afc0b9a2e736d6a31fac4b6b33c9e161f1e905d5ce5e151e7ba769c7837b32'),
+    ('aprob2', 'Pedro Aprobador', '*', 'APROBADOR', 'scrypt$16384$8$1$2ef8325eca2d519acc61f198fb5932ba$81562f60a60ba4d0f6b23652c8148a83c1c48ebcc7193677faf343aa553f1e88'),
+    ('compras1', 'Carla Compras', '*', 'REVISOR_COMPRAS', 'scrypt$16384$8$1$d2b40d58cf8fc3a86819a961bc49993c$031cbf0f4a54aa1b312fd171810da8b99dabacbc2a66508a1d1e052e3822f5df'),
+    ('receptor1', 'Diego Receptor', '*', 'RECEPTOR', 'scrypt$16384$8$1$ce672abd737fff2e4cebb18aea87bc32$0d32c75434017fc2bb35010e7b9dfaab50fd911947a3c35e4d777cd176d63d0d'),
+    ('pagador1', 'Elena Pagadora', '*', 'PAGADOR', 'scrypt$16384$8$1$d7b0741e4d6dbc2fc025a8e9887ab19e$d6f700e625e6be646ce0924b422249a8ffd0cde19cdd8f973cb516f2be7df8ce'),
+    ('super1', 'Sofia Supervisora', '*', 'SUPERVISOR', 'scrypt$16384$8$1$dfa0b38e0fbb6848c2cbde87a6a691da$bd5959328f570abc3a22ea1a39a62af9cf8e9a689de1f8ecd9e167e1368e72b0'))
+WHERE usuario_id NOT IN (SELECT usuario_id FROM roles_asignados);
 
 -- Catalogo minimo de rubros de la demo se carga por emergencia desde la app o la
 -- semilla (los 6 codigos de PARAMETROS §1: AGUA, ALB, SAL, ALI, LOG, RES).
