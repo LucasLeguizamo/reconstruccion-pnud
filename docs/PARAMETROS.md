@@ -68,6 +68,7 @@ Evento `ADICION(monto)` o `REDUCCION(monto)` sobre la emergencia:
 | `reserva_absorbe_reducciones_primero` | `true` |
 | `umbral_alerta` | 0.80 |
 | `umbral_critico` | 0.95 |
+| `umbral_bloqueo` | 1.00 (uso ≥ este valor = `BLOQUEADO`) |
 | `aprobaciones_critico` | 2 |
 | `aprobaciones_reserva` | 2 |
 
@@ -146,6 +147,11 @@ La inscripción sigue abierta toda la emergencia; quien se inscribe tarde queda 
 
 | Parámetro | Valor |
 |---|---|
+| `s1_dias` / `s1_puntos` | 90 / 30 |
+| `s2_puntos`, `s3_puntos`, `s4_puntos`, `s5_puntos`, `s6_puntos`, `s7_puntos`, `s8_puntos` | 20, 15, 15, 25, 10, 40, 100 |
+| `s4_multiplo` | 5 (monto pedido > 5× su mayor contrato) |
+| `s6_concentracion` | 0.30 |
+| `score_alerta_min` / `score_no_validado_min` | 30 / 60 (el score se topa en 100) |
 | `dias_inscripcion_temprana` | 30 (desde la declaratoria) |
 | `monto_max_temprano` | 10 % del tope del rubro por asignación |
 | `monto_max_tardio` | 3 % del tope del rubro por asignación |
@@ -210,3 +216,17 @@ Sin soporte el compromiso queda `ANUNCIADO`: se muestra, pero no suma al total v
 | `croma_creditos_tope_demo` | 5.000 (alerta interna si se supera; plan Hobby = 20.000) |
 | `croma_per_page` | 100 |
 | `croma_monto_controles_completos` | 5 % del tope del rubro (por encima se consultan Contraloría y Procuraduría: +20 créditos) |
+
+## 12. Convenciones del esquema (`db/schema.sql`)
+
+Cada clave de este documento vive en la tabla `parametros` (append-only, versionada); `db/schema.sql` siembra los valores por defecto como versión 1 con `emergencia_id = '*'`. Cambiar un valor = insertar una fila con `version` mayor; una fila con `emergencia_id` propio gana sobre la global.
+
+| Convención | Valor |
+|---|---|
+| `peso_inicial_<RUBRO>` | los porcentajes de §1 como razón (`peso_inicial_ALB = 0.25`) |
+| `rubro_reserva` | `RES` (texto) |
+| Escala de pesos en el libro | partes por millón: `1.000.000 = 100 %`; Σ pesos de toda `REPROGRAMACION` = 1.000.000 (lo exige un `CONSTRAINT`) |
+| Rubro del evento de emergencia completa | `GLOBAL` (`ADICION`/`REDUCCION`) |
+| Tope en COP | `floor(total_vigente × peso_ppm / 1.000.000)`; la suma de topes puede diferir del total en unos pocos pesos por redondeo |
+| Rubro con tope 0 | uso = 100 % (`BLOQUEADO`); no es una división por cero |
+| MAD = 0 | no hay z-robusto; se decide solo por razón contra la referencia |

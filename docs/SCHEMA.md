@@ -1,0 +1,108 @@
+# SCHEMA — ClickHouse
+
+Base `pnud`, ClickHouse Cloud **26.6.1.2708** (motor por defecto `SharedMergeTree`). Todo sale de `db/schema.sql`, idempotente: `db/apply.sh [base]`. Verificación completa: `db/test/verificar.sh` (crea `pnud_test`, corre las 15 consultas y la borra).
+
+## Tablas y flujos
+
+```mermaid
+flowchart LR
+  GATE{{Compuerta de la app<br/>una cola por emergencia}} -- "INSERT + token = id" --> EL[(eventos_libro<br/>MergeTree append-only)]
+  EL -- "MV, sync" --> CR[(cuadre_rubro<br/>SummingMergeTree)]
+  EL -. "ts &lt;= fecha" .-> HIST[cuadre a fecha / wow / auditoria]
+  CR --> TAB[cuadre actual + semaforo]
+  P[(parametros<br/>append-only)] --> TAB
+  P --> ALR
+  ACT[(actores<br/>Replacing)] -. "verificado => ADICION" .-> EL
+  PRV[(proveedores<br/>Replacing)] --- SEN[(proveedor_senales)]
+  PII[(personas_pii<br/>Ley 1581)] -. "solo id" .-> PRV
+  PII -. "solo id" .-> REC[(recibidos)]
+  FAC[(facturas)] --- FIT[(factura_items)]
+  CAT[(catalogo_items<br/>UNSPSC)] --- FIT
+  PRF[(precios_referencia<br/>SECOP)] --> ALR
+  NEC[(necesidades)] --> ALR
+  FIT --> ALR[Reglas SQL<br/>D1-D6, sobreprecio, S5]
+  ALR --> AL[(alertas<br/>Replacing)]
+  CC[(croma_cache)] --- CL[(croma_llamadas<br/>ledger)]
+  CC --> PRV
+  CC --> FAC
+```
+
+| Tabla | Motor | ORDER BY | Por qué |
+|---|---|---|---|
+| `eventos_libro` | MergeTree | `(emergencia_id, rubro, ts, id)` | Append-only. Cuadre y reconstrucción filtran emergencia y rubro y leen en orden de tiempo. Índices bloom en `id`, `asignacion_id`, `factura_id`. |
+| `cuadre_rubro` (+ `mv_cuadre_rubro`) | SummingMergeTree | `(emergencia_id, rubro)` | Una fila por rubro; deltas del libro. Fila `GLOBAL` = total vigente. |
+| `parametros` | MergeTree | `(emergencia_id, clave, vigente_desde, version)` | Todas las versiones se conservan (auditoría de umbrales y pesos). |
+| `actores`, `proveedores`, `emergencias`, `rubros`, `catalogo_items`, `necesidades`, `personas_pii` | ReplacingMergeTree(`version`) | su clave natural | Cambian de estado sin `UPDATE`. Leer con `FINAL` (tablas chicas) o `argMax`. |
+| `proveedor_senales` | MergeTree | `(emergencia_id, nit, ts, codigo)` | Historial de evaluaciones, una fila por señal S1–S8 con fuente y `as_of`. |
+| `facturas` | MergeTree | `(nit, numero_factura, id)` | D2 = búsqueda por clave primaria; D1 y D3 con índice bloom en `cufe` y `sha256`. Inmutable: el estado se deriva (`v_facturas_estado`). |
+| `factura_items` | MergeTree | `(emergencia_id, item_catalogo, factura_id, linea)` | Mediana y MAD de un ítem leen un rango contiguo. |
+| `recibidos` | MergeTree | `(emergencia_id, factura_id, ts)` | Soporte de la constancia; lo causado entra al cuadre por el evento `RECIBIDO`. |
+| `precios_referencia` | ReplacingMergeTree(`ts`) | `(item_catalogo, region, fecha, fuente_id)` | Reingestar SECOP no duplica. |
+| `alertas` | ReplacingMergeTree(`version`) | `(emergencia_id, regla, entidad_id, id)` | ABIERTA → RESUELTA sin `UPDATE`. |
+| `croma_cache` | ReplacingMergeTree(`ts`) | `(endpoint, request_hash)` | Última respuesta por consulta; JSON crudo con ZSTD. |
+| `croma_llamadas` | MergeTree | `(ts, id)` | Ledger por rango de tiempo (créditos). |
+
+Vistas: `v_asignaciones` (la "tabla" asignaciones de SPEC §3), `v_facturas_estado` (PENDIENTE_SOPORTE / RECIBIDA / PAGADA / RECHAZADA y `pago_bloqueado`).
+
+## El libro
+
+Tipos: `ADICION, REDUCCION, REPROGRAMACION, ASIGNACION, LIBERACION, FACTURA, RECIBIDO, PAGO, RECHAZO, DESBLOQUEO, SOBREGIRO` (`LIBERACION` es nuevo: SPEC §2 prevé "liberar saldo de asignaciones no ejecutadas" como salida del sobregiro y necesita su evento). Cada fila lleva `usuario` (quién), `ts` (cuándo), `motivo` (por qué) y `actor_id` (actor de origen). Montos `Int64` en COP, siempre ≥ 0: el signo lo da el tipo.
+
+`CONSTRAINT`s que valida ClickHouse al insertar: `monto >= 0`; `usuario` y `motivo` no vacíos; toda `REPROGRAMACION` suma 1.000.000 ppm; todo `RECHAZO` trae `regla` y `tipo_intentado`.
+
+Los eventos de una misma operación (p. ej. `REDUCCION` + `REPROGRAMACION` + `SOBREGIRO`) deben compartir `ts`; así ninguna lectura a fecha ve el total nuevo con los pesos viejos.
+
+## Cómo se deriva el tope
+
+```
+total_vigente = Σ ADICION − Σ REDUCCION                 (cuadre_rubro, rubro 'GLOBAL')
+peso_ppm      = última REPROGRAMACION.pesos[rubro]      (argMax por (ts, id))
+tope          = floor(total_vigente × peso_ppm / 1.000.000)
+disponible    = tope − comprometido
+estado        = SOBREGIRADO si comprometido > tope; si no, por uso = comprometido/tope
+                ≥ umbral_bloqueo BLOQUEADO · ≥ umbral_critico CRITICO · ≥ umbral_alerta ALERTA · ABIERTO
+```
+
+Solo los compromisos **verificados** suman: un actor `ANUNCIADO` no genera `ADICION`, así que no abre cupo. Los umbrales salen de `parametros`, no del SQL. Nada del tope se guarda; por eso un recorte mueve todos los topes en el mismo `INSERT`.
+
+Consultas (`db/queries/`, con parámetros `{nombre:Tipo}`): `01` cuadre actual, `02` a fecha, `03` disponible de un rubro (lo que lee la compuerta), `04–07` D1–D4, `08` sobreprecio, `09` S5, `10` D6, `11` auditoría, `12` wow, `13` invariantes, `14` score del proveedor, `15` créditos Croma. Las de alerta devuelven `regla, nivel, entidad_tipo, entidad_id, valor, umbral, detalle`, listas para insertar en `alertas`.
+
+## Reconstrucción a una fecha
+
+`02_cuadre_a_fecha.sql` agrega el libro con `ts <= {as_of}`: total, pesos (última `REPROGRAMACION` hasta esa fecha), comprometido/causado/pagado y umbrales vigentes a esa fecha. El `cuadre_rubro` no sirve para esto (no guarda `ts`), pero el libro sí es barato: el prefijo `emergencia_id` de la clave descarta todo lo demás y el resto es lectura contigua.
+
+`12_wow_cuadre_minuto_a_minuto.sql` hace lo mismo para cada paso de tiempo y rubro con `ASOF JOIN` contra series acumuladas (ventanas). Con el escenario de prueba, entre 11:58 y 12:32 y `solo_cambios=1`:
+
+```
+12:00  ALB  ABIERTO     > ALERTA        (tope 500,0 M → 421,1 M)
+12:00  LOG  ALERTA      > BLOQUEADO
+12:00  RES  ABIERTO     > BLOQUEADO     (la reserva absorbió el recorte: tope 0)
+12:00  SAL  CRITICO     > SOBREGIRADO   (comprometido 380 M, tope 336,8 M, sobregiro 43,2 M)
+12:30  ALB  ALERTA > ABIERTO · LOG  BLOQUEADO > ALERTA (reabre) · SAL  SOBREGIRADO > CRITICO
+```
+
+## Idempotencia de inserts
+
+Verificado en 26.6.1.2708 sobre `SharedMergeTree` (`db/test/verificar.sh`, sección 5):
+
+- La deduplicación está **activa por defecto** (`deduplicate_insert = enable` desde 26.2): no hace falta `non_replicated_deduplication_window`, que solo aplica a `MergeTree` no replicado y vale 0. En `SharedMergeTree` aplica la ventana de las tablas replicadas (comprobado con reintentos reales, no solo por la doc): `replicated_deduplication_window = 10000` bloques y `replicated_deduplication_window_seconds = 3600` (async: `..._for_async_inserts` 10000 y 604800 s).
+- `async_insert = 1` es el default; el token funciona igual en sync y async (`wait_for_async_insert = 1`). Con async cada `INSERT` aporta su propio token.
+- Con `deduplicate_blocks_in_dependent_materialized_views = 1` (default en 26.2+) el reintento tampoco duplica el cuadre: probado, `cuadre_rubro` queda en el valor correcto.
+- Recomendación para la app: **un evento por `INSERT`**, `insert_deduplication_token = <id del evento>` (también `ADICION`, `RECHAZO`…). Un token por lote deduplica el lote entero.
+- Cuidado: con token, un reintento se descarta **aunque los datos difieran** (probado). El `id` debe ser único por evento (ULID/UUID).
+- La ventana es finita (10.000 inserts o 1 h en sync). Un reintento más tardío, por ejemplo tras una caída larga, no se detecta; la compuerta debe consultar `SELECT 1 FROM eventos_libro WHERE emergencia_id = … AND id = …` antes de reenviar. `13_integridad_libro.sql` (I0) detecta ids repetidos.
+
+## Consistencia de lectura de la compuerta
+
+`03_disponible_rubro.sql` lee `cuadre_rubro`, que la vista materializada llena en el mismo `INSERT`. Con una sola réplica o la misma sesión no hay nada más que hacer. Si la app lee de otro nodo que el que escribió, la doc de Cloud recomienda `SYSTEM SYNC REPLICA … LIGHTWEIGHT` y, como último recurso, `select_sequential_consistency = 1` (carga extra sobre Keeper). El chequeo de cupo **no** se hace solo en SQL: lo serializa la compuerta.
+
+## Ley 1581
+
+`personas_pii` es el único sitio con nombre, documento, teléfono y correo (representante legal, quien recibe, contactos). `proveedores`, `recibidos` y `actores` guardan solo `*_pii_id`. S5 compara **hashes salados** (`proveedores.vinculos`) para no cruzar datos personales. Supresión: nueva versión con `anonimizado = 1` y campos vacíos, luego `OPTIMIZE TABLE personas_pii FINAL`. El tablero público agrega y no une con esta tabla.
+
+## Pendiente y límites
+
+- Append-only es convención del esquema, no se impone por motor: falta un usuario de la app con solo `INSERT`/`SELECT` sobre `eventos_libro` (sin `ALTER`). Se hace con `CREATE USER` y `GRANT` en la cuenta de Cloud.
+- Acceso por rol a `personas_pii` (SPEC §5 "visibles solo con rol"): hoy es regla de la app.
+- Plazo de retención de datos personales: requiere definición legal; no se inventó un número.
+- Mapa rubro → CIIU para S2 y la regla D5 (fraccionamiento) no tienen consulta ni parámetro de umbral todavía.
