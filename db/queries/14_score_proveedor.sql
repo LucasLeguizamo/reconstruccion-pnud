@@ -4,9 +4,9 @@
 -- Parametros: {emergencia_id:String}, {nit:String} ('' = todos)
 WITH
 prm AS (
-    SELECT clave, argMax(valor_num, (emergencia_id != '*', vigente_desde, version)) AS v
-    FROM parametros WHERE emergencia_id IN ({emergencia_id:String}, '*') AND clave IN ('score_alerta_min', 'score_no_validado_min')
-    GROUP BY clave
+    SELECT clave, valor_num AS v
+    FROM parametros_vigentes(emergencia_id = {emergencia_id:String}, a_fecha = now64(3))
+    WHERE clave IN ('score_alerta_min', 'score_no_validado_min')
 ),
 p AS (
     SELECT nit, razon_social, estado, evaluacion_id FROM proveedores FINAL

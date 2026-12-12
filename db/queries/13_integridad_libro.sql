@@ -12,11 +12,10 @@
 -- Parametros: {emergencia_id:String}
 WITH
 prm AS (
-    SELECT clave, argMax(valor_num, (emergencia_id != '*', vigente_desde, version)) AS v, argMax(valor_txt, (emergencia_id != '*', vigente_desde, version)) AS txt
-    FROM parametros WHERE emergencia_id IN ({emergencia_id:String}, '*')
-      AND clave IN ('umbral_critico', 'aprobaciones_critico', 'aprobaciones_reserva', 'aprobaciones_proveedor_alerta',
+    SELECT clave, valor_num AS v, valor_txt AS txt
+    FROM parametros_vigentes(emergencia_id = {emergencia_id:String}, a_fecha = now64(3))
+    WHERE clave IN ('umbral_critico', 'aprobaciones_critico', 'aprobaciones_reserva', 'aprobaciones_proveedor_alerta',
                     'rubro_reserva', 'score_alerta_min', 'score_no_validado_min')
-    GROUP BY clave
 ),
 -- series del libro agregadas por ts: varios eventos con el mismo ts (una operacion) cuentan juntos
 serie_total AS (

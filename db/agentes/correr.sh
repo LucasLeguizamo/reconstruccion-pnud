@@ -6,7 +6,7 @@
 set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 DB="${1:-pnud}"
-set -a; . "$ROOT/.env"; set +a
+set -a; . "${ENV_FILE:-$ROOT/.env}"; set +a
 ch() { curl -sS --fail-with-body --max-time 300 --config <(printf 'user = "%s:%s"\n' "$CLICKHOUSE_USER" "$CLICKHOUSE_PASSWORD") \
   "$CLICKHOUSE_URL/?database=$DB&async_insert=0" --data-binary "$1"; }
 V=$(date +%s%3N 2>/dev/null | grep -E '^[0-9]+$' || python3 -c 'import time;print(int(time.time()*1000))')

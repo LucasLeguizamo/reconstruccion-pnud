@@ -4,8 +4,9 @@
 WITH
 (x -> reverse(arrayStringConcat(extractAll(reverse(toString(toInt64(x))), '\\d{1,3}'), '.'))) AS cop,
 prm AS (
-    SELECT clave, argMax(valor_num, (vigente_desde, version)) AS v FROM parametros
-    WHERE emergencia_id = '*' AND clave IN ('oc_fracc_ventana_dias', 'oc_fracc_min_contratos') GROUP BY clave
+    SELECT clave, valor_num AS v
+    FROM parametros_vigentes(emergencia_id = 'observacion', a_fecha = now64(3))
+    WHERE clave IN ('oc_fracc_ventana_dias', 'oc_fracc_min_contratos')
 ),
 c AS (SELECT * FROM v_contratos WHERE fecha_firma IS NOT NULL AND valor > 0)
 SELECT

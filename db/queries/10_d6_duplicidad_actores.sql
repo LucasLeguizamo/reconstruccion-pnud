@@ -6,11 +6,9 @@
 -- Parametros: {emergencia_id:String}, {as_of:DateTime64(3, 'UTC')}
 WITH
 prm AS (
-    SELECT clave, argMax(valor_num, (emergencia_id != '*', vigente_desde, version)) AS v
-    FROM parametros
-    WHERE emergencia_id IN ({emergencia_id:String}, '*') AND vigente_desde <= {as_of:DateTime64(3, 'UTC')}
-      AND clave IN ('d6_ventana_dias', 'd6_tolerancia_necesidad')
-    GROUP BY clave
+    SELECT clave, valor_num AS v
+    FROM parametros_vigentes(emergencia_id = {emergencia_id:String}, a_fecha = {as_of:DateTime64(3, 'UTC')})
+    WHERE clave IN ('d6_ventana_dias', 'd6_tolerancia_necesidad')
 ),
 asig AS (
     SELECT municipio_dane, rubro, item_catalogo,
