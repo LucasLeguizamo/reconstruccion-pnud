@@ -320,7 +320,7 @@ Decisión en [ADR 0001](adr/0001-parametrizacion.md). La pantalla `/parametros` 
 
 **Cada cambio**:
 
-1. Es una fila nueva en `parametros` con `emergencia_id` de la emergencia, `version` = mayor versión existente de esa clave en esa emergencia + 1, `usuario` de la sesión y `motivo` obligatorio (no vacío). Nunca `UPDATE`/`DELETE`.
+1. Es una fila nueva en `parametros` con `emergencia_id` de la emergencia, `version` = mayor versión existente de esa clave (en esa emergencia o en el global `'*'`) + 1, para que la versión nunca retroceda respecto al global que reemplaza, `usuario` de la sesión y `motivo` obligatorio (no vacío). Nunca `UPDATE`/`DELETE`.
 2. `vigente_desde` = instante del servidor al registrar. **No retroactivo**: no se acepta una fecha pasada. Varias claves enviadas juntas comparten `vigente_desde` y se validan juntas (todas o ninguna).
 3. Se valida contra la unidad sembrada de la clave y contra el orden entre claves, usando los valores vigentes de la emergencia combinados con los nuevos.
 4. Si falla, no se inserta nada y se registra una alerta regla `P1` (nivel `BLOQUEA`) con la clave, el valor pedido y la regla que no cumplió.
@@ -332,7 +332,7 @@ Efecto: las alertas ya emitidas conservan su `umbral`; el semáforo actual se re
 | Unidad sembrada | Tipo y rango aceptado | Claves |
 |---|---|---|
 | `ratio` (fracción) | decimal en [0, 1] | umbrales del semáforo, tolerancias, similitudes, concentraciones, montos máximos como fracción del tope, confianza |
-| `ratio` (factor ≥ 1) | decimal ≥ 1 | `sobreprecio_alerta`, `sobreprecio_bloqueo`, `prima_emergencia`, `d6_tolerancia_necesidad` (multiplicadores sobre una referencia; la semilla los rotula `ratio`) |
+| `ratio` (factor ≥ 1) | decimal ≥ 1 | `sobreprecio_alerta`, `sobreprecio_bloqueo`, `prima_emergencia`, `d6_tolerancia_necesidad` (multiplicadores sobre una referencia; la semilla los rotula `ratio` y la validación los reconoce por clave, `web/lib/parametros.ts`; la pantalla los muestra como `factor`) |
 | `COP` | entero ≥ 0 | `fracc_umbral_cop` |
 | `bool` | 0 o 1 | `reserva_absorbe_reducciones_primero` |
 | `puntos` | entero en [0, 100] | `s*_puntos`, `score_alerta_min`, `score_no_validado_min` |
