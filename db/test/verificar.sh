@@ -148,6 +148,11 @@ ag() { local f; f=$(ls "$ROOT"/db/agentes/$1_*.sql); ch "SELECT arrayStringConca
 check "C1 fraccionamiento: k3 completa 3 contratos en 7 dias" "$(ag C1)" "k3 3"
 check "C2 concentracion: Prov 1 tiene 91 % de E1 en 2026 (5 contratos con valor)" "$(ag C2)" "k2 0.9064"
 check "C3 posible duplicado: k2 repite objeto y valor (+0.5 %) de k1" "$(ag C3)" "k2 0"
+ch "INSERT INTO contratos_observados (id_contrato,nit_entidad,entidad,departamento,ciudad,estado_contrato,tipo_de_contrato,justificacion,unspsc,objeto,fecha_firma,persona_natural,proveedor_id,proveedor,valor)
+  SELECT concat('m', toString(number)), concat('EM', toString(number)), 'Ent', 'Choco', 'Quibdo', 'Activo', 'Compraventa', 'Urgencia manifiesta',
+         '50192100', 'Raciones', toDateTime64('2025-01-01', 3, 'UTC') + toIntervalDay(number * 40), 0, concat('M', toString(number)), 'Prov', if(number = 10, 12000000, 1000000)
+  FROM numbers(11)" >/dev/null
+check "C4 monto atipico: 12 M frente a mediana 1 M de 11 contratos del mismo UNSPSC" "$(ag C4)" "m10 12"
 check "C5 ejecucion: k5 publicado en 0 con 5 M facturado" "$(ag C5)" "k5 5000000"
 check "v_contratos: rubro sugerido por UNSPSC (56 -> ALB, 80 -> OTRO)" "$(ch "SELECT arrayStringConcat(groupArray(rubro_sugerido),',') FROM (SELECT rubro_sugerido FROM v_contratos WHERE id_contrato IN ('k1','k4') ORDER BY id_contrato)")" "ALB,OTRO"
 
