@@ -14,6 +14,7 @@ Si un término de este archivo choca con cómo lo usa el código o un documento,
 | **Rubro** | Categoría de gasto con su propio cupo (agua, albergue, salud, alimentación, logística, reserva). | `rubros`; códigos en PARAMETROS §1 | línea, partida, categoría |
 | **Reserva** | Rubro de contingencia: absorbe primero las reducciones y no se asigna sin segunda firma. | rubro de `rubro_reserva` (PARAMETROS §1–2) | colchón, fondo |
 | **Peso** | Fracción del total vigente que corresponde a un rubro; los pesos suman 100 %. | `eventos_libro.pesos` (ppm) de la última `REPROGRAMACION` | porcentaje, participación |
+| **Peso base** | Distribución decidida por personas (inicial o reprogramación manual). Los recortes y adiciones cambian el peso vigente, no el base; las adiciones reparten por el base, así la reserva consumida se recupera. | `eventos_libro.detalle` de cada `REPROGRAMACION` (`pesos_base`); ADR 0005 | peso original, peso objetivo |
 | **Tope** | Total vigente × peso del rubro. Se deriva al leer, nunca se guarda. | `01_cuadre_actual`, `02_cuadre_a_fecha` | límite, techo (techo es otra cosa: ver Precio techo) |
 | **Cupo** | Lo que un rubro todavía puede comprometer; sinónimo operativo de disponible. | idem | saldo |
 | **Comprometido** | Suma de asignaciones aprobadas de un rubro. | `cuadre_rubro.comprometido` | gastado, ejecutado |
@@ -22,6 +23,8 @@ Si un término de este archivo choca con cómo lo usa el código o un documento,
 | **Disponible** | Tope − comprometido. | `03_disponible_rubro` | libre, saldo |
 | **Semáforo** | Estado del rubro según su uso (`ABIERTO`, `ALERTA`, `CRITICO`, `BLOQUEADO`, `SOBREGIRADO`); se recalcula al leer. | consultas 01–03; umbrales en PARAMETROS §2 | estado de color, nivel |
 | **Sobregiro** | Rubro con comprometido > tope tras un recorte; no cancela nada, bloquea asignaciones nuevas y exige resolverse. | evento `SOBREGIRO`; estado `SOBREGIRADO` | déficit, exceso |
+| **Cola de reprogramación** | Rubros sobregirados sin resolver, con la cifra exacta y tres salidas: mover peso, liberar saldo o aceptar el sobregiro con dos firmas. | `/cuadre`; PARAMETROS §2 | lista de pendientes |
+| **Aceptación de sobregiro** | Decisión firmada de mantener un sobregiro sin moverlo ni liberarlo; el rubro sigue bloqueado pero sale de la cola. | evento `SOBREGIRO` regla `ACEPTADO` | perdón, excepción |
 | **Compuerta** | Servicio que evalúa cada movimiento contra reglas e invariantes antes de registrarlo; serializa por emergencia. | `web/lib/compuerta.ts`, `web/lib/libro.ts` | validador, middleware |
 | **Invariante** | Condición del libro que nunca se rompe (comprometido ≤ tope, causado ≤ comprometido, pagado ≤ causado, todo cuelga de algo). | PARAMETROS §2; `13_integridad_libro` | regla (las reglas son de alerta) |
 

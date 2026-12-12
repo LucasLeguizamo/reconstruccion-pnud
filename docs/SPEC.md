@@ -123,9 +123,11 @@ evaluar(estado, evento) -> {aceptado, eventos_a_registrar[], motivo}
 | Evento | Regla |
 |---|---|
 | `ASIGNACION(rubro, monto, proveedor)` | rechaza si proveedor ≠ validado; si `monto > disponible`; si rubro ∈ {BLOQUEADO, SOBREGIRADO}; si `monto > monto_max_proveedor` (inscripción tardía); si rubro = RES sin 2 firmas |
-| `ADICION(monto, actor)` | `total += monto`; topes se recalculan; rubro que pasa de BLOQUEADO a disponible → evento `DESBLOQUEO` |
+| `ADICION(monto, actor)` | `total += monto`; cada rubro recibe `monto × peso base` (la reserva consumida por un recorte se recupera, ADR 0005); rubro que pasa de BLOQUEADO a disponible → evento `DESBLOQUEO` |
 | `REDUCCION(monto, actor)` | primero se descuenta del disponible de `RES`; el resto se reparte por pesos; se emite `REPROGRAMACION` con los pesos nuevos. Si `tope_nuevo < comprometido` → rubro `SOBREGIRADO` |
 | `REPROGRAMACION(pesos)` | Σ pesos = 100 %; ningún peso puede dejar un rubro con `tope < comprometido` salvo que se marque explícitamente; queda quién, cuándo, por qué |
+| `LIBERACION(asignación, monto)` | solo saldo no facturado de la asignación; puede desbloquear el rubro |
+| `ACEPTAR_SOBREGIRO(rubro)` | justificación + `aprobaciones_sobregiro` firmas; evento `SOBREGIRO` regla `ACEPTADO`; el rubro sigue bloqueado y sale de la cola |
 | `FACTURA` / `RECIBIDO` / `PAGO` | invariantes 2–4 de PARAMETROS §2 |
 
 ### Qué pasa con el rubro por encima de su tope (`SOBREGIRADO`)

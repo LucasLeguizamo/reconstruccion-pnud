@@ -5,7 +5,7 @@
 // distribuido (ClickHouse Keeper o un Postgres pequeño como dueño del cupo).
 import type { ClickHouseClient } from "@clickhouse/client";
 import { cliente } from "./ch.ts";
-import { evaluar, type Decision, type Estado, type Evento, type Prm, type Proveedor, type Solicitud } from "./compuerta.ts";
+import { evaluar, montoDe, rubroDe, type Asignacion, type Decision, type Estado, type Evento, type Prm, type Proveedor, type Solicitud } from "./compuerta.ts";
 
 const colas = new Map<string, Promise<unknown>>();
 
@@ -19,7 +19,8 @@ export function enCola<T>(emergencia: string, fn: () => Promise<T>): Promise<T> 
 // Lectura fuerte: la compuerta tiene que ver el INSERT anterior aunque lo haya atendido otra réplica.
 const FUERTE = { select_sequential_consistency: "1" } as const;
 const NUM = ["umbral_alerta", "umbral_critico", "umbral_bloqueo", "aprobaciones_critico", "aprobaciones_reserva",
-  "aprobaciones_proveedor_alerta", "monto_max_temprano", "monto_max_tardio", "dias_inscripcion_temprana"] as const;
+  "aprobaciones_proveedor_alerta", "aprobaciones_sobregiro", "reserva_absorbe_reducciones_primero",
+  "monto_max_temprano", "monto_max_tardio", "dias_inscripcion_temprana"] as const;
 
 async function filas<T>(c: ClickHouseClient, query: string, query_params: Record<string, unknown>) {
   const rs = await c.query({ query, query_params, format: "JSONEachRow", clickhouse_settings: FUERTE });
@@ -28,7 +29,7 @@ async function filas<T>(c: ClickHouseClient, query: string, query_params: Record
 
 export async function leerEstado(c: ClickHouseClient, emergencia_id: string): Promise<Estado> {
   const p = { e: emergencia_id };
-  const [prm, emer, cuadre, pesos] = await Promise.all([
+  const [prm, emer, cuadre, pesos, sobregiros, asignaciones] = await Promise.all([
     filas<{ clave: string; v: number; t: string }>(c,
       `SELECT clave, toFloat64(argMax(valor_num, (emergencia_id != '*', vigente_desde, version))) AS v,
               argMax(valor_txt, (emergencia_id != '*', vigente_desde, version)) AS t
@@ -37,8 +38,20 @@ export async function leerEstado(c: ClickHouseClient, emergencia_id: string): Pr
     filas<{ rubro: string; comprometido: string; total: string }>(c,
       `SELECT rubro, sum(comprometido) AS comprometido, sum(total_delta) AS total FROM cuadre_rubro
        WHERE emergencia_id = {e:String} GROUP BY rubro`, p),
-    filas<{ m: Record<string, number> }>(c,
-      `SELECT argMax(pesos, (ts, id)) AS m FROM eventos_libro WHERE emergencia_id = {e:String} AND tipo = 'REPROGRAMACION'`, p),
+    filas<{ m: Record<string, number>; d: string }>(c,
+      `SELECT argMax(pesos, (ts, id)) AS m, argMax(detalle, (ts, id)) AS d FROM eventos_libro
+       WHERE emergencia_id = {e:String} AND tipo = 'REPROGRAMACION'`, p),
+    // Última marca SOBREGIRO por rubro: si es la aceptación (regla ACEPTADO), su monto es lo aceptado.
+    filas<{ r: string; regla_ultima: string; monto_ultimo: string }>(c,
+      `SELECT rubro AS r, argMax(regla, (ts, id)) AS regla_ultima, argMax(monto, (ts, id)) AS monto_ultimo FROM eventos_libro
+       WHERE emergencia_id = {e:String} AND tipo = 'SOBREGIRO' GROUP BY rubro`, p),
+    filas<{ a: string; r: string; nit: string; neto: string; fac: string; caus: string; pag: string }>(c,
+      `SELECT asignacion_id AS a, anyIf(rubro, tipo = 'ASIGNACION') AS r, anyIf(proveedor_nit, tipo = 'ASIGNACION') AS nit,
+              sumIf(monto, tipo = 'ASIGNACION') - sumIf(monto, tipo = 'LIBERACION') AS neto, sumIf(monto, tipo = 'FACTURA') AS fac,
+              sumIf(monto, tipo = 'RECIBIDO') AS caus, sumIf(monto, tipo = 'PAGO') AS pag
+       FROM eventos_libro WHERE emergencia_id = {e:String} AND asignacion_id != ''
+         AND tipo IN ('ASIGNACION', 'LIBERACION', 'FACTURA', 'RECIBIDO', 'PAGO')
+       GROUP BY asignacion_id HAVING countIf(tipo = 'ASIGNACION') > 0`, p),
   ]);
   if (!emer.length) throw new Error(`emergencia ${emergencia_id} no existe`);
   const pv = Object.fromEntries(prm.map((r) => [r.clave, r]));
@@ -48,10 +61,22 @@ export async function leerEstado(c: ClickHouseClient, emergencia_id: string): Pr
     emergencia_id,
     declaratoria: emer[0].d,
     total: cuadre.reduce((a, r) => a + Number(r.total), 0),
-    pesos: Object.fromEntries(Object.entries(pesos[0]?.m ?? {}).map(([k, v]) => [k, Number(v)])),
+    pesos: numeros(pesos[0]?.m ?? {}),
+    // Pesos base: los guarda cada REPROGRAMACION en `detalle` (ADR 0005); la inicial de la semilla no los trae y vale la suya.
+    pesos_base: numeros(base(pesos[0]?.d) ?? pesos[0]?.m ?? {}),
     comprometido: Object.fromEntries(cuadre.filter((r) => r.rubro !== "GLOBAL").map((r) => [r.rubro, Number(r.comprometido)])),
+    sobregiro_aceptado: Object.fromEntries(sobregiros.filter((x) => x.regla_ultima === "ACEPTADO").map((x) => [x.r, Number(x.monto_ultimo)])),
+    asignaciones: Object.fromEntries(asignaciones.map((x): [string, Asignacion] => [x.a, {
+      rubro: x.r, proveedor_nit: x.nit, monto: Number(x.neto), facturado: Number(x.fac), causado: Number(x.caus), pagado: Number(x.pag),
+    }])),
     prm: { ...Object.fromEntries(NUM.map((k) => [k, pv[k].v])), rubro_reserva: pv.rubro_reserva.t } as Prm,
   };
+}
+
+const numeros = (m: Record<string, number | string>) => Object.fromEntries(Object.entries(m).map(([k, v]) => [k, Number(v)]));
+function base(detalle: string | undefined): Record<string, number> | undefined {
+  if (!detalle) return undefined;
+  try { return JSON.parse(detalle).pesos_base; } catch { return undefined; }
 }
 
 async function leerProveedor(c: ClickHouseClient, emergencia_id: string, nit: string): Promise<Proveedor | undefined> {
@@ -118,14 +143,15 @@ export async function registrarRechazoAccion(
 // No mueve cupo, así que no pasa por la cola; el token de deduplicación es su id.
 export async function registrarRechazo(pedido: Pedido, regla: string, motivo: string, c: ClickHouseClient = cliente()): Promise<Decision> {
   const v: Evento = {
-    id: pedido.id, tipo: "RECHAZO", rubro: pedido.tipo === "ASIGNACION" ? pedido.rubro : "GLOBAL", monto: pedido.monto,
+    id: pedido.id, tipo: "RECHAZO", rubro: rubroDe(pedido), monto: montoDe(pedido),
     usuario: pedido.usuario, motivo, regla, tipo_intentado: pedido.tipo, actor_id: pedido.actor_id,
     proveedor_nit: pedido.tipo === "ASIGNACION" ? pedido.proveedor_nit : undefined,
+    asignacion_id: pedido.tipo === "LIBERACION" ? pedido.asignacion_id : undefined,
   };
   await c.insert({
     table: "eventos_libro",
     format: "JSONEachRow",
-    values: [{ ...v, emergencia_id: pedido.emergencia_id, ts: ahora(), pesos: {}, aprobaciones: pedido.tipo === "ASIGNACION" ? pedido.aprobaciones ?? [] : [] }],
+    values: [{ ...v, emergencia_id: pedido.emergencia_id, ts: ahora(), pesos: {}, aprobaciones: "aprobaciones" in pedido ? pedido.aprobaciones ?? [] : [] }],
     clickhouse_settings: { insert_deduplication_token: pedido.id },
   });
   return { aceptado: false, regla, motivo, eventos: [v] };
