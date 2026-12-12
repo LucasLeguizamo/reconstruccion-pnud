@@ -5,7 +5,7 @@ import { ACCION_ROL, rolesEn } from "@/lib/permisos.ts";
 import { SinCredencial } from "@/lib/pildoras/claude.ts";
 import { generar } from "@/lib/pildoras/generar.ts";
 import { decidir, depsReales } from "@/lib/pildoras/servicio.ts";
-import { alertaR1, exigir, Rechazo, usuarioActual } from "@/lib/sesion.ts";
+import { alertaR1, emergenciaExiste, exigir, Rechazo, usuarioActual } from "@/lib/sesion.ts";
 
 // Veredicto explicable, como el de la compuerta: regla + motivo.
 export type Resultado = { ok: boolean; regla: string; motivo: string; id?: string; mp4?: string } | null;
@@ -13,16 +13,19 @@ export type Resultado = { ok: boolean; regla: string; motivo: string; id?: strin
 const texto = (v: FormDataEntryValue | null) => String(v ?? "").trim();
 
 // Generar una píldora de un evento del libro. Pide sesión con algún rol en la emergencia (gasta una llamada a Claude
-// y un render); quien la genera queda en `generada_por` y no podrá aprobarla. Sin sesión: alerta R1 + RECHAZO R1.
+// y un render); quien la genera queda en `generada_por` y no podrá aprobarla. Con sesión y sin rol: alerta R1 + RECHAZO R1.
 export async function generarPildora(e: string, evento_id: string): Promise<Resultado> {
   const accion = "generar píldora";
   const u = await usuarioActual();
-  if (!u || !rolesEn(u.roles, e).length) {
-    const quien = u?.id ?? "anonimo";
-    const motivo = u ? `${u.id} no tiene rol en ${e}: ${accion} requiere un usuario de la emergencia` : `ingresá con tu usuario para ${accion}`;
-    await alertaR1({ emergencia_id: e, usuario: quien, accion, detalle: `${quien} intentó «${accion}» del evento ${evento_id} en ${e}: ${motivo}` });
-    await registrarRechazoAccion({ emergencia_id: e, usuario: quien, accion, regla: "R1", motivo });
-    refresh();
+  // Sin sesión no se escribe nada (como exigir(): un anónimo no puede llenar el libro de rechazos); el botón ya lo dice.
+  if (!u) return { ok: false, regla: "R1", motivo: `ingresá con tu usuario para ${accion}` };
+  if (!rolesEn(u.roles, e).length) {
+    const motivo = `${u.id} no tiene rol en ${e}: ${accion} requiere un usuario de la emergencia`;
+    if (await emergenciaExiste(e)) {
+      await alertaR1({ emergencia_id: e, usuario: u.id, accion, detalle: `${u.id} intentó «${accion}» del evento ${evento_id} en ${e}: ${motivo}` });
+      await registrarRechazoAccion({ emergencia_id: e, usuario: u.id, accion, regla: "R1", motivo });
+      refresh();
+    }
     return { ok: false, regla: "R1", motivo };
   }
   let deps;
