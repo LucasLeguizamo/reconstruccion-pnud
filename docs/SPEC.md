@@ -214,15 +214,22 @@ Test de propiedades: secuencias aleatorias de eventos → después de cada uno, 
 
 ## 6. Pitch (video 60–90 s)
 
-| Seg | Imagen | Voz |
-|---|---|---|
-| 0–10 | cifras: $58,29 billones, 84 % contratación directa | "En la pandemia, Providencia y La Guajira, el sobrecosto se vio cuando la plata ya se había girado." |
-| 10–20 | cuadre por rubro, todos los actores | "Una plataforma, todos los actores, reglas antes de asignar." |
-| 20–35 | proveedor creado hace 12 días con CIIU de software → 🔴 | proveedor atípico |
-| 35–50 | asignación por encima del cupo → **BLOQUEADO**; un actor retira $400 M → topes se recalculan, Salud SOBREGIRADO | cupo dinámico |
-| 50–70 | factura con recibido → causado sube; misma factura otra vez → 🔴 CUFE repetido; carpas a +89 % → pago bloqueado | duplicado y sobreprecio |
-| 70–85 | consulta ClickHouse en vivo: libro completo, quién bloqueó qué | auditoría |
-| 85–90 | "Ningún peso sale sin pasar la compuerta." | cierre |
+Se graba sobre la escena de `db/escena.sh` (ver PLAN §4 para el estado inicial y los montos; todos ≤ el máximo por asignación). Una sola toma, cuadre en pantalla durante todo el video.
+
+| Seg | Imagen | Voz | Regla que actúa |
+|---|---|---|---|
+| 0–10 | cifras: $58,29 billones, 84 % contratación directa | "En la pandemia, Providencia y La Guajira, el sobrecosto se vio cuando la plata ya se había girado." | |
+| 10–20 | `/cuadre` de la escena: 6 rubros, `AGUA` en rojo, `SAL` en naranja | "Una plataforma, todos los actores. Ningún peso sale sin pasar la compuerta." | semáforo 80/95/100 % |
+| 20–30 | asignación de 10 M a Albergue: aprobada, la barra sube | "Cupo disponible, proveedor validado: pasa." | invariante 1 |
+| 30–45 | asignación de 30 M a Agua: **BLOQUEADO** en grande; el panel «Lo que el sistema detuvo» marca 1 | "Agua está al 100 %. La compuerta lo detiene y lo deja en el libro." | `CUPO` |
+| 45–60 | recorte de 400 M: topes se recalculan, Reserva absorbe primero, **Salud SOBREGIRADO** con su monto | "Un actor retira 400 millones. Los topes se recalculan al instante; nada se cancela, pero Salud no puede asignar más." | reducción + `SOBREGIRO` |
+| 60–72 | *(pendiente: factura/pago)* factura repetida → 🔴 CUFE; carpas a +89 % → pago retenido | "Factura duplicada y sobreprecio, detenidos antes del giro." | D1, sobreprecio |
+| 72–85 | panel de detenidos por regla y monto; consulta ClickHouse en vivo (cuadre a fecha) | "Libro completo en ClickHouse: quién bloqueó qué, y el cuadre a cualquier fecha. Las alertas son SQL sobre datos públicos." | libro append-only |
+| 85–90 | "Siguiente paso: lock distribuido e integración real con DIAN y RUES." / "Ningún peso sale sin pasar la compuerta." | cierre | |
+
+Si falta el ciclo factura/pago al grabar, los segundos 60–72 se cubren con el panel de detenidos y `/observacion` (alertas externas, solo severidad alta) y el video queda en ~75 s.
+
+---
 
 ---
 

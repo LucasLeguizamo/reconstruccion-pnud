@@ -66,17 +66,34 @@ El extractor y los validadores preparan pares con citas; Jev evalúa atributos; 
 
 ## 4. Guion de demo en vivo (5 min; el video de entrega es de 60–90 s, ver SPEC §6)
 
-| Min | Paso | Criterio que demuestra |
-|---|---|---|
-| 0:00 | Cuadre de "Sismo 10 de agosto": 6 rubros, $2.000 M, varios actores | contexto |
-| 0:30 | Validar proveedor sano → ✅ score 5. Validar uno creado hace 12 días con CIIU de software → 🔴 score 65 | mínimo PNUD + proveedor atípico |
-| 1:15 | Asignar $300 M a Albergue con el proveedor sano → aprobado, barra se mueve | mínimo PNUD |
-| 1:45 | Intentar asignar en Agua por encima del disponible → **BLOQUEADO** con motivo | **cupo** |
-| 2:15 | Recorte de $400 M en vivo → topes se recalculan, Reserva absorbe primero, Salud queda **SOBREGIRADO** | **recálculo** |
-| 3:00 | Adición de $300 M → Agua se reabre sola | **recálculo** |
-| 3:30 | Cargar factura con recibido → causado sube. Cargar la misma otra vez → 🔴 CUFE repetido | mínimo PNUD + duplicado |
-| 4:00 | Factura con carpas a +89 % → 🔴 sobreprecio, pago bloqueado | sobreprecio |
-| 4:30 | Cuadre final: todo cuadra, cada bloqueo quedó en el libro con quién y por qué. Consulta de ClickHouse en vivo | ClickHouse + auditoría |
+**Preparación (antes de entrar):** `db/escena.sh` crea una emergencia nueva por ensayo (`escena-<fecha-hora>`; no toca `sismo-demo`) y la deja así, todo vía compuerta y con usuarios sembrados (`coord1`, `aprob1`):
+
+| Rubro | Estado inicial | Comprometido / tope | Por qué está ahí |
+|---|---|---|---|
+| `AGUA` | 🔴 BLOQUEADO | 400 M / 400 M (100 %) | momento del bloqueo por cupo |
+| `SAL` | 🟠 CRITICO | 380 M / 400 M (95 %) | el recorte lo deja SOBREGIRADO |
+| `ALB` | 🟡 ALERTA | ~407,5 M / 500 M (~81,5 %) | asignación aprobada que mueve la barra |
+| `ALI` | 🟢 ABIERTO | 160 M / 400 M | contexto |
+| `LOG`, `RES` | 🟢 ABIERTO | 0 | `RES` tiene saldo: absorbe primero el recorte |
+
+Total vigente $2.000 M (3 actores). El máximo por asignación es el 10 % del tope del rubro (`monto_max_temprano`, PARAMETROS §5): 40 M en `AGUA`/`SAL`, 50 M en `ALB`. Todos los montos del guion lo respetan; si se cambian parámetros, el script los lee, pero este guion hay que recalcularlo. La URL queda impresa: `/cuadre?e=<id>`. Ingresar como `coord1` (PIN `1234`).
+
+| Min | Paso (quién hace clic) | Qué ve el jurado | Regla que actúa | Criterio |
+|---|---|---|---|---|
+| 0:00 | Abrir `/` (redirige al cuadre de la escena). Mostrar los 6 rubros y el panel «Lo que el sistema detuvo» en 0 | Una tarjeta por rubro con barra y semáforo; `AGUA` en rojo, `SAL` en naranja. «Ningún peso sale sin pasar la compuerta» | Semáforo PARAMETROS §2 (umbrales 80/95/100 %) | contexto, innovación |
+| 0:30 | `compras1` valida (o se muestra ya validado) `Agua Segura del Choco`; luego `Importadora Rapida` (inscrita 12 días atrás, CIIU de software) | ✅ validado vs 🔴 NO_VALIDADO con score y señales explicadas | Score de proveedor, PARAMETROS §5 *(la pantalla de validación es del flujo de proveedor; si no está lista, mostrar el resultado con la asignación del paso 2:15)* | impacto |
+| 1:00 | `coord1` asigna **10 M** a `ALB` con `Carpas del Pacifico` | Aprobada; la barra de `ALB` sube de ~81,5 % a ~83,5 % y sigue 🟡 ALERTA; aparece en el libro | Invariante 1: comprometido ≤ tope; uso < 95 % no pide segunda firma | cupo |
+| 1:30 | `coord1` asigna **30 M** a `AGUA` | **BLOQUEADO** grande y en rojo: «AGUA está BLOQUEADO: comprometido $400.000.000 de un tope de $400.000.000». El panel de detenidos pasa a 1 | Regla `CUPO` (uso ≥ `umbral_bloqueo`) | **cupo** |
+| 1:50 | `coord1` asigna **60 M** a `ALB` (más que el máximo de 50 M) | Rechazado: «monto $60.000.000 > máximo por asignación $50.000.000». Panel: 2 | Regla `MONTO_MAX` | cupo |
+| 2:10 | `coord1` asigna 10 M a `SAL` | Pide **segunda firma** (el uso pasaría a 98 %: «exige 2 firmas distintas, hay 1»); `aprob1` firma con PIN `1234`; queda aprobada con ambas firmas | `aprobaciones_critico` (PARAMETROS §2); separación de funciones: `coord1` no puede firmarse a sí mismo | cupo, auditoría |
+| 2:40 | `coord1` hace un **recorte de 400 M** | Los 6 topes se recalculan al instante: `RES` absorbe sus 100 M primero, el resto se reparte por pesos; **`SAL` y `AGUA` pasan a SOBREGIRADO** («SAL comprometido $390 M > tope $336,8 M: sobregiro $53,2 M» según lo asignado antes) | Reducción: reserva absorbe primero; evento `SOBREGIRO` (PARAMETROS §2); no se cancela nada | **recálculo** |
+| 3:20 | `coord1` registra una **adición de 500 M** de un actor | `AGUA` y `SAL` se **reabren solas** (DESBLOQUEO en el libro con el tope antes→después) | Adición: rubro bloqueado que recupera disponible se reabre | **recálculo** |
+| 3:50 | *(pendiente: factura/pago)* cargar factura con recibido → causado sube; misma factura otra vez → 🔴 CUFE repetido | | D1 duplicado | duplicado |
+| 4:15 | *(pendiente: factura/pago)* factura de carpas a +89 % sobre la mediana → 🔴 pago retenido | | Sobreprecio, PARAMETROS §4 | sobreprecio |
+| 4:30 | Volver al cuadre. Mostrar «Lo que el sistema detuvo»: cantidad por regla y monto bloqueado. Abrir `/observacion` y mostrar el conteo de alertas C4 de severidad alta (el resto, aparte) | Cada bloqueo quedó con quién y por qué; la vigilancia externa de SECOP solo alerta | RECHAZO en el libro (append-only); C4 solo severidad alta (PARAMETROS §14) | auditoría, ClickHouse |
+| 4:50 | Consulta de ClickHouse en vivo: cuadre a la fecha anterior al recorte (`db/queries/02_cuadre_a_fecha.sql`) | Libro completo; se reconstruye el estado de antes y de después | Libro append-only | ClickHouse |
+
+Los montos de los pasos 1:00–3:20 están verificados contra la escena que crea el script; con montos mayores la compuerta rechaza por `MONTO_MAX`. Los dos pasos «pendiente» se completan cuando entre el ciclo factura → recibido → pago; hasta entonces el guion corre en ~3:30 sin ellos.
 
 ## 5. Cronograma (ajustar a la duración real del hackathon)
 

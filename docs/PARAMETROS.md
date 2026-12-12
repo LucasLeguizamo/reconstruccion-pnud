@@ -281,6 +281,9 @@ Corren sobre el índice de contratos de urgencia manifiesta de SECOP II (`contra
 | `oc_dup_distancia_objeto` | 0.15 |
 | `oc_monto_multiplo` | 5 |
 | `oc_monto_min_n` | 10 |
+| `oc_monto_severidad_alta` | 100 |
+
+**Severidad de C4.** Una alerta C4 es de severidad *alta* cuando su valor es ≥ `oc_monto_severidad_alta` veces la mediana de su categoría; las demás son *normal*. `/observacion` muestra por defecto solo las altas y el total de C4 aparte (con un clic se ven todas). No cambia qué se alerta, solo qué se muestra primero.
 
 El rubro sugerido de cada contrato sale del segmento UNSPSC (tabla `unspsc_rubro`, p. ej. 50 → ALI, 42/51/85 → SAL, 78/15 → LOG); lo que no mapea queda `OTRO`.
 
