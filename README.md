@@ -32,7 +32,7 @@ Un **libro de compromisos** donde ningún peso sale sin pasar por una compuerta:
 
 ```
 README.md               ← estás aquí
-CLAUDE.md               ← reglas para los agentes + router de tareas
+AGENTS.md               ← reglas para los agentes + router de tareas (CLAUDE.md lo importa)
 docs/SPEC.md            ← spec alineada al reto real (manda sobre PLAN)
 docs/PLAN.md            ← plan óptimo: alcance, arquitectura, cronograma, guion de demo
 docs/PARAMETROS.md      ← todos los números: rubros, topes, umbrales, scores
