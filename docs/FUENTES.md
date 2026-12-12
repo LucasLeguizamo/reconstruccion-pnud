@@ -1,0 +1,55 @@
+# Fuentes: qué se consulta en vivo y para qué regla
+
+Herramientas del conector MCP de Croma **confirmadas el 12-dic-2026** (listado del servidor `api.croma.run/mcp`, 524 herramientas). La API REST usa los mismos servicios con la forma `POST /co/{fuente}/{endpoint}/v1` (SPEC §1.1). El respaldo legal de cada regla está en [NORMATIVA.md](NORMATIVA.md) y los números en [PARAMETROS.md](PARAMETROS.md).
+
+## 1. Proveedor
+
+| Dato | Herramienta de Croma | Regla | Nota verificada |
+|---|---|---|---|
+| Matrícula, fecha de creación, CIIU, renovaciones, estados financieros | `rues_entity_by_nit`, `rues_entities_by_name` | S1, S2, S7 | `registration_status: ACTIVA` solo indica que no está cancelada; la renovación al día se ve en `last_renewed_year` (vence el 31 de marzo). |
+| Representantes legales | `rues_entity_by_nit` → `related_parties` | S5 | Son **representantes legales, no socios**: RUES no publica accionistas. |
+| Socios de empresas vigiladas | `supersociedades_shareholders`, `supersociedades_ownership_search` | S5 (ampliación) | Solo cubre empresas vigiladas por Supersociedades. |
+| Historial en compras públicas, mayor contrato, sanciones | `secop_profile` | S3, S4, S8 | Una sola llamada por NIT o cédula; es el punto de partida. |
+| Sanciones en SECOP | `secop_sanctions_search` | S8 | |
+| Responsabilidad fiscal | `contraloria_fiscal_records` | S8 | |
+| Antecedentes disciplinarios | `procuraduria_disciplinary_records` | S8 | |
+| Proveedores registrados | `secop_suppliers_search` | S3 | |
+
+## 2. Contratos y precios
+
+| Dato | Herramienta de Croma | Regla |
+|---|---|---|
+| Contratos y precios de referencia | `secop_contracts_search`, `secop_contract`, `secop_processes_search` | PARAMETROS §4 (sobreprecio), agentes C1 a C5 |
+| **Adiciones, prórrogas y modificaciones**, con el valor y los días agregados | `secop_modifications_search` (ordenable por `value_desc`) | Agente candidato **C6**: adiciones > 50 % (NORMATIVA §3.2) |
+| Documentos del expediente | `secop_documents`, `secop_document` | Soporte del envío a la Contraloría (NORMATIVA §3.5) |
+| Planes anuales de adquisiciones | `secop_plans_search` | Contexto |
+| Conceptos de Colombia Compra Eficiente | `ancp_cce_conceptos_search`, `ancp_cce_concepto` | Respaldo jurídico |
+
+## 3. Factura
+
+| Dato | Herramienta de Croma | Regla | Nota verificada |
+|---|---|---|---|
+| Validar una factura por CUFE | `dian_electronic_document` (CUFE + NIT del emisor o receptor) | D1 y validación de factura | Devuelve emisor, receptor, totales, impuestos, tenedor legítimo y eventos (030, 032, 033…). `found: false` significa que el CUFE no existe con ese NIT. La respuesta se guarda 24 horas. Cuesta 10 créditos (SPEC §1). |
+
+## 4. Normas y territorio
+
+| Dato | Herramienta de Croma | Uso |
+|---|---|---|
+| Texto vigente de leyes, decretos y resoluciones | `funcion_publica_norms_search`, `funcion_publica_norm` | Verificar NORMATIVA. Ejemplos: Decreto 1422 de 2026 (id `280159`), Decreto 1261 de 2026 (id `280116`), Ley 1474 de 2011 (id `43292`). |
+| Categoría del municipio y otros indicadores | `terridata_indicators_search`, `terridata_series` | Monto del apoyo de la UNGRD por categoría (NORMATIVA §4) [POR VERIFICAR: confirmar que TerriData trae la categoría vigente]. |
+| Población y pobreza por municipio | `dane_census_municipalities`, `dane_municipal_ipm` | Contexto del impacto por municipio. |
+| Búsqueda y lectura de páginas oficiales | `web_search`, `extract_markdown` | Resoluciones que no están en el Gestor Normativo (UNGRD, MinVivienda). |
+
+## 5. Fuentes oficiales leídas para NORMATIVA
+
+- Función Pública, Gestor Normativo: Decretos 1261 y 1422 de 2026; Ley 1474 de 2011, arts. 83-84.
+- UNGRD: [Res. 0765 de 2026](http://portal.gestiondelriesgo.gov.co/Documents/Resoluciones/RESOLUCION_0765_DEL_26_DE_AGOSTO_DEL_2026.pdf).
+- MinVivienda: [Res. 869 de 2026](https://minvivienda.gov.co/sites/default/files/normativa/0869-2026_.pdf) y la [convocatoria de vivienda nueva](https://minvivienda.gov.co/sala-de-prensa/minvivienda-abre-convocatoria-para-que-familias-damnificadas-por-el-sismo-del-10-de-agosto-accedan-subsidios-para-vivienda-nueva).
+- DIAN: [Res. 000165 de 2023](https://www.dian.gov.co/normatividad/Normatividad/Resoluci%C3%B3n%20000165%20de%2001-11-2023.pdf) y el anexo técnico 1.9.
+- PNUD: [How we buy](https://www.undp.org/procurement/doing-business-undp/how-we-buy) (umbrales de compra).
+- Colombia Compra Eficiente: [Decreto 1420 de 2026](https://www.colombiacompra.gov.co/archivos/30211).
+
+## 6. Pendiente
+- Umbral de micro-compra del PNUD aplicable a la oficina de Colombia (POPP v19).
+- Artículo vigente de la Ley 1952 de 2019 que recoge la falta por certificar como recibido lo no ejecutado.
+- Que TerriData devuelva la categoría municipal vigente.
