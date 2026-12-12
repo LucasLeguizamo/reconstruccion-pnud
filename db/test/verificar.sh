@@ -4,7 +4,7 @@
 # Uso: db/test/verificar.sh        (nunca toca la base pnud)
 set -uo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
-T=pnud_test; E=sismo-2026
+T=pnud_test_$$; E=sismo-2026
 set -a; . "${ENV_FILE:-$ROOT/.env}"; set +a
 ch() { # sql [setting=valor ...] -> stdout, usa base $T
   local sql="$1"; shift; local q="database=${DB:-$T}"; for kv in "$@"; do q="$q&$kv"; done
