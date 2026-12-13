@@ -167,7 +167,14 @@ await foto("s10-firmando");
 await dlgS10.getByRole("button", { name: /Firmar y asignar/ }).click();
 hechos.s10_ok = await aviso();
 await foto("s10-aprobada");
-hechos.s10_rechazo = (await ch(`SELECT regla, motivo FROM eventos_libro WHERE emergencia_id = {e:String} AND tipo = 'RECHAZO' AND regla = 'S10' ORDER BY ts DESC LIMIT 1`, { e: E }))[0];
+// Regla 5: el intento sin firma quedó como RECHAZO S10 antes de abrir el modal, y la asignación firmada lo referencia
+// en su detalle (reenvio_de). Se lee el par: el rechazo y la asignación que lo resolvió con la segunda firma.
+hechos.s10_rechazo = (await ch(`SELECT r.id AS id, r.regla AS regla, r.motivo AS motivo, a.id AS asignacion_id, a.aprobaciones AS aprobaciones
+  FROM eventos_libro AS r
+  INNER JOIN (SELECT id, aprobaciones, JSONExtractString(detalle, 'reenvio_de') AS de FROM eventos_libro
+              WHERE emergencia_id = {e:String} AND tipo = 'ASIGNACION' AND JSONHas(detalle, 'reenvio_de')) AS a ON a.de = r.id
+  WHERE r.emergencia_id = {e:String} AND r.tipo = 'RECHAZO' AND r.regla = 'S10' ORDER BY r.ts DESC LIMIT 1`, { e: E }))[0];
+if (!hechos.s10_rechazo) throw new Error("S10: no quedó el RECHAZO sin firma referenciado por la asignación firmada (regla 5)");
 hechos.s10_gate = (await ch(readFileSync(resolve(import.meta.dirname, "../db/queries/45_gate_historial.sql"), "utf8").replace(/;\s*$/, ""), { emergencia_id: E }))[0];
 await p.goto(`${BASE}/auditoria`); await asentar(1800);
 {

@@ -36,6 +36,7 @@ export function FormularioConFirma({ accion, children, enviar, falta, firmantes,
     for (const [k, v] of ultimo.current ?? []) f.set(k, v);
     f.set("aprobador", String(datos.get("aprobador") ?? ""));
     f.set("pin_aprobador", String(datos.get("pin_aprobador") ?? ""));
+    f.set("reenvio_de", r?.rechazo_id ?? ""); // el RECHAZO sin firma ya está en el libro: el firmado lo referencia
     setCerrado(r);
     startTransition(() => ejecutar(f));
   }

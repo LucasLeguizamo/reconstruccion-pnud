@@ -1177,3 +1177,29 @@ test("en vivo: leerHistorial trae de v_score_contrato el peor contrato (con y si
     assert.equal(historialSecop(base(), "999999999", nadie).disparada, false);
   } finally { await c.close(); }
 });
+
+// ── Concurrencia e instancia única (ADR 0027) ─────────────────────────────────────────────────────────────────────
+test("sin la cola, dos asignaciones evaluadas sobre el mismo saldo pasan las dos y rompen I1; en serie, la segunda es CUPO", () => {
+  // AGUA: tope 400 M, comprometido 360 M; quedan 40 M y cada asignación pide 40 M (= máximo temprano, 10 % del tope).
+  const e = base({ AGUA: 360_000_000 });
+  const a1 = asig("AGUA", 40_000_000, { id: "x1", aprobaciones: ["aprob1"] }), a2 = asig("AGUA", 40_000_000, { id: "x2", aprobaciones: ["aprob1"] });
+  // Lo que pasaría con dos instancias que leen el saldo a la vez: cada una ve 40 M libres.
+  const [d1, d2] = [evaluar(e, a1), evaluar(e, a2)];
+  assert.ok(d1.aceptado && d2.aceptado, "las dos lecturas viejas aceptan");
+  const roto = aplicar(aplicar(e, d1.eventos), d2.eventos);
+  assert.ok(roto.comprometido.AGUA > tope(roto, "AGUA"), "por eso hace falta el turno: comprometido > tope");
+  // Con la cola por emergencia, la segunda se evalúa sobre el estado que dejó la primera.
+  const tras1 = aplicar(e, d1.eventos);
+  const s2 = evaluar(tras1, a2);
+  assert.equal(s2.regla, "CUPO", s2.motivo);
+  assert.equal(aplicar(tras1, s2.eventos).comprometido.AGUA, tope(e, "AGUA"));
+});
+
+test("instancia única: la compuerta no escribe en funciones de Vercel, Lambda ni en un worker de cluster", async () => {
+  const { instanciaUnica } = await import("../lib/libro.ts");
+  assert.equal(instanciaUnica({}, false), null, "un proceso Node normal es el escritor");
+  assert.match(instanciaUnica({ VERCEL: "1" }, false) ?? "", /Vercel.*ADR 0027/);
+  assert.match(instanciaUnica({ AWS_LAMBDA_FUNCTION_NAME: "f" }, false) ?? "", /Lambda/);
+  assert.match(instanciaUnica({}, true) ?? "", /worker de cluster/);
+  assert.match(instanciaUnica({ NODE_APP_INSTANCE: "0" }, false) ?? "", /worker de cluster/, "PM2 en modo cluster");
+});
