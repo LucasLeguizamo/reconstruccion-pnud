@@ -13,9 +13,6 @@ Nombre del proyecto: Vigía del Gasto de Emergencia.
 
 Reto elegido: “Reconstrucción: Validar el gasto de emergencia antes de asignar recursos”, del GovTech Hackathon 2026. El proyecto se enfoca en prevenir fraude, sobrecostos y sobregiros antes de liberar recursos públicos en contextos de emergencia.
 
-Integrantes y aporte:
-- Camilo Davalos: liderazgo de producto y proyecto, investigación del reto, diseño funcional, desarrollo del prototipo, definición de reglas de validación, análisis de datos, aseguramiento de calidad de la demo y presentación final.
-
 La solución ayuda a funcionarios públicos y auditores que deben aprobar gasto urgente con poco tiempo y alta presión, así como a la ciudadanía que necesita trazabilidad del uso de los recursos. Permite validar proveedores, controlar cupos por rubro, revisar facturas y bloquear solicitudes riesgosas antes de comprometer presupuesto. Durante la hackatón, el equipo alcanzó a diseñar la arquitectura funcional, definir el flujo completo de validación previa y dejar avanzadas las bases del sistema, priorizando el control por rubro y la compuerta de aprobación, que son los criterios más críticos del reto.
 
 El problema lo viven principalmente funcionarios públicos, equipos financieros, supervisores de contratación y auditores que gestionan recursos de emergencia; también afecta a la ciudadanía, porque un control deficiente termina en menor cobertura, retrasos o pérdida de confianza. La situación ocurre cuando una entidad debe comprar rápido agua, albergue, salud u otros insumos críticos y necesita aprobar solicitudes con información incompleta, presión operativa y sin una vista consolidada del presupuesto disponible.
