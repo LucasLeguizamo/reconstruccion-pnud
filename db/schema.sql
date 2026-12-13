@@ -1927,3 +1927,31 @@ FROM values('clave String, valor_txt String, unidad String',
     ('pqr_destinatario', 'Contraloría General de la República', 'texto'),
     ('pqr_canal_url', 'https://denuncie.contraloria.gov.co:8443/sipar/', 'url'))
 WHERE clave NOT IN (SELECT clave FROM parametros WHERE emergencia_id = '*' AND version = 1);
+
+-- -----------------------------------------------------------------------------
+-- transferencias_fngrd (ADR 0018, docs/HISTORICO.md §11): el FNGRD no contrata el sismo en SECOP, transfiere. Cada fila es
+-- un acto de la UNGRD como ordenadora del gasto del FNGRD que mueve plata a un Fondo de Inversion Colectiva (FIC) de
+-- Fiduprevisora administrado por un departamento o distrito (Ley 1523 art. 80). Fuente: db/fuentes/fngrd_sismo_transferencias.csv,
+-- leida a mano de cada resolucion. fuente_url = documento donde se leyo la cifra: la propia resolucion o, si su PDF no
+-- esta en linea, la resolucion posterior que la transcribe (dice cual en sus considerandos). tipo: TRANSFERENCIA (abre el FIC), ADICION, CORRECCION (delta de una
+-- correccion de cifra). acumulado_declarado = lo que la resolucion dice que suma el FIC: la consulta 22 lo cuadra.
+-- Idempotente: ReplacingMergeTree por (resolucion, tipo); recargar el CSV no duplica.
+CREATE TABLE IF NOT EXISTS transferencias_fngrd
+(
+    resolucion           String,
+    tipo                 LowCardinality(String),
+    fecha                Date,
+    modifica             String,
+    territorio           LowCardinality(String),
+    departamento         LowCardinality(String),        -- codigo DANE de 2 digitos
+    fic                  String,
+    valor                Decimal(18, 2),
+    acumulado_declarado  Nullable(Decimal(18, 2)),
+    hogares              Nullable(UInt32),
+    cdp                  String,
+    rubro                String,                        -- '' = la resolucion leida no lo cita
+    fuente_url           String,
+    ingestado_ts         DateTime64(3, 'UTC') DEFAULT now64(3)
+)
+ENGINE = ReplacingMergeTree(ingestado_ts)
+ORDER BY (resolucion, tipo);

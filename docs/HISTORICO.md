@@ -141,7 +141,7 @@ Fracción de casos **normales** (pre-crisis) que dispararía cada regla:
 | `URGENCIA_MANIFIESTA_DL1420` | 712 | 268,7 | 712 | 268,7 |
 
 - Los 7.950 contratos nuevos suman $1,57 billones; 1.019 no tienen fecha de firma ni de inicio (todos los de Fiduprevisora menos uno: solo publican fecha de fin) y quedan `SIN_FECHA`, fuera de la línea base.
-- **El FNGRD no aparece contratando para el sismo en los datos abiertos.** La cuenta de Fiduprevisora como vocera del FNGRD (NIT 860525148, 1.011 contratos, $991.100 millones, el régimen del caso carrotanques) no tiene un solo objeto que nombre el sismo, y su último contrato termina antes de 2027 salvo 10. La cuenta «FNGRD» (NIT 900978341) tiene un contrato (vacunación, mínima cuantía). Lo que el FNGRD contrate en la subcuenta «Sismo 2026» hay que buscarlo fuera de `jbjy-vk9h` (SECOP II procesos o la fiduciaria).
+- **El FNGRD no aparece contratando para el sismo en los datos abiertos.** La cuenta de Fiduprevisora como vocera del FNGRD (NIT 860525148, 1.011 contratos, $991.100 millones, el régimen del caso carrotanques) no tiene un solo objeto que nombre el sismo. La plata del FNGRD para el sismo se movió por transferencias, no por contratos: ver §11 y ADR 0018.
 - La UNGRD contrata su funcionamiento por el Estatuto General (307 contratos `ORDINARIO`); el régimen especial es de la fiduciaria.
 - Las urgencias del sismo se parten en 712 `DL1420` (firmadas desde el 17-sep en el ámbito) y 370 ordinarias (antes del 17-sep o fuera del ámbito): las segundas necesitan acto propio de urgencia y van a control fiscal automático (Ley 80 art. 43).
 - `v_linea_base_unspsc` y la calibración (§7) siguen solo con urgencia manifiesta (`es_urgencia`): sus cifras no cambian. Los agentes C1–C5 leen `v_contratos`, que ahora incluye los contratos del SNGRD.
@@ -151,4 +151,39 @@ Fracción de casos **normales** (pre-crisis) que dispararía cada regla:
 - SECOP no publica precio unitario: la referencia externa sale solo de la TVEC (grandes superficies y acuerdos marco), que es lo que las entidades compran con el Decreto 1420/2026, no del mercado local.
 - La TVEC trunca las órdenes largas a 10 líneas («N líneas más»): esas no se leen.
 - La consulta 08 rotula la referencia externa como `SECOP` aunque venga de la TVEC (la columna `fuente` de `precios_referencia` lo dice).
+- Las transferencias del FNGRD (§11) son un CSV curado a mano de los PDF de la UNGRD: una resolución nueva hay que agregarla.
 - El ámbito es departamental; el decreto no lista los 471 municipios (remite al Reporte Situacional 36 de la UNGRD).
+
+## 11. FNGRD: la plata del sismo va por transferencias (`db/queries/22_fngrd_sismo.sql`, ADR 0018)
+
+**Hallazgo de transparencia.** Al 12-dic-2026 el FNGRD no tiene en SECOP un solo contrato, proceso ni orden de la TVEC del sismo:
+
+| Fuente | FNGRD, Fiduprevisora vocera y UNGRD desde el 10-ago |
+|---|---|
+| SECOP II contratos (`jbjy-vk9h`) | 0 del sismo |
+| SECOP II procesos (`p6dx-8zbt`) | 363 del FNGRD por $3,48 billones de precio base, 0 del sismo, 0 adjudicados. Los mayores son del Frente Frío (`9677-PPAL022`, Decreto 464): $1,32 billones a Fonvivienda (4-dic) y $974.192 millones al MEN (15-oct) |
+| SECOP I (`f789-7hwg`) | 0 |
+| TVEC (`rgxm-mmea`) | 2 órdenes del patrimonio autónomo FNGRD (software, aseo), 0 del sismo |
+| UNGRD a la Cámara, 18-oct (radicado 2026EE19247) | «no se han celebrado contratos directos, órdenes de proveeduría ni convenios de emergencia derivados del Decreto 1171 de 2026 para publicar en el SECOP II» |
+
+**Lo que sí hay: 19 resoluciones de la UNGRD** (ordenadora del gasto del FNGRD) que transfieren a 7 Fondos de Inversión Colectiva de Fiduprevisora, uno por territorio, para el apoyo económico temporal de la Res. 0765 (3 meses, 45–60 % del SMMLV por hogar). Leídas una a una, con la URL de cada cifra en `db/fuentes/fngrd_sismo_transferencias.csv`:
+
+| Territorio | FIC | Actos | Transferido | Hogares en la última adición | Control |
+|---|---|---:|---:|---:|---|
+| Risaralda | 001001067628 | 2 | $108.888.256.679,25 | 35.512 (2.º y 3.er mes) + 21.970 (1.er mes pendiente) | CUADRA |
+| Valle del Cauca | 001001067610 | 4 | $86.484.114.024,75 | 32.693 | CUADRA |
+| Santiago de Cali | 001001067586 | 3 | $65.301.752.880,00 | 20.720 | CUADRA |
+| Quindío | 001001067602 | 3 | $36.166.518.589,50 | 12.934 | CUADRA |
+| Chocó | 001001067636 | 3 | $25.094.845.913,25 | 10.052 | CUADRA |
+| Caldas | 001001067594 | 3 | $20.288.611.687,25 | 7.109 | CUADRA |
+| Cauca | 001001067800 | 1 | $1.289.541.532,50 | — | CUADRA |
+| **Total** | | **19** | **$343.513.641.306,50** | | |
+
+«CUADRA» = la suma de los actos es igual, al centavo, a lo que la última resolución dice que suma el FIC. El total coincide con los $343.515 millones que la UNGRD anunció el 11-dic al completar el tercer giro (cifras por territorio redondeadas).
+
+Hallazgos:
+
+1. **Una corrección de $60 millones.** La Res. 0769 (Valle, 27-ago) dice $5.993.466.864 en el artículo 1; la 0887 (8-oct) lo corrige a $5.933.466.864.
+2. **La subcuenta SISMO 2026 casi no se usa.** De los actos que citan rubro, solo la 0945 (Chocó, 27-oct) se carga a `6W-SISMO 2026 9677023`. Las anteriores (0769, 0774, 0889, 0898) se cargan a `6A-PPAL9677001`, con fuente «Decreto de liquidación 1477 de 2025»: presupuesto ordinario del FNGRD. El 18-oct la UNGRD dijo que a la subcuenta no se habían trasladado recursos para reconstrucción. 14 de 19 actos no citan rubro en el texto leído.
+3. **La contratación derivada es territorial.** Cada gobernación o alcaldía contrata el operador de pago (Risaralda: SuperGIROS, 74 % de cobro en el primer ciclo) y legaliza ante Fiduprevisora. Esos contratos entran por la ingesta normal si son de urgencia o de un fondo de gestión del riesgo.
+4. **La reconstrucción va por el Fondo Milagro** (Decreto Legislativo 1379, vocera Fiducoldex, NIT 830054060). En SECOP II aparece como «PATRIMONIO AUTONOMO FONDO MILAGRO»: 9 procesos (demoliciones e interventorías en Pereira y Cali, gerente, convenio con Fonvivienda), **todos con adjudicación $0**; en `jbjy-vk9h` un solo contrato (convenio 011 con Fonvivienda, $0). La prensa suma $7.225 millones en esos contratos con base en los documentos. Su manual de contratación (art. 74) permitió 20 días hábiles sin publicación previa en SECOP. No se ingesta todavía (ADR 0018, decisión 4).
