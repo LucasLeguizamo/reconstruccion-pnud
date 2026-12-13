@@ -103,8 +103,8 @@ async function Contenido({ searchParams }: { searchParams: Promise<SP> }) {
             <div>Corrida: {new Date(String(corrida.ts).replace(" ", "T") + "Z").toLocaleString("es-CO", { timeZone: "America/Bogota" })}</div>
             <div>Contratos evaluados: <span className="font-mono">{n(corrida.contratos)}</span></div>
             <p className="pt-2 text-muted-foreground">
-              Evaluación del modelo contra 29 objetos etiquetados: 28 correctos. La probabilidad ordena la cola; no prueba nada.
-              Las etiquetas aún no las confirmó un auditor.
+              La probabilidad ordena la cola; no prueba nada. La precisión del modelo contra objetos etiquetados (aún sin
+              confirmar por un auditor) está en <span className="font-mono">docs/evaluaciones/</span>.
             </p>
           </CardContent>
         </Card>
