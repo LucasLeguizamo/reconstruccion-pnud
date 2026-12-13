@@ -99,9 +99,17 @@ export function Asignar({ e, rubros, proveedores, falta, firmantes, solicitante 
   );
 }
 
-export function Presupuesto({ e, falta }: { e: string; falta: Record<"ADICION" | "REDUCCION", string | null> }) {
+export type ActorOpcion = { id: string; nombre: string; tipo: string; estado: string; compromiso: number; aportado: number };
+const cop = (n: number) => "$" + Math.round(n).toLocaleString("es-CO");
+
+// Adición o recorte del total. La adición viene de un actor (PARAMETROS §8): la compuerta solo la acepta de un actor
+// VERIFICADO y dentro de su compromiso, y sobre adicion_monto_segunda_firma pide la firma de un APROBADOR.
+export function Presupuesto({ e, falta, actores, firmantes, solicitante }: {
+  e: string; falta: Record<"ADICION" | "REDUCCION", string | null>; actores: ActorOpcion[]; firmantes: Firmante[]; solicitante: string | null;
+}) {
   const form = useRef<HTMLFormElement>(null);
   const [tipo, setTipo] = useState("REDUCCION");
+  const [firma, setFirma] = useState<{ datos: FormData; motivo: string } | null>(null);
   const recorte = tipo === "REDUCCION";
   const bloqueo = falta[recorte ? "REDUCCION" : "ADICION"];
   // La barra muestra el trabajo real: si la compuerta rechaza, el pulgar vuelve y queda el motivo en el aviso.
@@ -109,10 +117,26 @@ export function Presupuesto({ e, falta }: { e: string; falta: Record<"ADICION" |
     const f = new FormData(form.current!);
     f.set("tipo", tipo);
     const r = await presupuesto(null, f);
+    if (r?.pideFirma) {
+      setFirma({ datos: f, motivo: r.motivo });
+      throw new Error(r.motivo);
+    }
     if (r) avisar(r);
     if (!r?.aceptado) throw new Error(r?.motivo);
   }
+  async function firmar(datos: FormData) {
+    if (!firma) return;
+    const f = new FormData();
+    for (const [k, v] of firma.datos) f.set(k, v);
+    f.set("aprobador", String(datos.get("aprobador") ?? ""));
+    f.set("pin_aprobador", String(datos.get("pin_aprobador") ?? ""));
+    setFirma(null);
+    const r = await presupuesto(null, f);
+    if (r) avisar(r);
+  }
+  const otros = firmantes.filter((u) => u.id !== solicitante);
   return (
+    <>
     <form ref={form} className={panel} onSubmit={(ev) => ev.preventDefault()}>
       <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
         <h2 className="font-semibold">Cambiar el total · todos los topes se recalculan</h2>
@@ -121,6 +145,10 @@ export function Presupuesto({ e, falta }: { e: string; falta: Record<"ADICION" |
       </div>
       <input type="hidden" name="e" value={e} />
       <div className="flex flex-wrap items-end gap-3">
+        {/* key: al cambiar de recortar a adicionar, el actor sugerido cambia (quien aportó / quien tiene saldo de compromiso). */}
+        <GlassSelect key={tipo} name="actor" label={<span className={etiqueta}>{recorte ? "Actor que retira" : "Actor que aporta"}</span>} className="w-full"
+          defaultValue={(recorte ? actores.find((a) => a.aportado > 0) : actores.find((a) => a.estado === "VERIFICADO" && a.compromiso > a.aportado))?.id ?? actores[0]?.id ?? null}
+          options={actores.map((a) => ({ value: a.id, label: `${a.nombre} · ${a.estado} · aportó ${cop(a.aportado)} de ${cop(a.compromiso)}` }))} />
         <Field name="monto" className="flex flex-col gap-1.5">
           <FieldLabel className={etiqueta}>Monto (COP)</FieldLabel>
           <GlassInput size="lg" inputMode="numeric" required defaultValue="400000000" clearable={false} className="w-48 tabular-nums" />
@@ -135,10 +163,31 @@ export function Presupuesto({ e, falta }: { e: string; falta: Record<"ADICION" |
       ) : (
       <GlassSlideToConfirm key={tipo} className="mt-4 rounded-full bg-white/85" shimmer={false} size="md" resetAfter={2500} onConfirm={confirmar}
         fillClassName={recorte ? "bg-red-600 text-white" : "bg-emerald-600 text-white"}
-        pendingLabel="Recalculando topes" successLabel={recorte ? "Recorte registrado" : "Adición registrada"} errorLabel="Rechazado, ver el aviso">
+        pendingLabel="Recalculando topes" successLabel={recorte ? "Recorte registrado" : "Adición registrada"} errorLabel="Rechazado o pide firma, ver el aviso">
         {recorte ? "Desliza para recortar el total" : "Desliza para adicionar al total"}
       </GlassSlideToConfirm>
       )}
     </form>
+
+      {/* ponytail: segunda firma en el mismo equipo (usuario + PIN de demo); el servidor revalida PIN, rol y que no sea el solicitante. */}
+      <GlassDialog open={!!firma} onOpenChange={(o) => { if (!o) setFirma(null); }}>
+        <GlassDialogContent>
+          <GlassDialogTitle>Segunda firma</GlassDialogTitle>
+          <GlassDialogDescription>{firma?.motivo}. Un usuario con rol APROBADOR, distinto de quien solicita, firma con su PIN.</GlassDialogDescription>
+          <form action={firmar} className="flex flex-col gap-3">
+            <GlassSelect name="aprobador" label={<span className="text-sm font-medium">Aprobador</span>} defaultValue={otros.find((u) => u.roles.includes("APROBADOR"))?.id ?? firmantes[0]?.id ?? null}
+              options={firmantes.map((u) => ({ value: u.id, label: `${u.nombre} · ${u.roles.join(", ") || "sin rol aquí"}` }))} className="w-full" />
+            <Field name="pin_aprobador" className="flex flex-col gap-1.5">
+              <FieldLabel className="text-sm font-medium">PIN del aprobador</FieldLabel>
+              <GlassInput type="password" inputMode="numeric" autoComplete="off" required clearable={false} className="w-full" />
+            </Field>
+            <GlassDialogFooter>
+              <GlassDialogClose type="button">Cancelar</GlassDialogClose>
+              <GlassDialogClose variant="solid" type="submit">Firmar y registrar</GlassDialogClose>
+            </GlassDialogFooter>
+          </form>
+        </GlassDialogContent>
+      </GlassDialog>
+    </>
   );
 }

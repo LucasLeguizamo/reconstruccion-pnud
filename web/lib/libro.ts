@@ -5,7 +5,7 @@
 // distribuido (ClickHouse Keeper o un Postgres pequeño como dueño del cupo).
 import type { ClickHouseClient } from "@clickhouse/client";
 import { cliente } from "./ch.ts";
-import { evaluar, montoDe, rubroDe, type Alerta, type Asignacion, type Decision, type Estado, type Evento, type Factura, type Linea, type Prm, type Proveedor, type Solicitud } from "./compuerta.ts";
+import { evaluar, montoDe, rubroDe, type Actor, type Alerta, type AlertaGuardada, type Asignacion, type Decision, type Estado, type Evento, type Factura, type Linea, type Prm, type Proveedor, type Solicitud } from "./compuerta.ts";
 
 const colas = new Map<string, Promise<unknown>>();
 
@@ -20,7 +20,9 @@ export function enCola<T>(emergencia: string, fn: () => Promise<T>): Promise<T> 
 const FUERTE = { select_sequential_consistency: "1" } as const;
 const NUM = ["umbral_alerta", "umbral_critico", "umbral_bloqueo", "aprobaciones_critico", "aprobaciones_reserva",
   "aprobaciones_proveedor_alerta", "aprobaciones_sobregiro", "reserva_absorbe_reducciones_primero",
-  "monto_max_temprano", "monto_max_tardio", "dias_inscripcion_temprana", "sobreprecio_alerta", "sobreprecio_bloqueo", "tolerancia_cantidad"] as const;
+  "monto_max_temprano", "monto_max_tardio", "dias_inscripcion_temprana", "sobreprecio_alerta", "sobreprecio_bloqueo", "tolerancia_cantidad",
+  "adicion_monto_segunda_firma", "aprobaciones_adicion", "dup_tolerancia_total", "dup_ventana_dias", "dup_similitud_items",
+  "fracc_ventana_dias", "aprobaciones_fraccionamiento", "aprobaciones_resolver_alerta"] as const;
 
 async function filas<T>(c: ClickHouseClient, query: string, query_params: Record<string, unknown>) {
   const rs = await c.query({ query, query_params, format: "JSONEachRow", clickhouse_settings: FUERTE });
@@ -29,7 +31,7 @@ async function filas<T>(c: ClickHouseClient, query: string, query_params: Record
 
 export async function leerEstado(c: ClickHouseClient, emergencia_id: string): Promise<Estado> {
   const p = { e: emergencia_id };
-  const [prm, emer, cuadre, pesos, sobregiros, asignaciones, facturas] = await Promise.all([
+  const [prm, emer, cuadre, pesos, sobregiros, asignaciones, facturas, actores, aportes] = await Promise.all([
     filas<{ clave: string; v: number; t: string }>(c,
       `SELECT clave, toFloat64(argMax(valor_num, (emergencia_id != '*', vigente_desde, version))) AS v,
               argMax(valor_txt, (emergencia_id != '*', vigente_desde, version)) AS t
@@ -45,21 +47,30 @@ export async function leerEstado(c: ClickHouseClient, emergencia_id: string): Pr
     filas<{ r: string; regla_ultima: string; monto_ultimo: string }>(c,
       `SELECT rubro AS r, argMax(regla, (ts, id)) AS regla_ultima, argMax(monto, (ts, id)) AS monto_ultimo FROM eventos_libro
        WHERE emergencia_id = {e:String} AND tipo = 'SOBREGIRO' GROUP BY rubro`, p),
-    filas<{ a: string; r: string; nit: string; neto: string; fac: string; caus: string; pag: string }>(c,
+    filas<{ a: string; r: string; nit: string; fecha: string; neto: string; fac: string; caus: string; pag: string }>(c,
       `SELECT asignacion_id AS a, anyIf(rubro, tipo = 'ASIGNACION') AS r, anyIf(proveedor_nit, tipo = 'ASIGNACION') AS nit,
+              anyIf(toString(toDate(ts)), tipo = 'ASIGNACION') AS fecha,
               sumIf(monto, tipo = 'ASIGNACION') - sumIf(monto, tipo = 'LIBERACION') AS neto, sumIf(monto, tipo = 'FACTURA') AS fac,
               sumIf(monto, tipo = 'RECIBIDO') AS caus, sumIf(monto, tipo = 'PAGO') AS pag
        FROM eventos_libro WHERE emergencia_id = {e:String} AND asignacion_id != ''
          AND tipo IN ('ASIGNACION', 'LIBERACION', 'FACTURA', 'RECIBIDO', 'PAGO')
        GROUP BY asignacion_id HAVING countIf(tipo = 'ASIGNACION') > 0`, p),
     // Facturas aceptadas: la cabecera que decide D1–D3 viaja en el `detalle` del evento FACTURA (el libro es la fuente).
-    filas<{ f: string; a: string; nit: string; numero: string; cufe: string; sha: string; tot: string; caus: string; pag: string; receptores: string[] }>(c,
+    filas<{ f: string; a: string; nit: string; numero: string; cufe: string; sha: string; fecha: string; items: string[]; cargo: string;
+            tot: string; caus: string; pag: string; receptores: string[] }>(c,
       `SELECT factura_id AS f, anyIf(asignacion_id, tipo = 'FACTURA') AS a, anyIf(detalle, tipo = 'FACTURA') AS cab,
               JSONExtractString(cab, 'nit') AS nit, JSONExtractString(cab, 'numero') AS numero, JSONExtractString(cab, 'cufe') AS cufe,
-              JSONExtractString(cab, 'sha256') AS sha, sumIf(monto, tipo = 'FACTURA') AS tot, sumIf(monto, tipo = 'RECIBIDO') AS caus,
+              JSONExtractString(cab, 'sha256') AS sha, JSONExtractString(cab, 'fecha') AS fecha, JSONExtract(cab, 'items', 'Array(String)') AS items,
+              anyIf(usuario, tipo = 'FACTURA') AS cargo, sumIf(monto, tipo = 'FACTURA') AS tot, sumIf(monto, tipo = 'RECIBIDO') AS caus,
               sumIf(monto, tipo = 'PAGO') AS pag, groupUniqArrayIf(usuario, tipo = 'RECIBIDO') AS receptores
        FROM eventos_libro WHERE emergencia_id = {e:String} AND factura_id != '' AND tipo IN ('FACTURA', 'RECIBIDO', 'PAGO')
        GROUP BY factura_id HAVING countIf(tipo = 'FACTURA') > 0`, p),
+    // Actores (PARAMETROS §8): estado y compromiso vigentes; lo aportado sale del libro (ADICION − REDUCCION con su actor_id).
+    filas<{ id: string; estado: Actor["estado"]; comp: string }>(c,
+      `SELECT id, toString(estado) AS estado, compromiso_monto AS comp FROM actores FINAL WHERE emergencia_id = {e:String}`, p),
+    filas<{ id: string; ap: string }>(c,
+      `SELECT actor_id AS id, sumIf(monto, tipo = 'ADICION') - sumIf(monto, tipo = 'REDUCCION') AS ap FROM eventos_libro
+       WHERE emergencia_id = {e:String} AND actor_id != '' AND tipo IN ('ADICION', 'REDUCCION') GROUP BY actor_id`, p),
   ]);
   if (!emer.length) throw new Error(`emergencia ${emergencia_id} no existe`);
   const pv = Object.fromEntries(prm.map((r) => [r.clave, r]));
@@ -68,6 +79,7 @@ export async function leerEstado(c: ClickHouseClient, emergencia_id: string): Pr
   return {
     emergencia_id,
     declaratoria: emer[0].d,
+    hoy: new Date().toISOString().slice(0, 10),
     total: cuadre.reduce((a, r) => a + Number(r.total), 0),
     pesos: numeros(pesos[0]?.m ?? {}),
     // Pesos base: los guarda cada REPROGRAMACION en `detalle` (ADR 0005); la inicial de la semilla no los trae y vale la suya.
@@ -75,11 +87,14 @@ export async function leerEstado(c: ClickHouseClient, emergencia_id: string): Pr
     comprometido: Object.fromEntries(cuadre.filter((r) => r.rubro !== "GLOBAL").map((r) => [r.rubro, Number(r.comprometido)])),
     sobregiro_aceptado: Object.fromEntries(sobregiros.filter((x) => x.regla_ultima === "ACEPTADO").map((x) => [x.r, Number(x.monto_ultimo)])),
     asignaciones: Object.fromEntries(asignaciones.map((x): [string, Asignacion] => [x.a, {
-      rubro: x.r, proveedor_nit: x.nit, monto: Number(x.neto), facturado: Number(x.fac), causado: Number(x.caus), pagado: Number(x.pag),
+      rubro: x.r, proveedor_nit: x.nit, monto: Number(x.neto), facturado: Number(x.fac), causado: Number(x.caus), pagado: Number(x.pag), fecha: x.fecha,
     }])),
     facturas: Object.fromEntries(facturas.map((x): [string, Factura] => [x.f, {
       asignacion_id: x.a, nit: x.nit, numero: x.numero, cufe: x.cufe, sha256: x.sha, total: Number(x.tot), causado: Number(x.caus),
-      pagado: Number(x.pag), receptores: x.receptores,
+      pagado: Number(x.pag), receptores: x.receptores, fecha: x.fecha, items: x.items ?? [], cargada_por: x.cargo,
+    }])),
+    actores: Object.fromEntries(actores.map((x): [string, Actor] => [x.id, {
+      id: x.id, estado: x.estado, compromiso_monto: Number(x.comp), aportado: Number(aportes.find((y) => y.id === x.id)?.ap ?? 0),
     }])),
     prm: { ...Object.fromEntries(NUM.map((k) => [k, pv[k].v])), rubro_reserva: pv.rubro_reserva.t } as Prm,
   };
@@ -100,7 +115,8 @@ async function leerProveedor(c: ClickHouseClient, emergencia_id: string, nit: st
 
 export type Pedido = Solicitud & { emergencia_id: string; proveedor_nit?: string };
 
-// Precio techo vigente hoy por ítem (PARAMETROS §4 referencia 3). Sin techo vigente: null (SIN_REFERENCIA, no retiene).
+// Precio techo vigente hoy por ítem (PARAMETROS §4 referencia 3). Ítem fuera del catálogo activo: en_catalogo false
+// (la compuerta rechaza la factura, CATALOGO). Sin techo vigente: null (SIN_REFERENCIA, retiene el pago).
 async function conTecho(c: ClickHouseClient, lineas: Linea[]): Promise<Linea[]> {
   const cat = await filas<{ codigo: string; nombre: string; techo: string | null; responsable: string; vigente: number }>(c,
     `SELECT codigo, nombre, precio_techo AS techo, techo_responsable AS responsable,
@@ -109,7 +125,7 @@ async function conTecho(c: ClickHouseClient, lineas: Linea[]): Promise<Linea[]> 
   const m = new Map(cat.map((r) => [r.codigo, r]));
   return lineas.map((l) => {
     const r = m.get(l.item);
-    return { ...l, nombre: r?.nombre ?? l.item, techo: r?.vigente && r.techo != null ? Number(r.techo) : null,
+    return { ...l, en_catalogo: !!r, nombre: r?.nombre ?? l.item, techo: r?.vigente && r.techo != null ? Number(r.techo) : null,
       techo_fuente: r?.techo != null ? `techo del catálogo (${r.responsable || "sin responsable"})` : "SIN_REFERENCIA" };
   });
 }
@@ -122,18 +138,32 @@ async function lineasDe(c: ClickHouseClient, emergencia_id: string, factura_id: 
   return conTecho(c, r.map((x) => ({ linea: Number(x.linea), item: x.item, cantidad: Number(x.cantidad), precio_unitario: Number(x.precio) })));
 }
 
-// Completa la solicitud con lo que el servidor sabe y el cliente no decide: proveedor, techo, líneas y bloqueos abiertos.
-async function completar(c: ClickHouseClient, pedido: Pedido): Promise<Solicitud> {
+// Alertas BLOQUEA de una entidad, última versión de cada una (cualquier estado: RESUELTA libera, DESCARTADA no).
+async function alertasDe(c: ClickHouseClient, emergencia_id: string, filtro: string, params: Record<string, string>): Promise<AlertaGuardada[]> {
+  const r = await filas<AlertaGuardada & { valor: string; umbral: string }>(c,
+    `SELECT id, regla, toString(nivel) AS nivel, toString(estado) AS estado, entidad_tipo, entidad_id, valor, umbral, unidad, detalle, evidencia
+     FROM alertas FINAL WHERE emergencia_id = {e:String} AND ${filtro} ORDER BY ts, id`, { e: emergencia_id, ...params });
+  return r.map((x) => ({ ...x, valor: Number(x.valor), umbral: Number(x.umbral) }));
+}
+
+// Completa la solicitud con lo que el servidor sabe y el cliente no decide: proveedor (también al pagar, releído hoy),
+// techo, líneas, alertas de la factura y la alerta a resolver.
+async function completar(c: ClickHouseClient, pedido: Pedido, estado: Estado): Promise<Solicitud> {
   const e = pedido.emergencia_id;
   if (pedido.tipo === "ASIGNACION" && pedido.proveedor_nit) return { ...pedido, proveedor: await leerProveedor(c, e, pedido.proveedor_nit) };
   if (pedido.tipo === "FACTURA") return { ...pedido, lineas: await conTecho(c, pedido.lineas) };
   if (pedido.tipo === "RECIBIDO") return { ...pedido, lineas: await lineasDe(c, e, pedido.factura_id) };
   if (pedido.tipo === "PAGO") {
-    const bloqueos = await filas<{ regla: string; detalle: string }>(c,
-      `SELECT regla, detalle FROM alertas FINAL WHERE emergencia_id = {e:String} AND entidad_tipo = 'FACTURA' AND entidad_id = {f:String}
-         AND nivel = 'BLOQUEA' AND estado = 'ABIERTA' ORDER BY ts`, { e, f: pedido.factura_id });
-    return { ...pedido, lineas: await lineasDe(c, e, pedido.factura_id), bloqueos };
+    const nit = estado.facturas[pedido.factura_id]?.nit;
+    const [alertas, lineas, proveedor] = await Promise.all([
+      alertasDe(c, e, "entidad_tipo = 'FACTURA' AND entidad_id = {f:String} AND nivel = 'BLOQUEA'", { f: pedido.factura_id }),
+      lineasDe(c, e, pedido.factura_id),
+      nit ? leerProveedor(c, e, nit) : undefined,
+    ]);
+    return { ...pedido, lineas, alertas, proveedor };
   }
+  if (pedido.tipo === "RESOLVER_ALERTA")
+    return { ...pedido, alerta: (await alertasDe(c, e, "id = {id:String}", { id: pedido.alerta_id }))[0] };
   return pedido;
 }
 
@@ -163,7 +193,9 @@ async function guardarSoporte(c: ClickHouseClient, pedido: Pedido, ts: string) {
 async function guardarAlertas(c: ClickHouseClient, emergencia_id: string, id: string, alertas: Alerta[] = [], ts: string) {
   if (!alertas.length) return;
   await c.insert({ table: "alertas", format: "JSONEachRow", clickhouse_settings: { insert_deduplication_token: `alertas:${id}` },
-    values: alertas.map((a, i) => ({ ...a, id: `${id}:${a.regla}:${i}`, emergencia_id, evidencia: a.evidencia ?? "", version: Date.now(), ts })) });
+    // Una alerta con id es una versión nueva de una existente (resolución): mismo id, version mayor (ReplacingMergeTree).
+    values: alertas.map((a, i) => ({ ...a, id: a.id ?? `${id}:${a.regla}:${i}`, emergencia_id, evidencia: a.evidencia ?? "",
+      estado: a.estado ?? "ABIERTA", resuelta_por: a.resuelta_por ?? "", version: Date.now(), ts })) });
 }
 
 const ahora = () => new Date().toISOString().replace("T", " ").replace("Z", "");
@@ -181,7 +213,7 @@ export function registrar(pedido: Pedido, c: ClickHouseClient = cliente()): Prom
     const ts = ahora();
     await guardarSoporte(c, pedido, ts);
     const estado = await leerEstado(c, pedido.emergencia_id);
-    const d = evaluar(estado, await completar(c, pedido));
+    const d = evaluar(estado, await completar(c, pedido, estado));
     await c.insert({
       table: "eventos_libro",
       format: "JSONEachRow",
@@ -197,7 +229,7 @@ export function registrar(pedido: Pedido, c: ClickHouseClient = cliente()): Prom
 // enviar. La decisión que cuenta es la de registrar(), que vuelve a leer el estado dentro de la cola.
 export async function simular(pedido: Pedido, c: ClickHouseClient = cliente()): Promise<Decision> {
   const estado = await leerEstado(c, pedido.emergencia_id);
-  return evaluar(estado, await completar(c, pedido));
+  return evaluar(estado, await completar(c, pedido, estado));
 }
 
 // RECHAZO de una acción que no es un evento del libro (p. ej. cambiar un parámetro) por rol o separación de funciones.

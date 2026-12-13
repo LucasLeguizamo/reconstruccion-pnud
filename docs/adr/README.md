@@ -9,8 +9,8 @@ Decisiones difíciles de revertir, con su contexto y las alternativas descartada
 | [0003](0003-lectura-publica-y-api-para-agentes.md) | Lectura pública por API JSON de solo lectura, PII oculta y MCP después | Aceptada | 2026-12-12 |
 | [0004](0004-pildoras-de-video-para-la-ciudadania.md) | Píldoras de video para la ciudadanía: Claude redacta, el libro pone las cifras, COMUNICACIONES aprueba | Aceptada (demo) | 2026-12-12 |
 | [0005](0005-reserva-y-salidas-del-sobregiro.md) | Pesos base para que la reserva se recupere, recorte proporcional sin corrimiento y tres salidas del sobregiro | Aceptada | 2026-12-12 |
-| [0004](0004-reserva-y-salidas-del-sobregiro.md) | Pesos base para que la reserva se recupere, recorte proporcional sin corrimiento y tres salidas del sobregiro | Aceptada | 2026-12-12 |
-| [0006](0006-ciclo-de-pago-en-la-compuerta.md) | Factura, recibido y pago pasan por la compuerta; el pago se retiene contra el precio techo | Aceptada | 2026-12-12 |
+| [0006](0006-ciclo-de-pago-en-la-compuerta.md) | Factura, recibido y pago pasan por la compuerta; el pago se retiene contra el precio techo | Aceptada (completada por 0007) | 2026-12-12 |
+| [0007](0007-ataques-a-la-compuerta.md) | Adición con actor verificado, D4/D5 y catálogo en la compuerta, y la resolución con dos firmas como única salida de un pago retenido | Aceptada | 2026-12-12 |
 
 ## Cómo agregar una
 

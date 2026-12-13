@@ -1,10 +1,11 @@
 "use server";
 import { refresh } from "next/cache";
-import { leerEstado, registrar, registrarRechazo, simular, type Pedido } from "@/lib/libro.ts";
+import { leerEstado, registrar, type Pedido } from "@/lib/libro.ts";
 import { cliente } from "@/lib/ch.ts";
 import { PPM } from "@/lib/compuerta.ts";
-import { alertaR1, autenticar, exigir, Rechazo, type Rol, type Usuario } from "@/lib/sesion.ts";
-import { ACCION_ROL, conflictoFunciones, tieneRol } from "@/lib/permisos.ts";
+import { exigir, Rechazo, type Rol, type Usuario } from "@/lib/sesion.ts";
+import { ACCION_ROL } from "@/lib/permisos.ts";
+import { segundaFirma } from "@/lib/firma.ts";
 
 // pideFirma: la compuerta exige una firma más; la UI abre el modal de segunda firma y reenvía con aprobador + PIN.
 export type Resultado = { aceptado: boolean; regla: string; motivo: string; pideFirma?: boolean } | null;
@@ -43,32 +44,6 @@ export async function asignar(_: Resultado, f: FormData): Promise<Resultado> {
   const d = await registrar(pedido(u.id));
   refresh();
   return salida(d);
-}
-
-// Segunda firma compartida por las acciones que la pueden exigir. Devuelve null si se puede registrar; si no, el
-// resultado que va a la UI. Sin aprobador: simula y, si la compuerta pide FIRMAS, la UI abre el modal y reenvía.
-// ponytail: firma en el mismo equipo con PIN de demo. Producción: el aprobador firma desde su propia sesión
-// (OIDC Entra ID + MFA) sobre una cola de pendientes.
-async function segundaFirma(f: FormData, e: string, u: Usuario, pedido: Pedido, que: string): Promise<Resultado | null> {
-  const aprobador = texto(f.get("aprobador"));
-  if (!aprobador) {
-    const s = await simular(pedido);
-    return !s.aceptado && s.regla === "FIRMAS" ? { ...salida(s)!, pideFirma: true } : null;
-  }
-  const r1 = async (motivo: string, extra: Record<string, unknown> = {}) => {
-    await alertaR1({ emergencia_id: e, usuario: aprobador, rol: ACCION_ROL.segunda_firma, accion: "segunda firma",
-      detalle: `Segunda firma de ${aprobador} para ${que} de ${u.id} en ${e}: ${motivo}`, extra: { solicitante: u.id, ...extra } });
-    const d = await registrarRechazo(pedido, "R1", motivo);
-    refresh();
-    return salida(d);
-  };
-  const propia = conflictoFunciones({ tipo: "FIRMA", solicitante: u.id, aprobadores: [aprobador] });
-  if (propia) return r1(propia);
-  const a = await autenticar(aprobador, texto(f.get("pin_aprobador")));
-  if (!a) return r1(`PIN incorrecto para ${aprobador}`);
-  if (!tieneRol(a.roles, ACCION_ROL.segunda_firma, e))
-    return r1(`${a.id} no tiene rol ${ACCION_ROL.segunda_firma} en ${e}`, { roles: a.roles });
-  return null;
 }
 
 const conEventos = (d: { aceptado: boolean; regla: string; motivo: string; eventos: { tipo: string; motivo: string }[] }): Resultado =>
@@ -138,12 +113,16 @@ export async function presupuesto(_: Resultado, f: FormData): Promise<Resultado>
   const e = texto(f.get("e"));
   const tipo = f.get("tipo") === "REDUCCION" ? "REDUCCION" : "ADICION";
   const id = crypto.randomUUID();
+  const aprobador = texto(f.get("aprobador"));
   const pedido = (usuario: string): Pedido => ({
-    emergencia_id: e, tipo, id, monto: entero(f.get("monto")), usuario, actor_id: texto(f.get("actor")),
+    emergencia_id: e, tipo, id, monto: entero(f.get("monto")), usuario, actor_id: texto(f.get("actor")), aprobaciones: aprobador ? [aprobador] : [],
     motivo: texto(f.get("motivo")) || (tipo === "ADICION" ? "Adición" : "Recorte"),
   });
   const u = await operador(tipo === "ADICION" ? ACCION_ROL.adicion : ACCION_ROL.reduccion, e, tipo === "ADICION" ? "adición" : "reducción", pedido);
   if (!esUsuario(u)) return u;
+  // Adición sobre adicion_monto_segunda_firma: la compuerta exige otra firma (PARAMETROS §8).
+  const firma = await segundaFirma(f, e, u, pedido(u.id), tipo === "ADICION" ? "la adición" : "la reducción");
+  if (firma) return firma;
   const d = await registrar(pedido(u.id));
   refresh();
   const extra = d.eventos.filter((v) => v.tipo === "REPROGRAMACION" || v.tipo === "SOBREGIRO" || v.tipo === "DESBLOQUEO").map((v) => v.motivo);

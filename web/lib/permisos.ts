@@ -16,6 +16,7 @@ export const ACCION_ROL = {
   segunda_firma: "APROBADOR",
   validar_proveedor: "REVISOR_COMPRAS",
   cargar_factura: "REVISOR_COMPRAS",
+  resolver_alerta: "REVISOR_COMPRAS", // resolver una alerta que retiene un pago; siempre con segunda firma (ADR 0007)
   recibido: "RECEPTOR",
   pago: "PAGADOR",
   cambiar_parametros: "SUPERVISOR",

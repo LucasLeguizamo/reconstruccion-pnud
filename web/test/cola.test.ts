@@ -8,19 +8,31 @@ import { cliente } from "../lib/ch.ts";
 import { leerEstado, registrar, registrarRechazoAccion, type Pedido } from "../lib/libro.ts";
 import { pendienteDeResolver, sobregiro, tope } from "../lib/compuerta.ts";
 
-process.loadEnvFile("../.env");
+process.loadEnvFile(process.env.ENV_FILE ?? "../.env"); // ENV_FILE: worktrees sin .env propio
 const DB = "pnud_cola_test";
 execFileSync("../db/apply.sh", [DB], { stdio: "ignore" });
 const c = cliente(DB);
 after(async () => { await c.command({ query: `DROP DATABASE IF EXISTS ${DB}` }); await c.close(); });
 
 const E = "cola";
+// Actor verificado con compromiso suficiente: desde ADR 0007 una ADICION exige actor VERIFICADO y, sobre
+// adicion_monto_segunda_firma, segunda firma.
+const actor = (e: string, id = "act-gob", compromiso = 5_000_000_000, estado = "VERIFICADO") => c.command({ query:
+  `INSERT INTO actores (id, emergencia_id, nombre, tipo, compromiso_monto, estado, version) VALUES ('${id}', '${e}', 'Gobernacion', 'PUBLICO', ${compromiso}, '${estado}', 1)` });
 test("50 asignaciones simultáneas: pasan exactamente las que caben en el tope", async () => {
   await c.command({ query: `INSERT INTO emergencias (id, nombre, declaratoria_ts, version) VALUES ('${E}', 'prueba', '2026-08-10 08:00:00', 1)` });
   await c.command({ query: `INSERT INTO proveedores (emergencia_id, nit, razon_social, fecha_inscripcion, estado, vinculos, version) VALUES ('${E}', '900', 'P', '2026-08-12', 'VALIDADO', [], 1)` });
   await c.command({ query: `INSERT INTO eventos_libro (id, emergencia_id, rubro, tipo, ts, usuario, motivo, pesos) VALUES ('rep', '${E}', 'GLOBAL', 'REPROGRAMACION', '2026-08-10 09:00:00', 'u', 'inicial', map('AGUA', 200000, 'ALB', 250000, 'SAL', 200000, 'ALI', 200000, 'LOG', 100000, 'RES', 50000))` });
-  const add = await registrar({ emergencia_id: E, tipo: "ADICION", id: "add", monto: 1_000_000_000, usuario: "u", motivo: "CDP" }, c);
-  assert.ok(add.aceptado);
+  await actor(E);
+  await actor(E, "act-anun", 5_000_000_000, "ANUNCIADO");
+  // Ataque 1 del jurado contra la base real: sin actor, actor anunciado o sin segunda firma no entra presupuesto.
+  const sinActor = await registrar({ emergencia_id: E, tipo: "ADICION", id: "add-0", monto: 50_000_000_000_000, usuario: "u", motivo: "inventada" }, c);
+  assert.equal(sinActor.regla, "ACTOR");
+  assert.equal((await registrar({ emergencia_id: E, tipo: "ADICION", id: "add-1", monto: 1_000_000_000, usuario: "u", actor_id: "act-anun", motivo: "sin soporte" }, c)).regla, "ACTOR");
+  assert.equal((await registrar({ emergencia_id: E, tipo: "ADICION", id: "add-2", monto: 1_000_000_000, usuario: "u", actor_id: "act-gob", motivo: "CDP" }, c)).regla, "FIRMAS");
+  const add = await registrar({ emergencia_id: E, tipo: "ADICION", id: "add", monto: 1_000_000_000, usuario: "u", actor_id: "act-gob", aprobaciones: ["aprob1"], motivo: "CDP" }, c);
+  assert.ok(add.aceptado, add.motivo);
+  assert.equal((await leerEstado(c, E)).actores["act-gob"].aportado, 1_000_000_000, "lo aportado se relee del libro");
 
   // tope AGUA = 200 M, 10 M por asignación (= máximo temprano, 5 % del tope): caben exactamente 20.
   const pedidos: Pedido[] = Array.from({ length: 50 }, (_, i) => ({
@@ -33,7 +45,7 @@ test("50 asignaciones simultáneas: pasan exactamente las que caben en el tope",
 
   const [l] = await (await c.query({ query: `SELECT sumIf(monto, tipo = 'ASIGNACION') AS comp, countIf(tipo = 'RECHAZO') AS rech FROM eventos_libro WHERE emergencia_id = '${E}'`, format: "JSONEachRow" })).json<{ comp: string; rech: string }>();
   assert.equal(Number(l.comp), 200_000_000);
-  assert.equal(Number(l.rech), 30); // los rechazos también quedan en el libro
+  assert.equal(Number(l.rech), 30 + 3); // los rechazos también quedan en el libro (30 de cupo + 3 adiciones)
 
   const otra = await registrar(pedidos[0], c); // reintento del mismo id: no se duplica
   assert.equal(otra.repetido, true);
@@ -60,7 +72,8 @@ test("reserva y salidas del sobregiro releídas del libro: recorte → aceptar �
     assert.ok(d.aceptado, `${p.tipo}: ${d.regla} ${d.motivo}`);
     return d;
   };
-  await ok({ tipo: "ADICION", id: "r-add", monto: 2_000_000_000, usuario: "coord1", motivo: "CDP" });
+  await actor(R);
+  await ok({ tipo: "ADICION", id: "r-add", monto: 2_000_000_000, usuario: "coord1", actor_id: "act-gob", aprobaciones: ["aprob1"], motivo: "CDP" });
   // SAL al 95 % (dos firmas) en 4 asignaciones de 95 M (máximo temprano = 10 % de 400 M = 40 M → usar 38 M x 10).
   for (let i = 0; i < 10; i++)
     await ok({ tipo: "ASIGNACION", id: `r-s${i}`, rubro: "SAL", monto: 38_000_000, proveedor_nit: "900", usuario: "coord1", aprobaciones: ["aprob1"], motivo: "brigadas" });
@@ -79,7 +92,7 @@ test("reserva y salidas del sobregiro releídas del libro: recorte → aceptar �
   assert.equal(e.asignaciones["r-s0"].monto, 0);
   assert.equal(e.comprometido.SAL, 342_000_000);
 
-  await ok({ tipo: "ADICION", id: "r-add2", monto: 700_000_000, usuario: "coord1", motivo: "nuevo aporte" });
+  await ok({ tipo: "ADICION", id: "r-add2", monto: 700_000_000, usuario: "coord1", actor_id: "act-gob", aprobaciones: ["aprob1"], motivo: "nuevo aporte" });
   e = await leerEstado(c, R);
   assert.ok(e.pesos.RES > 0 && Math.abs(tope(e, "RES") - 35_000_000) <= e.total / 1_000_000, `RES recuperada: ${tope(e, "RES")}`);
   // El cuadre SQL (01) lee los mismos pesos que la compuerta.
@@ -96,9 +109,12 @@ test("ciclo de pago en la cola: misma factura dos veces a la vez → una sola pa
   await c.command({ query: `INSERT INTO catalogo_items (codigo, nombre, rubro, unidad, unspsc_code, precio_techo, techo_responsable, techo_vigente_desde, alias, embedding, version)
     VALUES ('CARPA_4P', 'Carpa familiar 4 personas', 'ALB', 'unidad', '56101500', 980000, 'compras1', '2026-01-01', [], [], 1)` });
   const reg = (p: Record<string, unknown>) => registrar({ emergencia_id: F, motivo: "prueba", ...p } as unknown as Pedido, c);
-  assert.ok((await reg({ tipo: "ADICION", id: "f-add", monto: 2_000_000_000, usuario: "coord1" })).aceptado);
+  await actor(F);
+  assert.ok((await reg({ tipo: "ADICION", id: "f-add", monto: 2_000_000_000, usuario: "coord1", actor_id: "act-gob", aprobaciones: ["aprob1"] })).aceptado);
   assert.ok((await reg({ tipo: "ASIGNACION", id: "f-a1", rubro: "ALB", monto: 50_000_000, proveedor_nit: "900100001", usuario: "coord1" })).aceptado);
-  assert.ok((await reg({ tipo: "ASIGNACION", id: "f-a2", rubro: "ALB", monto: 50_000_000, proveedor_nit: "900100001", usuario: "coord1" })).aceptado);
+  // Segunda asignación al mismo NIT y rubro en la ventana: supera el máximo por asignación sumada → D5 pide firma.
+  assert.equal((await reg({ tipo: "ASIGNACION", id: "f-a2x", rubro: "ALB", monto: 50_000_000, proveedor_nit: "900100001", usuario: "coord1" })).regla, "D5");
+  assert.ok((await reg({ tipo: "ASIGNACION", id: "f-a2", rubro: "ALB", monto: 50_000_000, proveedor_nit: "900100001", usuario: "coord1", aprobaciones: ["aprob1"] })).aceptado);
   const factura = (id: string, numero: string, cufe: string, cantidad: number, precio = 980_000, asignacion_id = "f-a1") =>
     ({ tipo: "FACTURA", id: `ev-${id}`, factura_id: id, asignacion_id, nit: "900100001", numero, cufe, fecha_emision: "2026-08-11",
        lineas: [{ linea: 1, item: "CARPA_4P", cantidad, precio_unitario: precio }], usuario: "compras1" });
@@ -131,12 +147,35 @@ test("ciclo de pago en la cola: misma factura dos veces a la vez → una sola pa
   assert.equal(sp.regla, "SOBREPRECIO");
   assert.match(sp.motivo, /Carpa familiar 4 personas a \$1\.850\.000; techo \$980\.000 \(\+89 %\)/);
 
+  // Ataque 5: la única salida es RESOLVER_ALERTA con dos firmas; quien cargó la factura no firma. RESUELTA libera.
+  const [spAl] = await sql<{ id: string }>(`SELECT id FROM alertas FINAL WHERE emergencia_id = '${F}' AND entidad_id = 'fz-1' AND regla = 'SOBREPRECIO'`);
+  const resolver = (id: string, aprobaciones: string[], motivo = "Cotización de emergencia con flete fluvial") =>
+    reg({ tipo: "RESOLVER_ALERTA", id, alerta_id: spAl.id, resolucion: "RESUELTA", usuario: "compras2", aprobaciones, motivo });
+  assert.equal((await resolver("res-0", [])).regla, "FIRMAS");
+  assert.equal((await resolver("res-1", ["compras1"])).regla, "R1");
+  const res = await resolver("res-2", ["aprob1"]);
+  assert.ok(res.aceptado, res.motivo);
+  const [v] = await sql<{ estado: string; resuelta_por: string; n: string }>(
+    `SELECT toString(argMax(estado, version)) AS estado, argMax(resuelta_por, version) AS resuelta_por, count() AS n FROM alertas WHERE id = '${spAl.id}'`);
+  assert.deepEqual([v.estado, v.resuelta_por], ["RESUELTA", "compras2,aprob1"]);
+  assert.equal((await resolver("res-3", ["aprob1"])).regla, "ALERTA", "ya resuelta");
+  // Proveedor sancionado después de la asignación: el pago se retiene aunque la alerta esté resuelta.
+  const prov = (estado: string, version: number) => c.command({ query:
+    `INSERT INTO proveedores (emergencia_id, nit, razon_social, fecha_inscripcion, estado, vinculos, version) VALUES ('${F}', '900100001', 'P', '2026-08-12', '${estado}', [], ${version})` });
+  await prov("NO_VALIDADO", 2);
+  assert.equal((await reg({ tipo: "PAGO", id: "p-4", factura_id: "fz-1", monto: 18_500_000, usuario: "pagador1" })).regla, "PROVEEDOR");
+  await prov("VALIDADO", 3);
+  const libre = await reg({ tipo: "PAGO", id: "p-5", factura_id: "fz-1", monto: 18_500_000, usuario: "pagador1" });
+  assert.ok(libre.aceptado, libre.motivo);
+  const [resol] = await sql<{ n: string }>(`SELECT count() AS n FROM eventos_libro WHERE emergencia_id = '${F}' AND tipo = 'RESOLUCION' AND factura_id = 'fz-1'`);
+  assert.equal(Number(resol.n), 1, "la resolución queda en el libro");
+
   // El cuadre SQL ve lo mismo y la consulta de integridad (13) queda en verde.
   const [cu] = await sql<{ caus: string; pag: string }>(`SELECT sum(causado) AS caus, sum(pagado) AS pag FROM cuadre_rubro WHERE emergencia_id = '${F}' AND rubro = 'ALB'`);
-  assert.deepEqual([Number(cu.caus), Number(cu.pag)], [9_800_000 + 18_500_000, 9_800_000]);
+  assert.deepEqual([Number(cu.caus), Number(cu.pag)], [9_800_000 + 18_500_000, 9_800_000 + 18_500_000]);
   const q13 = readFileSync("../db/queries/13_integridad_libro.sql", "utf8");
   const inv = await (await c.query({ query: q13, query_params: { emergencia_id: F }, format: "JSONEachRow" })).json<{ invariante: string; ok: number; entidad: string }>();
   assert.deepEqual(inv.filter((r) => !r.ok), [], "13_integridad_libro en verde");
   const [rech] = await sql<{ n: string }>(`SELECT count() AS n FROM eventos_libro WHERE emergencia_id = '${F}' AND tipo = 'RECHAZO' AND factura_id != ''`);
-  assert.equal(Number(rech.n), 1 + 5 + 1 + 1 + 1, "cada rechazo del ciclo queda en el libro colgado de su factura");
+  assert.equal(Number(rech.n), 1 + 5 + 1 + 1 + 1 + 1 + 3, "cada rechazo (D1, 5 I2, I3, R1, SOBREPRECIO, PROVEEDOR y 3 resoluciones) del ciclo queda en el libro colgado de su factura");
 });

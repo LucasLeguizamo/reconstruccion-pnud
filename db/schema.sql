@@ -68,7 +68,7 @@ CREATE TABLE IF NOT EXISTS eventos_libro
     rubro           LowCardinality(String) DEFAULT 'GLOBAL',
     tipo            Enum8('ADICION' = 1, 'REDUCCION' = 2, 'REPROGRAMACION' = 3, 'ASIGNACION' = 4,
                           'LIBERACION' = 5, 'FACTURA' = 6, 'RECIBIDO' = 7, 'PAGO' = 8,
-                          'RECHAZO' = 9, 'DESBLOQUEO' = 10, 'SOBREGIRO' = 11),
+                          'RECHAZO' = 9, 'DESBLOQUEO' = 10, 'SOBREGIRO' = 11, 'RESOLUCION' = 12),
     monto           Int64 DEFAULT 0,                 -- COP, siempre >= 0, el signo lo da el tipo
     ts              DateTime64(3, 'UTC'),            -- cuando ocurrio (lo fija la compuerta)
     insertado_ts    DateTime64(3, 'UTC') DEFAULT now64(3),
@@ -98,6 +98,11 @@ CREATE TABLE IF NOT EXISTS eventos_libro
 )
 ENGINE = MergeTree
 ORDER BY (emergencia_id, rubro, ts, id);
+
+-- RESOLUCION (ADR 0007): resolucion con dos firmas de una alerta que retiene un pago. Monto 0, no toca el cuadre.
+-- Migracion compatible para bases ya creadas: agregar un valor al final de un Enum8 solo cambia metadatos.
+ALTER TABLE eventos_libro MODIFY COLUMN tipo Enum8('ADICION' = 1, 'REDUCCION' = 2, 'REPROGRAMACION' = 3, 'ASIGNACION' = 4,
+    'LIBERACION' = 5, 'FACTURA' = 6, 'RECIBIDO' = 7, 'PAGO' = 8, 'RECHAZO' = 9, 'DESBLOQUEO' = 10, 'SOBREGIRO' = 11, 'RESOLUCION' = 12);
 
 -- -----------------------------------------------------------------------------
 -- cuadre_rubro + mv_cuadre_rubro
@@ -522,7 +527,7 @@ CREATE TABLE IF NOT EXISTS alertas
 (
     id              String,
     emergencia_id   LowCardinality(String),
-    regla           LowCardinality(String),             -- D1..D6, SOBREPRECIO, S1..S8, SOBREGIRO, C1..C5, P1 (cambio de parametro rechazado), R1 (rechazo por rol o separacion de funciones)
+    regla           LowCardinality(String),             -- D1..D6, SOBREPRECIO, SIN_REFERENCIA, S1..S8, SOBREGIRO, C1..C5, P1 (cambio de parametro rechazado), R1 (rechazo por rol o separacion de funciones)
     nivel           Enum8('INFO' = 1, 'ALERTA' = 2, 'BLOQUEA' = 3),
     entidad_tipo    LowCardinality(String),             -- FACTURA, PROVEEDOR, ASIGNACION, RUBRO
     entidad_id      String,
@@ -541,7 +546,8 @@ ENGINE = ReplacingMergeTree(version)
 ORDER BY (emergencia_id, regla, entidad_id, id);
 
 -- v_facturas_estado: estado derivado de cada factura a partir del libro y las alertas.
-CREATE VIEW IF NOT EXISTS v_facturas_estado AS
+-- pago_bloqueado: alguna alerta BLOQUEA que no esta RESUELTA (DESCARTADA tambien retiene, ADR 0007).
+CREATE OR REPLACE VIEW v_facturas_estado AS
 SELECT
     f.id AS id, f.emergencia_id AS emergencia_id, f.asignacion_id AS asignacion_id, f.nit AS nit,
     f.numero_factura AS numero_factura, f.total AS total,
@@ -563,7 +569,7 @@ LEFT JOIN
 ) AS l ON l.factura_id = f.id
 LEFT JOIN
 (
-    SELECT entidad_id, countIf(nivel = 'BLOQUEA' AND estado = 'ABIERTA') AS bloqueos_abiertos
+    SELECT entidad_id, countIf(nivel = 'BLOQUEA' AND estado != 'RESUELTA') AS bloqueos_abiertos
     FROM alertas FINAL WHERE entidad_tipo = 'FACTURA' GROUP BY entidad_id
 ) AS a ON a.entidad_id = f.id;
 
@@ -635,6 +641,8 @@ FROM values('clave String, valor_num Decimal(18, 6), valor_txt String, unidad St
     ('aprobaciones_critico', 2, '', 'firmas', '§2'),
     ('aprobaciones_reserva', 2, '', 'firmas', '§2'),
     ('aprobaciones_sobregiro', 2, '', 'firmas', '§2'),
+    ('aprobaciones_fraccionamiento', 2, '', 'firmas', '§3'),
+    ('aprobaciones_resolver_alerta', 2, '', 'firmas', '§4'),
     ('dup_tolerancia_total', 0.01, '', 'ratio', '§3'),
     ('dup_ventana_dias', 3, '', 'dias', '§3'),
     ('dup_similitud_items', 0.80, '', 'ratio', '§3'),
@@ -668,6 +676,8 @@ FROM values('clave String, valor_num Decimal(18, 6), valor_txt String, unidad St
     ('monto_max_tardio', 0.03, '', 'ratio', '§5'),
     ('tolerancia_cantidad', 0, '', 'ratio', '§6'),
     ('dias_max_sin_soporte', 15, '', 'dias', '§6'),
+    ('adicion_monto_segunda_firma', 200000000, '', 'COP', '§8'),
+    ('aprobaciones_adicion', 2, '', 'firmas', '§8'),
     ('d6_ventana_dias', 15, '', 'dias', '§9'),
     ('d6_tolerancia_necesidad', 1.10, '', 'ratio', '§9'),
     ('ia_confianza_min_campo', 0.90, '', 'ratio', '§10'),

@@ -154,6 +154,11 @@ export const AFLOJA: Afloja[] = [
   { patron: "z_*", afloja: "sube", porque: "más desviación antes de alertar o retener" },
   { patron: "score_*", afloja: "sube", porque: "más riesgo de proveedor antes de alertar o rechazar" },
   { patron: "aprobaciones_*", afloja: "baja", porque: "menos firmas para operar" },
+  { patron: "adicion_monto_segunda_firma", afloja: "sube", porque: "adiciones más grandes con una sola firma" },
+  { patron: "dup_similitud_items", afloja: "sube", porque: "menos facturas casi duplicadas retenidas" },
+  { patron: "dup_tolerancia_total", afloja: "baja", porque: "menos facturas casi duplicadas retenidas" },
+  { patron: "dup_ventana_dias", afloja: "baja", porque: "menos facturas casi duplicadas retenidas" },
+  { patron: "fracc_ventana_dias", afloja: "baja", porque: "menos asignaciones fraccionadas con segunda firma" },
 ];
 // Y además, sin importar la dirección: un cambio que deja umbral_critico = umbral_bloqueo (desaparece el tramo CRITICO).
 export const IGUALDAD_AFLOJA = { a: "umbral_critico", b: "umbral_bloqueo" } as const;
