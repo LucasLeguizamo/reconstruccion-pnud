@@ -50,3 +50,12 @@ test("métricas: un par no comparable aceptado cuenta como error grave", () => {
   assert.equal(m.atributos.especificacion.aciertos, 0);
   assert.equal(m.fallos.length, 1);
 });
+
+test("evaluarComparabilidad: siempre OBSERVACION y sin efecto operativo; la recomendación sale del código", async () => {
+  const falso = (async () => ({ modelo_pedido: "m", modelo: "m", answers: { ...todos("COINCIDE"), modalidad: ans("DIFIERE") }, usage: { input_tokens: 1, output_tokens: 1 }, latencia_ms: 1 })) as never;
+  const { evaluarComparabilidad } = await import("../lib/jev/comparabilidad.ts");
+  const r = await evaluarComparabilidad({ a: { descripcion: "x" }, b: { descripcion: "x" } }, { preguntar: falso });
+  assert.equal(r.modo, "OBSERVACION");
+  assert.equal(r.efecto_operativo, "NINGUNO");
+  assert.equal(r.recomendacion, "NO_COMPARABLE");
+});

@@ -30,6 +30,7 @@ Hackathon PNUD × ClickHouse, reto "Reconstrucción". Leé `README.md`, `docs/PL
 | Contextos y lenguaje del dominio (libro, rubro, cupo) | `domain-driven-design`, `mattpocock-skills:domain-modeling` |
 | Contratos de API y server actions | `api-and-interface-design` |
 | Registrar decisiones (ADR en `docs/adr/`) | `architecture-decision-records` |
+| Juicios semánticos con Jev (preguntas, arnés, herramienta de agente) | `jev` (en `.claude/skills/jev/`) |
 
 ## Router de tareas → agente
 
@@ -43,6 +44,7 @@ Definiciones en `.claude/agents/<agente>.md` (frontmatter + prompt); otras herra
 | Reglas de contratación de emergencia, SECOP, RUES, CUFE, lenguaje PNUD | `procurement-expert` |
 | Datos semilla, ingesta de datos abiertos | `data-seeder` |
 | Guion, pitch, UI de la demo | `demo-director` |
+| Preguntas a Jev, corpus, arnés de evaluación, conectar Jev a un agente | `jev-evaluator` |
 | Revisión contra la rúbrica antes de cada entrega | `jury-simulator` |
 
 Tareas independientes en paralelo. `jury-simulator` al final de cada fase es obligatorio.

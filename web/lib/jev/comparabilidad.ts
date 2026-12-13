@@ -85,3 +85,20 @@ export function composicion(
   if (difiere.length) return { recomendacion: "NO_COMPARABLE", motivos: difiere.map((x) => `${x.at}: difiere`) };
   return { recomendacion: "CANDIDATO_COMPARABLE", motivos: ["todos los atributos coinciden; requiere confirmación humana"] };
 }
+
+// Cuerpo de la herramienta del especialista `comparabilidad` (docs/AGENTES.md, Eve) y de cualquier ruta de servidor:
+// un par → respuestas por atributo + recomendación compuesta en código. Siempre OBSERVACION, sin efecto operativo.
+// ponytail: sin persistencia todavía (jev_evaluacion_eventos de JEV.md); agregarla antes de mostrarla en la app.
+export async function evaluarComparabilidad(par: Par, deps: { preguntar?: typeof import("./client.ts").preguntar } = {}) {
+  const preguntar = deps.preguntar ?? (await import("./client.ts")).preguntar;
+  const r = await preguntar(estado(par), PREGUNTAS);
+  const respuestas = r.answers as Record<Atributo, RespuestaChoice>;
+  return {
+    modo: "OBSERVACION" as const,
+    efecto_operativo: "NINGUNO" as const,
+    ...composicion(respuestas),
+    respuestas,
+    modelo: r.modelo,
+    preguntas: VERSION_PREGUNTAS,
+  };
+}
