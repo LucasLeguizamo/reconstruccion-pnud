@@ -8,6 +8,7 @@
 //   node scripts/auditoria.ts reputacion --presupuesto 5000                   (db/reputacion.sh, ADR 0023)
 //   node scripts/auditoria.ts reputacion --presupuesto 15000 --motivo reputacion-pn-2026-12 --pn [--antecedentes procuraduria]
 //     [--supersociedades] [--estimar]   (ADR 0034: corrida nombrada con presupuesto propio, persona natural de A32, Supersociedades)
+//   node scripts/auditoria.ts historico --presupuesto 20000 [--hilos 6] [--evaluar]     (contratistas de antes del sismo, ADR 0035)
 // Lee ../.env o $ENV_FILE; PNUD_DB elige la base (por defecto pnud).
 import { resolve } from "node:path";
 
@@ -22,9 +23,9 @@ const opt = (k: string) => { const i = args.indexOf(`--${k}`); return i >= 0 ? N
 const optTxt = (k: string) => { const i = args.indexOf(`--${k}`); return i >= 0 ? String(args[i + 1] ?? "") : undefined; };
 const flag = (k: string) => args.includes(`--${k}`);
 const presupuesto = opt("presupuesto") ?? 0;
-if (cmd !== "modificaciones" && cmd !== "proveedores" && cmd !== "nuevos" && cmd !== "reputacion" || !(presupuesto > 0)) {
-  console.error("uso: node scripts/auditoria.ts modificaciones|proveedores|nuevos|reputacion --presupuesto N [...]"); process.exit(2);
+if (cmd !== "modificaciones" && cmd !== "proveedores" && cmd !== "nuevos" && cmd !== "reputacion" && cmd !== "historico" || !(presupuesto > 0)) {
+  console.error("uso: node scripts/auditoria.ts modificaciones|proveedores|nuevos|reputacion|historico --presupuesto N [...]"); process.exit(2);
 }
 await auditarConCroma(cmd, { presupuesto, top: opt("top"), procuraduria: opt("procuraduria"), porContrato: opt("por-contrato"),
   motivo: optTxt("motivo"), pn: flag("pn"), antecedentes: optTxt("antecedentes") === "procuraduria" ? "procuraduria" : "completo",
-  supersociedades: flag("supersociedades"), estimar: flag("estimar") });
+  supersociedades: flag("supersociedades"), estimar: flag("estimar"), evaluar: flag("evaluar"), hilos: opt("hilos") });

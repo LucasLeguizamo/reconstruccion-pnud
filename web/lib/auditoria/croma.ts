@@ -23,7 +23,11 @@ import { evaluarSenales, decidir, ruta, PERFIL, RUES, type Perfil, type Rues, ty
 import * as rep from "../croma/reputacion.ts";
 import type * as RepT from "../croma/reputacion.ts";
 
-export type ModoCroma = "modificaciones" | "proveedores" | "nuevos" | "reputacion";
+// Histórico (ADR 0035): motivo del ledger por defecto y reintentos ante errores de red (operativos, no de dominio).
+export const MOTIVO_HISTORICO = "reputacion-historico-2026-12";
+const REINTENTOS_RED = 8;
+
+export type ModoCroma = "modificaciones" | "proveedores" | "nuevos" | "reputacion" | "historico";
 export type OpcCroma = {
   /** Créditos que esta corrida puede gastar; > 0 (con 0 no se llama: el que llama omite el paso). */
   presupuesto: number;
@@ -38,6 +42,10 @@ export type OpcCroma = {
   supersociedades?: boolean;
   /** reputacion: solo calcula el costo contra la caché; no llama a Croma ni escribe. */
   estimar?: boolean;
+  /** historico: después de enriquecer, evaluar desde la caché y escribir proveedores (0 créditos). Sin esto solo enriquece. */
+  evaluar?: boolean;
+  /** historico: contratistas que se consultan a la vez (las fuentes live tardan). */
+  hilos?: number;
   /** Cliente de ClickHouse; si falta se crea uno y se cierra al final. */
   cliente?: ClickHouseClient;
   log?: (linea: string) => void;
@@ -68,6 +76,7 @@ export async function auditarConCroma(cmd: ModoCroma, o: OpcCroma): Promise<{ ga
   // croma_creditos_tope_demo (tope de la demo en vivo, §11): el tope de cuenta que ve consultar() es lo gastado hoy en la
   // cuenta más ese presupuesto. Caché con aud_reputacion_cache_ttl_horas: una corrida del ciclo no repaga lo de la semana.
   const esReputacion = cmd === "reputacion";
+  const esHistorico = cmd === "historico";
   let topeCuenta = num("croma_creditos_tope_demo");
   let limite = presupuesto;
   if (esReputacion) {
@@ -79,18 +88,48 @@ export async function auditarConCroma(cmd: ModoCroma, o: OpcCroma): Promise<{ ga
     topeCuenta = (await creditosGastados(c)) + limite;
     log(`reputación (${motivoRep}): --presupuesto ${presupuesto}; ${clave} ${num(clave)}, gastado antes ${g.s}; este proceso puede gastar ${limite}`);
   }
-  const ttl = esReputacion ? num("aud_reputacion_cache_ttl_horas") : num("croma_cache_ttl_horas");
+  // Tope duro aud_reputacion_historico_croma_presupuesto, contado sobre el ledger con el motivo de la corrida (todas las
+  // corridas, también las interrumpidas): este proceso gasta lo menor entre --presupuesto y lo que queda.
+  if (esHistorico) {
+    const m = o.motivo ?? MOTIVO_HISTORICO;
+    const [g] = await q<{ s: number }>(`SELECT toFloat64(sum(creditos)) AS s FROM croma_llamadas WHERE motivo LIKE {m:String}`, { m: `${m}%` });
+    limite = Math.min(presupuesto, Math.max(0, num("aud_reputacion_historico_croma_presupuesto") - g.s));
+    topeCuenta = (await creditosGastados(c)) + limite;
+    log(`histórico: --presupuesto ${presupuesto}; aud_reputacion_historico_croma_presupuesto ${num("aud_reputacion_historico_croma_presupuesto")}, gastado antes con motivo ${m} ${g.s}; este proceso puede gastar ${limite}`);
+  }
+  const ttl = esReputacion || esHistorico ? num("aud_reputacion_cache_ttl_horas") : num("croma_cache_ttl_horas");
   const ctx = (motivo: string) => ({ emergencia_id: E, motivo, ttl_horas: ttl, tope: topeCuenta });
   let soloCache = false; // fase de evaluación de la reputación: todo sale de croma_cache, no se llama a la red
+  // 402 (sin créditos): terminal para todo el proceso (skill croma, regla 9). Las fases lo miran y paran donde van.
+  let agotado = false;
+  // Errores de red (ENOTFOUND, la red se cae): reintento con espera creciente; los fallidos no cobran y todo es idempotente.
+  const deRed = (m: string) => /no respondió|ENOTFOUND|EAI_AGAIN|ECONNRESET|ECONNREFUSED|ETIMEDOUT|fetch failed|socket|timeout/i.test(m);
+  const espera = (ms: number) => new Promise((r) => setTimeout(r, ms));
+  async function consultarConReintento<T>(endpoint: string, body: Record<string, unknown>, cx: ReturnType<typeof ctx>) {
+    for (let intento = 0; ; intento++) {
+      try {
+        const r = await consultar<T>(c, endpoint, body, cx);
+        if (r.ok || !deRed(r.motivo) || intento >= REINTENTOS_RED || !esHistorico) return r;
+        log(`  · ${r.motivo}; reintento ${intento + 1} de ${REINTENTOS_RED}`);
+      } catch (err) { // ClickHouse sin red: también se reintenta
+        if (!deRed(String((err as Error).message)) || intento >= REINTENTOS_RED || !esHistorico) throw err;
+        log(`  · ClickHouse: ${(err as Error).message}; reintento ${intento + 1} de ${REINTENTOS_RED}`);
+      }
+      await espera(Math.min(120_000, 5_000 * 2 ** intento));
+    }
+  }
   // Una llamada con presupuesto duro de este proceso. null = no se llamó (tope) o falló; el motivo va a consola y ledger.
-  async function llamar<T>(endpoint: string, body: Record<string, unknown>, motivo: string): Promise<T | null> {
+  // soloCacheAqui: esta llamada solo lee la caché (histórico, que corre en varios hilos y no puede usar el soloCache global).
+  // acc: suma aquí los créditos de esta llamada (el embudo de un contratista lleva su cuenta para la reserva del histórico).
+  async function llamar<T>(endpoint: string, body: Record<string, unknown>, motivo: string, soloCacheAqui = false, acc?: { n: number }): Promise<T | null> {
     const costo = cost(ruta(endpoint), body);
     // Sin presupuesto para la red igual se lee la caché: con tope 0, consultar() solo responde desde croma_cache.
-    const sinRed = soloCache || estimar || gastado + costo > limite;
-    const r = await consultar<T>(c, endpoint, body, sinRed ? { ...ctx(motivo), tope: 0 } : ctx(motivo));
-    if (!r.ok && sinRed) { if (!soloCache) log(`  · tope del proceso: van ${gastado} de ${limite} cr.; ${endpoint} cuesta ${costo} y no está en caché; no se llama`); return null; }
-    if (!r.ok) { log(`  · ${r.motivo}`); return null; }
+    const sinRed = soloCache || soloCacheAqui || estimar || agotado || gastado + costo > limite;
+    const r = await consultarConReintento<T>(endpoint, body, sinRed ? { ...ctx(motivo), tope: 0 } : ctx(motivo));
+    if (!r.ok && sinRed) { if (!soloCache && !soloCacheAqui) log(`  · tope del proceso: van ${gastado} de ${limite} cr.; ${endpoint} cuesta ${costo} y no está en caché; no se llama`); return null; }
+    if (!r.ok) { if (/\(402\)/.test(r.motivo)) agotado = true; log(`  · ${r.motivo}`); return null; }
     gastado += r.creditos;
+    if (acc) acc.n += r.creditos;
     // Las respuestas que cargó db/auditoria/cargar_croma.sh (análisis R1-R5) están guardadas con el sobre {data: …} de la API.
     const d = r.data as unknown as Record<string, unknown> | null;
     return (d && typeof d === "object" && "data" in d && typeof d.data === "object" && !("found" in d) && !("total" in d) ? d.data : r.data) as T;
@@ -101,6 +140,7 @@ export async function auditarConCroma(cmd: ModoCroma, o: OpcCroma): Promise<{ ga
   try {
     if (cmd === "modificaciones") await modificaciones();
     else if (cmd === "reputacion") await reputacion();
+    else if (cmd === "historico") await historico();
     else if (cmd === "nuevos") await proveedores(await topProveedores(1_000_000, true), { procuraduria: o.procuraduria ?? 0, extras: false, motivo: "auditoria proveedor", soloNuevos: true });
     else await proveedores(await topProveedores(o.top ?? 20), { procuraduria: o.procuraduria ?? 5, extras: false, motivo: "auditoria proveedor", soloNuevos: false });
     log(`créditos gastados por este proceso: ${gastado} de ${limite}`);
@@ -161,7 +201,9 @@ export async function auditarConCroma(cmd: ModoCroma, o: OpcCroma): Promise<{ ga
   //   procuraduria/disciplinary-records (10, document_type NIT) a los K primeros → S8.
   // S5 = mismo representante legal (hash del documento de RUES) entre los auditados. S6 = participación en el valor de su
   // rubro sugerido en la crisis > s6_concentracion.
-  type Fila = { nit: string; razon_social: string; n: string; valor: string; rubros: string[]; max_contrato: string; part_rubro: number; rubro_top: string };
+  // doc: el NIT normalizado para Croma cuando SECOP lo publica con guion o puntos (histórico, ADR 0035); nit queda como en
+  // contratos_observados, que es con lo que las reglas cruzan proveedores.
+  type Fila = { nit: string; doc?: string; razon_social: string; n: string; valor: string; rubros: string[]; max_contrato: string; part_rubro: number; rubro_top: string };
 
   // Contratistas de la crisis (persona jurídica, contrato apto) por valor firmado en la crisis, de mayor a menor. Solo NIT
   // con forma de NIT de persona jurídica (9 dígitos que empiezan por 8 o 9, con o sin DV): SECOP marca como jurídicas a
@@ -182,7 +224,8 @@ export async function auditarConCroma(cmd: ModoCroma, o: OpcCroma): Promise<{ ga
       { n, nuevos: soloNuevos, perfil: PERFIL });
   }
 
-  type Opc = { procuraduria: number; extras: boolean; motivo: string; soloNuevos: boolean };
+  // historico: contratistas que solo firmaron antes del sismo (ADR 0035). S4, S5 y S6 miden la crisis: no aplican.
+  type Opc = { procuraduria: number; extras: boolean; motivo: string; soloNuevos: boolean; historico?: boolean };
   async function proveedores(top: Fila[], o: Opc) {
     const ciiu = await q<{ division: string; rubro: string }>("SELECT division, rubro FROM ciiu_rubro FINAL");
     const nProc = o.procuraduria;
@@ -207,11 +250,12 @@ export async function auditarConCroma(cmd: ModoCroma, o: OpcCroma): Promise<{ ga
         }
       }
       log(`${i + 1}. ${f.nit} ${f.razon_social}: ${f.n} contratos, $${Number(f.valor).toLocaleString("es-CO")}`);
+      const id = f.doc ?? rep.nitConsulta(f.nit);
       const perfil = await llamar<Perfil & { as_contractor?: { largest_contracts?: { value_with_additions?: number; sign_date?: string; id?: string }[] } }>(
-        PERFIL, { document: rep.nitConsulta(f.nit), per_section: 25 }, `${o.motivo} ${f.nit}`);
+        PERFIL, { document: id, per_section: 25 }, `${o.motivo} ${f.nit}`);
       if (!perfil) { log("  sin perfil SECOP: se detiene el embudo para este NIT"); continue; }
       // NIT de 10 dígitos que termina en el dígito de verificación (SECOP lo publica pegado): RUES y Procuraduría van sin él.
-      const doc = rep.sinDv(f.nit);
+      const doc = rep.sinDv(id);
       const rues = sinMatricula ? null : await llamar<Rues & { entity?: { primary_activity?: { code?: string | null } | null; secondary_activity?: { code?: string | null } | null } }>(
         RUES, { document_number: doc }, `${o.motivo} ${f.nit}`);
       const proc = i < nProc ? await llamar<{ found?: boolean; has_records?: boolean; verdict?: string; summary?: string }>(
@@ -222,7 +266,7 @@ export async function auditarConCroma(cmd: ModoCroma, o: OpcCroma): Promise<{ ga
       const prop = o.extras ? await llamar<RepT.Propiedad>(rep.PROPIEDAD, { document_number: doc }, `${o.motivo} ${f.nit}`) : null;
       const sanNit = o.extras ? await llamar<RepT.Sanciones>(rep.SANCIONES, { provider_document: doc, per_page: 100 }, `${o.motivo} ${f.nit}`) : null;
       if (o.extras) await llamar(rep.INSOLVENCIA, { document_number: doc, per_page: 20 }, `${o.motivo} ${f.nit}`);
-      const cedula = o.extras ? rep.cedulaRepresentante(f.nit, rues, prop, perfil) : null;
+      const cedula = o.extras ? rep.cedulaRepresentante(id, rues, prop, perfil) : null;
       const sanRep = cedula ? await llamar<RepT.Sanciones>(rep.SANCIONES, { provider_document: cedula, per_page: 100 }, `${o.motivo} ${f.nit} (representante)`) : null;
       const fiscal = cedula ? await llamar<RepT.Fiscal>(rep.CONTRALORIA, { document_number: cedula, document_type: "CC" }, `${o.motivo} ${f.nit} (representante)`) : null;
       const disc = cedula ? await llamar<RepT.Disciplinario>(rep.PROCURADURIA, { document_number: cedula, document_type: "CC" }, `${o.motivo} ${f.nit} (representante)`) : null;
@@ -243,7 +287,7 @@ export async function auditarConCroma(cmd: ModoCroma, o: OpcCroma): Promise<{ ga
       const divs = [rues?.entity?.primary_activity?.code, rues?.entity?.secondary_activity?.code].filter(Boolean).map((x) => String(x).slice(0, 2));
       const rubrosResp = f.rubros.filter((r) => r !== "OTRO");
       if (!rues?.found || !divs.length) s.S2 = noAplica("S2", "sin CIIU de RUES");
-      else if (!rubrosResp.length) s.S2 = noAplica("S2", "sus contratos de la crisis no caen en un rubro de respuesta (todos OTRO; ver H5)");
+      else if (!rubrosResp.length) s.S2 = noAplica("S2", o.historico ? "sus contratos no caen en un rubro de respuesta (todos OTRO; ver H5)" : "sus contratos de la crisis no caen en un rubro de respuesta (todos OTRO; ver H5)");
       else {
         const ok = ciiu.some((x) => divs.includes(x.division) && rubrosResp.includes(x.rubro));
         s.S2 = { ...s.S2, evaluada: true, disparada: !ok, puntos: ok ? 0 : num("s2_puntos"), valor: `CIIU ${divs.join(", ")}`, umbral: `compatible con ${rubrosResp.join(", ")} (ciiu_rubro)`,
@@ -265,7 +309,8 @@ export async function auditarConCroma(cmd: ModoCroma, o: OpcCroma): Promise<{ ga
       const previos = (perfil.as_contractor?.largest_contracts ?? []).filter((x) => x.sign_date && x.sign_date < txt("aud_inicio_crisis"));
       const maxPrevio = Math.max(0, ...previos.map((x) => Number(x.value_with_additions ?? 0)));
       const maxCrisis = Number(f.max_contrato);
-      if (!previos.length) s.S4 = noAplica("S4", "sin contratos previos a la crisis entre los 25 mayores de SECOP (ver S3)");
+      if (o.historico) s.S4 = noAplica("S4", "contratista sin contratos en la crisis: no hay contrato de la crisis que comparar con su historial");
+      else if (!previos.length) s.S4 = noAplica("S4", "sin contratos previos a la crisis entre los 25 mayores de SECOP (ver S3)");
       else {
         const d = maxCrisis > num("aud_experiencia_multiplo") * maxPrevio;
         s.S4 = { ...s.S4, evaluada: true, disparada: d, puntos: d ? num("s4_puntos") : 0, valor: `$${maxCrisis.toLocaleString("es-CO")}`,
@@ -275,7 +320,8 @@ export async function auditarConCroma(cmd: ModoCroma, o: OpcCroma): Promise<{ ga
       }
       // S6: participación en el valor del rubro sugerido en la crisis.
       const part = Number(f.part_rubro || 0);
-      if (!rubrosResp.length) s.S6 = noAplica("S6", "sin rubro de respuesta (todos OTRO)");
+      if (o.historico) s.S6 = noAplica("S6", "contratista sin contratos en la crisis: no tiene participación en un rubro de la crisis");
+      else if (!rubrosResp.length) s.S6 = noAplica("S6", "sin rubro de respuesta (todos OTRO)");
       else {
         const d = part > num("s6_concentracion");
         s.S6 = { ...s.S6, evaluada: true, disparada: d, puntos: d ? num("s6_puntos") : 0, valor: `${(100 * part).toFixed(1)} %`, umbral: `> ${100 * num("s6_concentracion")} %`,
@@ -300,7 +346,7 @@ export async function auditarConCroma(cmd: ModoCroma, o: OpcCroma): Promise<{ ga
       }
       // Representantes legales (cualquier rol «Representante» de RUES; el revisor fiscal no cuenta), por hash.
       const repHash = (rues?.related_parties ?? []).filter((r) => r.document_number && /representante/i.test(r.role ?? "")).map((r) => createHash("sha256").update(String(r.document_number).replace(/\D/g, "")).digest("hex"));
-      const claves = rep.clavesVinculo(f.nit, rues, prop, perfil, socioMin);
+      const claves = rep.clavesVinculo(id, rues, prop, perfil, socioMin);
       evals.push({ f, senales: ["S1", "S2", "S3", "S4", "S5", "S6", "S7", "S8"].map((k) => s[k]), repHash, claves, ruesEnt: rues?.found ? rues.entity ?? null : null, sinMatricula });
     }
 
@@ -308,6 +354,12 @@ export async function auditarConCroma(cmd: ModoCroma, o: OpcCroma): Promise<{ ga
     // S5 entre los auditados. Reputación: representante legal, socio, teléfono o domicilio compartidos (reputacion.vinculos).
     const vin = o.extras ? rep.vinculos(evals.map((e) => ({ nit: e.f.nit, claves: e.claves, asociativa: e.sinMatricula }))) : null;
     for (const ev of evals) {
+      if (o.historico) {
+        const i = ev.senales.findIndex((x) => x.codigo === "S5");
+        ev.senales[i] = { ...ev.senales[i], evaluada: false, disparada: false, puntos: 0, fuente: "NO_EVALUADA", croma_endpoint: "",
+          detalle: "No aplica: los vínculos de A16 se comparan entre contratistas de la crisis (ADR 0023); este contratista solo firmó antes del sismo. Sus representantes y socios quedan en croma_cache" };
+        continue;
+      }
       if (vin) {
         const vs = vin.get(ev.f.nit) ?? [];
         const i = ev.senales.findIndex((x) => x.codigo === "S5");
@@ -492,6 +544,118 @@ export async function auditarConCroma(cmd: ModoCroma, o: OpcCroma): Promise<{ ga
         con_sanciones: san ? 1 : 0, con_fiscal: fiscal ? 1 : 0, con_disciplinario: disc ? 1 : 0, antecedentes: ant.length,
         fuente: ant[0]?.fuente ?? "", croma_endpoint: ant[0]?.endpoint ?? "", detalle: rep.detalleContratista(ant, { san, fiscal, disc }), motivo: mot, ts }] });
       log(`  ${p.id_contrato} ($${Number(p.valor_txt).toLocaleString("es-CO")}): ${ant.length ? `${ant.length} antecedentes (${ant.map((x) => x.fuente).join(", ")})` : "sin antecedentes en firme"}; ${gastado} cr.`);
+    }
+  }
+
+  // ---------------------------------------------------------------------------------------------------------------
+  // Contratistas históricos (ADR 0035): los que solo firmaron antes del sismo o sin fecha (crisis_estado PRE_CRISIS y
+  // SIN_FECHA) y nunca firmaron en la crisis (esos los cubre reputacion()). Solo empresas (NIT de sociedad, normalizado sin
+  // guion ni puntos): las aud_reputacion_historico_top_empresas mayores por valor histórico, de mayor a menor. Las ya
+  // auditadas o con perfil en croma_cache por otra corrida cuentan como cubiertas; lo que trajo esta corrida (su motivo)
+  // sigue: reanudar es gratis. Personas naturales no (Ley 1581, decisión del usuario).
+  //   1. por empresa, el embudo completo de reputacion(): base (14 cr.) y antecedentes de la cédula del representante legal
+  //      (21 cr.), antes de pasar a la siguiente. Varios hilos; antes de cada empresa se reserva su embudo contra el tope.
+  //   2. con evaluar: proveedores() desde la caché (0 cr.) para las empresas con base completa; S4, S5 y S6 no aplican.
+  // Para en el primer 402 o al tope del proceso, y lo dice.
+  async function historico() {
+    const M = o.motivo ?? MOTIVO_HISTORICO;
+    const enCache = async (endpoint: string, body: Record<string, unknown>) => {
+      const r = await q<{ n: string }>(`SELECT toString(count()) AS n FROM croma_cache WHERE endpoint = {e:String} AND request_hash = {h:String}
+        AND status_code = 200 AND ts >= now64(3) - toIntervalSecond({ttl:UInt32})`, { e: endpoint, h: keyOf(ruta(endpoint), body), ttl: Math.round(ttl * 3600) });
+      return Number(r[0].n) > 0;
+    };
+    const costoDe = async (xs: [string, Record<string, unknown>][]) => {
+      let t = 0;
+      for (const [e, b] of xs) if (!(await enCache(e, b))) t += cost(ruta(e), b);
+      return t;
+    };
+    const leer = <T>(e: string, b: Record<string, unknown>, motivo: string) => llamar<T>(e, b, motivo, true);
+    const antecedentesCedula = (cedula: string): [string, Record<string, unknown>][] => [[rep.SANCIONES, { provider_document: cedula, per_page: 100 }],
+      [rep.CONTRALORIA, { document_number: cedula, document_type: "CC" }], [rep.PROCURADURIA, { document_number: cedula, document_type: "CC" }]];
+    const ANT = 21; // estimado de antecedentes por cédula (1 + 10 + 10) para no empezar un embudo que no cabe
+    const cop = (x: string | number) => `$${Number(x).toLocaleString("es-CO")}`;
+
+    // Empresas. doc: sin puntos; con guion, lo de antes del guion (el DV); 10 dígitos que empiezan por 8 o 9 se dejan como
+    // los publica SECOP (el perfil los acepta así y reputacion() los consulta igual). Universo: las
+    // aud_reputacion_historico_top_empresas mayores por valor histórico; las que ya estaban auditadas o en croma_cache por otra
+    // corrida cuentan como cubiertas y no se consultan.
+    const top = num("aud_reputacion_historico_top_empresas");
+    const universo = await q<Fila & { cubierta: number }>(
+      `WITH replaceRegexpAll(if(position(proveedor_id, '-') > 0, splitByChar('-', proveedor_id)[1], proveedor_id), '[^0-9]', '') AS d,
+            crisis AS (SELECT DISTINCT proveedor_id FROM v_contratos_std WHERE es_crisis),
+            mios AS (SELECT DISTINCT request_hash FROM croma_llamadas WHERE motivo LIKE {m:String} AND cache_hit = 0 AND status_code = 200),
+            otros AS (SELECT DISTINCT JSONExtractString(request_json, 'document') AS doc FROM croma_cache
+                      WHERE endpoint = {perfil:String} AND request_hash NOT IN (SELECT request_hash FROM mios))
+       SELECT proveedor_id AS nit, any(d) AS doc, any(proveedor) AS razon_social, toString(count()) AS n, toString(sum(v.valor)) AS valor,
+              groupUniqArray(rubro_sugerido) AS rubros, '0' AS max_contrato, toFloat64(0) AS part_rubro, '' AS rubro_top,
+              toUInt8(proveedor_id IN (SELECT nit FROM proveedores FINAL WHERE emergencia_id = 'auditoria')
+                      OR any(d) IN (SELECT doc FROM otros) OR substring(any(d), 1, 9) IN (SELECT doc FROM otros)) AS cubierta
+       FROM v_contratos_std AS v
+       WHERE crisis_estado IN ('PRE_CRISIS', 'SIN_FECHA') AND persona_natural_efectiva = 0 AND match(d, '^[89][0-9]{8,9}$')
+         AND proveedor_id NOT IN (SELECT proveedor_id FROM crisis)
+       GROUP BY proveedor_id ORDER BY sum(v.valor) DESC LIMIT {top:UInt32}`, { m: `${M}%`, perfil: PERFIL, top });
+    const empresas: Fila[] = universo.filter((f) => !f.cubierta);
+    log(`las ${top} mayores empresas históricas: ${universo.length - empresas.length} ya cubiertas por otra corrida; ${empresas.length} por consultar (${cop(empresas.reduce((a, f) => a + Number(f.valor), 0))})`);
+
+    const completos: Fila[] = [];
+    let conAntecedentes = 0;
+    let corte = "";
+    // Hilos: las fuentes live (RUES, Contraloría, Procuraduría) tardan decenas de segundos; varios contratistas a la vez, cada
+    // uno con su embudo completo, tomados en orden de valor. El presupuesto y el 402 son compartidos.
+    let siguiente = 0;
+    const enCurso = new Set<{ falta: number; acc: { n: number } }>();
+    async function empresa(i: number, f: Fila) {
+      const id = f.doc ?? f.nit;
+      const doc = rep.sinDv(id);
+      const asociativa = rep.esAsociativa(f.razon_social);
+      const base: [string, Record<string, unknown>][] = [[PERFIL, { document: id, per_section: 25 }], [rep.SANCIONES, { provider_document: doc, per_page: 100 }],
+        [rep.INSOLVENCIA, { document_number: doc, per_page: 20 }], [rep.PROPIEDAD, { document_number: doc }],
+        ...(asociativa ? [] : [[RUES, { document_number: doc }] as [string, Record<string, unknown>]])];
+      const falta = (await costoDe(base)) + (asociativa ? 0 : ANT);
+      // Reserva: lo que pueden gastar los embudos en curso de los otros hilos cuenta antes de empezar este.
+      const reservado = [...enCurso].reduce((a, x) => a + Math.max(0, x.falta - x.acc.n), 0);
+      if (corte || agotado || gastado + reservado + falta > limite) {
+        corte ||= `empresas: corte en el puesto ${i + 1} de ${empresas.length} (${f.nit}, ${cop(f.valor)}): ${agotado ? "Croma sin créditos (402)" : `faltan ~${falta} cr. y quedan ${limite - gastado - reservado} sin reservar`}`;
+        return;
+      }
+      const yo = { falta, acc: { n: 0 } };
+      enCurso.add(yo);
+      try { await embudo(yo.acc); } finally { enCurso.delete(yo); }
+     async function embudo(acc: { n: number }) {
+      const mot = `${M}: proveedor ${f.nit}`;
+      let ok = true;
+      for (const [e, b] of base) if ((await llamar(e, b, mot, false, acc)) === null && (e === PERFIL || e === RUES)) ok = false;
+      if (ok) completos.push(f);
+      if (agotado) { corte ||= `empresas: Croma sin créditos (402) en el puesto ${i + 1} de ${empresas.length} (${f.nit}, ${cop(f.valor)})`; return; }
+      if (!ok) { log(`  ${i + 1}. ${f.nit}: base incompleta (perfil o RUES falló); se sigue con el siguiente`); return; }
+      const rues = asociativa ? null : await leer<Rues>(RUES, { document_number: doc }, mot);
+      const cedula = rep.cedulaRepresentante(id, rues, await leer<RepT.Propiedad>(rep.PROPIEDAD, { document_number: doc }, mot), await leer<Perfil>(PERFIL, { document: id, per_section: 25 }, mot));
+      if (cedula) {
+        for (const [e, b] of antecedentesCedula(cedula)) await llamar(e, b, `${mot} (representante)`, false, acc);
+        if (agotado) { corte ||= `empresas: Croma sin créditos (402) en los antecedentes del representante de ${f.nit} (puesto ${i + 1} de ${empresas.length})`; return; }
+        conAntecedentes++;
+      }
+      log(`  ${i + 1}. ${f.nit} ${cop(f.valor)}: base${cedula ? " y antecedentes del representante" : ", sin cédula del representante"}; van ${gastado} cr.`);
+     }
+    }
+    const hilos = Math.max(1, o.hilos ?? 1);
+    await Promise.all(Array.from({ length: hilos }, async () => {
+      while (!corte && !agotado && siguiente < empresas.length) { const i = siguiente++; await empresa(i, empresas[i]); }
+    }));
+    log(`empresas: ${completos.length} de ${empresas.length} con base completa, ${conAntecedentes} con antecedentes del representante; ${gastado} cr.`);
+
+    log(corte ? `se detuvo: ${corte}` : `empresas: las ${top} mayores cubiertas (${completos.length} consultadas en esta corrida)`);
+
+    if (o.evaluar) {
+      // Todas las empresas históricas con base en croma_cache (de esta y de corridas anteriores de este motivo), no solo las de hoy.
+      log("evaluación desde caché (0 cr.)");
+      const conBase: Fila[] = [];
+      for (const f of empresas) if (await enCache(PERFIL, { document: f.doc ?? f.nit, per_section: 25 })
+        && (rep.esAsociativa(f.razon_social) || await enCache(RUES, { document_number: rep.sinDv(f.doc ?? f.nit) }))) conBase.push(f);
+      soloCache = true;
+      await proveedores(conBase, { procuraduria: 0, extras: true, motivo: `${M}: evaluacion`, soloNuevos: false, historico: true });
+      soloCache = false;
+      log(`evaluadas ${conBase.length} empresas históricas`);
     }
   }
 }

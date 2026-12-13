@@ -3,7 +3,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { anioExigible, decidir, evaluarSenales, normalizarNit, presupuesto, type Perfil, type PrmScore, type Rues } from "../lib/croma/senales.ts";
-import { cost } from "../lib/croma/cliente.ts";
+import { cost, createCroma } from "../lib/croma/cliente.ts";
 import { PII_PROHIBIDA } from "../lib/publico/redaccion.ts";
 
 const PRM: PrmScore = { s1_dias: 90, s1_puntos: 30, s3_puntos: 15, s7_puntos: 40, s8_puntos: 100, score_alerta_min: 30, score_no_validado_min: 60 };
@@ -157,4 +157,22 @@ test("reputación: antecedentes de la persona natural de A32 dicen «el contrati
   const d = detalleContratista(ant, { san: {}, fiscal: null, disc: {} });
   assert.match(d, /1 multas o sanciones en SECOP a su documento.*registra antecedentes disciplinarios.*INHABILIDAD.*no consultado: Contraloría/);
   assert.doesNotMatch(d, /representante|cédula \d/);
+});
+
+// ADR 0035: Procuraduría y Contraloría a veces responden 202 con un job; se consulta job.status_url (gratis) hasta que termina.
+test("202 con job: consulta status_url hasta completed y cobra el precio una vez; failed es error", async () => {
+  const llamadas: string[] = [];
+  const job = (status: string, data: unknown = null, error: unknown = null) => ({ job: { id: "run_1", status, status_url: "https://api.croma.run/jobs/run_1" }, data, error });
+  const resp = (status: number, body: unknown) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
+  const guion = (final: ReturnType<typeof job>) => {
+    const cola = [resp(202, job("running")), resp(200, job("running")), resp(200, final)];
+    return async (url: string | URL | Request) => { llamadas.push(String(url)); return cola.shift()!; };
+  };
+  const ok = createCroma({ apiKey: "k", store: null, ledgerPath: null, sleep: async () => {}, fetch: guion(job("completed", { found: true, has_records: false })) as typeof fetch });
+  assert.deepEqual(await ok.call("/co/procuraduria/disciplinary-records/v1", { document_number: "1", document_type: "CC" }), { found: true, has_records: false });
+  assert.deepEqual(llamadas.slice(1), ["https://api.croma.run/jobs/run_1", "https://api.croma.run/jobs/run_1"]);
+  assert.equal(ok.summary().spent, 10);
+  const mal = createCroma({ apiKey: "k", store: null, ledgerPath: null, sleep: async () => {}, fetch: guion(job("failed", null, { code: "procuraduria_upstream", message: "fuente caída" })) as typeof fetch });
+  await assert.rejects(mal.call("/co/procuraduria/disciplinary-records/v1", { document_number: "2", document_type: "CC" }), /fuente caída/);
+  assert.equal(mal.summary().spent, 0);
 });

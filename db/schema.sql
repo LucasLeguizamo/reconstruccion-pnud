@@ -1948,7 +1948,7 @@ WITH
     (SELECT valor_num FROM parametros_vigentes(emergencia_id = 'auditoria', a_fecha = now64(3)) WHERE clave = 'aud_nivel_alto_min') AS p_alto,
     (SELECT valor_num FROM parametros_vigentes(emergencia_id = 'auditoria', a_fecha = now64(3)) WHERE clave = 'aud_nivel_medio_min') AS p_medio,
     -- Ley 1581 (ADR 0024): el documento de una persona natural no sale en el texto del hallazgo.
-    ((t, id) -> replaceRegexpAll(replaceRegexpAll(t, concat('(El p|P)roveedor ', id, '\\b'), 'El contratista'), concat('\\b', id, '\\b'), 'el contratista')) AS sin_documento
+    ((t, id) -> replaceRegexpAll(replaceRegexpAll(replaceRegexpAll(t, '(El p|P)roveedor [0-9][0-9.\\-]*', 'El contratista'), concat('(El p|P)roveedor ', id, '\\b'), 'El contratista'), concat('\\b', id, '\\b'), 'el contratista')) AS sin_documento
 SELECT
     c.id_contrato AS id_contrato, c.url AS url, c.entidad_std AS entidad, c.nit_entidad_std AS nit_entidad,
     c.departamento_std_nombre AS departamento, c.proveedor_id AS proveedor_id, c.persona_natural AS persona_natural,
@@ -2568,7 +2568,7 @@ WITH
     (SELECT valor_num FROM parametros_vigentes(emergencia_id = 'auditoria', a_fecha = now64(3)) WHERE clave = 'aud_nivel_alto_min') AS p_alto,
     (SELECT valor_num FROM parametros_vigentes(emergencia_id = 'auditoria', a_fecha = now64(3)) WHERE clave = 'aud_nivel_medio_min') AS p_medio,
     (SELECT groupUniqArray(proveedor_id) FROM v_contratos_std WHERE persona_natural_efectiva = 1 AND persona_natural = 0) AS a_pn,
-    ((t, id) -> replaceRegexpAll(replaceRegexpAll(t, concat('(El p|P)roveedor ', id, '\\b'), 'El contratista'), concat('\\b', id, '\\b'), 'el contratista')) AS sin_documento
+    ((t, id) -> replaceRegexpAll(replaceRegexpAll(replaceRegexpAll(t, '(El p|P)roveedor [0-9][0-9.\\-]*', 'El contratista'), concat('(El p|P)roveedor ', id, '\\b'), 'El contratista'), concat('\\b', id, '\\b'), 'el contratista')) AS sin_documento
 SELECT
     c_act AS corrida_actual, ts_act AS ts_actual, c_ant AS corrida_anterior, ts_ant AS ts_anterior,
     d.tipo AS tipo, d.id_contrato AS id_contrato, d.regla AS regla,
@@ -2666,6 +2666,16 @@ FROM values('clave String, valor_num Decimal(18, 6), valor_txt String, unidad St
     ('aud_puntos_A32', 20, '', 'puntos', '§21'),
     ('aud_pn_cuantia_min_cop', 1000000000, '', 'COP', '§21'),
     ('aud_alcance_A32', 0, 'CRISIS', '', '§21'))
+WHERE clave NOT IN (SELECT clave FROM parametros WHERE emergencia_id = '*' AND version = 1);
+
+-- Reputacion de los contratistas historicos (ADR 0035, PARAMETROS §21): tope de creditos de Croma (contado sobre el ledger
+-- con el motivo de la corrida) y cuantas empresas historicas, las de mayor valor, se consultan. Mismo patron. Solo agrega claves nuevas (version 1).
+INSERT INTO parametros (emergencia_id, clave, valor_num, valor_txt, unidad, version, vigente_desde, usuario, motivo, fuente)
+SELECT '*', clave, valor_num, valor_txt, unidad, 1, toDateTime64('1970-01-01 00:00:01', 3, 'UTC'), 'sistema',
+       'Valor por defecto de docs/PARAMETROS.md', concat('PARAMETROS.md ', seccion)
+FROM values('clave String, valor_num Decimal(18, 6), valor_txt String, unidad String, seccion String',
+    ('aud_reputacion_historico_croma_presupuesto', 10000, '', 'creditos', '§21'),
+    ('aud_reputacion_historico_top_empresas', 100, '', 'empresas', '§21'))
 WHERE clave NOT IN (SELECT clave FROM parametros WHERE emergencia_id = '*' AND version = 1);
 
 -- -----------------------------------------------------------------------------

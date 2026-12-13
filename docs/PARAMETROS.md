@@ -543,6 +543,8 @@ Dirección en que cada clave afloja (`*` = cualquier texto; misma tabla en `web/
 | `aud_reputacion_croma_presupuesto` | límite de gasto en Croma de la reputación de los contratistas, no un control (con menos, más contratistas quedan NO_AUDITADO, visibles) |
 | `aud_reputacion_cache_ttl_horas` | cada cuánto se vuelve a pagar una consulta de la reputación, no un control |
 | `aud_reputacion_corrida_presupuesto` | límite de gasto en Croma de una corrida nombrada de la reputación, no un control (lo que no entra queda NO_AUDITADO, visible) |
+| `aud_reputacion_historico_top_empresas` | alcance de gasto en Croma de la reputación histórica, no un control (las que quedan fuera siguen NO_AUDITADO, visibles) |
+| `aud_reputacion_historico_croma_presupuesto` | límite de gasto en Croma de la reputación de los contratistas históricos, no un control (con menos, más quedan NO_AUDITADO, visibles) |
 | `aud_regla_ruidosa_pct` | solo marca en `v_tasa_regla` qué reglas no discriminan, no es un control |
 | `aud_nomina_base_meses` | más larga suaviza la línea base de A30, más corta la vuelve sensible a meses atípicos |
 
@@ -806,6 +808,18 @@ Cada llamada va a `croma_llamadas` con motivo `reputacion: …` (o el de la corr
 | `aud_reputacion_cache_ttl_horas` | 168 (siete días: una corrida del ciclo periódico no vuelve a pagar lo consultado esa semana; el TTL de datasets de la skill de Croma) |
 | `aud_reputacion_corrida_presupuesto` | 15.000 (créditos de Croma de una corrida nombrada de la reputación, `reputacion --motivo reputacion-<nombre>`, contados en el ledger sobre ese motivo; ADR 0034. La corrida por defecto, motivo `reputacion: …`, sigue contra `aud_reputacion_croma_presupuesto`. El 13-dic-2026 el usuario autorizó 600 para `reputacion-pn-2026-12` y luego levantó el tope: cubrir todos los contratistas de la crisis aunque se acaben los créditos. 15.000 está por encima del saldo de la cuenta: el freno real es el 402 de Croma, terminal para el proceso) |
 | `aud_socio_participacion_min` | 0.05 (participación desde la que un socio cuenta en A16; el mismo 5 % que define al beneficiario final en la Resolución DIAN 164 de 2021, Ley 2195 de 2022) |
+
+### Ampliación (ADR 0035): reputación de los contratistas históricos
+
+`web/scripts/auditoria.ts historico --presupuesto N [--hilos K] [--evaluar]` revisa a las empresas que solo firmaron antes del sismo o sin fecha (`crisis_estado` `PRE_CRISIS` y `SIN_FECHA`, ningún contrato de la crisis): las `aud_reputacion_historico_top_empresas` mayores por valor histórico, de mayor a menor, con el NIT sin guion ni puntos. Las que ya estaban auditadas o en `croma_cache` cuentan como cubiertas. Personas naturales no (Ley 1581). Ledger con motivo `reputacion-historico-2026-12`. Tope duro `aud_reputacion_historico_croma_presupuesto`, contado sobre el ledger con ese motivo en todas las corridas; cada proceso gasta lo menor entre `--presupuesto` y lo que queda. Antes de cada empresa se reserva su embudo completo (lo que aún pueden gastar las que están en curso cuenta); si no cabe, para ahí y el resto queda `NO_AUDITADO`, visible. También para en el primer 402.
+
+1. **Embudo** por empresa: el de arriba completo, base y antecedentes del representante legal, antes de pasar a la siguiente.
+2. **Evaluación** (`--evaluar`, 0 créditos): las empresas con base pasan por la misma evaluación, con S4, S5 y S6 en «no aplica» (miden la crisis).
+
+| Parámetro | Valor |
+|---|---|
+| `aud_reputacion_historico_top_empresas` | 100 (las 100 empresas históricas de mayor valor; decisión del usuario del 13-dic-2026) |
+| `aud_reputacion_historico_croma_presupuesto` | 10.000 (techo de seguridad en créditos de Croma para los contratistas históricos; decisión del usuario del 13-dic-2026, con un saldo de unos 13.400) |
 
 ### Calibración (ADR 0025): evidencia vencida y reglas ruidosas
 
