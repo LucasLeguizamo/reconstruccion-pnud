@@ -1,4 +1,4 @@
-# ADR-0020: Licencia MIT y una base de colaboración pública verificable
+# ADR-0021: Licencia MIT y una base de colaboración pública verificable
 
 **Estado**: Aceptada
 **Fecha**: 2026-12-12

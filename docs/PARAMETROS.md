@@ -739,7 +739,7 @@ Indexación habilitada solo con `SITE_URL` no local y entorno de producción (`V
 
 ## 24. Mantenimiento open source
 
-Configuración de desarrollo y automatización; no son filas de `parametros` ni reglas del gasto. Decisión en [ADR 0020](adr/0020-comunidad-open-source.md).
+Configuración de desarrollo y automatización; no son filas de `parametros` ni reglas del gasto. Decisión en [ADR 0021](adr/0021-comunidad-open-source.md).
 
 | Parámetro | Valor | Uso |
 |---|---|---|
