@@ -182,7 +182,9 @@ export async function validarProveedor(emergencia_id: string, nitEntrada: string
     values: disparadas.map((s) => ({
       id: `${evaluacion_id}:${s.codigo}`, emergencia_id, regla: s.codigo, nivel: estado === "NO_VALIDADO" ? "BLOQUEA" : "ALERTA",
       entidad_tipo: "PROVEEDOR", entidad_id: nit, valor: s.valor_num, umbral: s.umbral_num, unidad: s.unidad,
-      detalle: `NIT ${nit} (${razon_social}): ${s.detalle}. +${s.puntos} puntos; score ${score} → ${estado}`,
+      // Sin NIT ni razón social (Ley 1581, ADR 0024): puede ser la cédula y el nombre de una persona natural; el
+      // proveedor va en entidad_id y la lectura pública lo oculta si es persona natural efectiva.
+      detalle: `${s.detalle}. +${s.puntos} puntos; score ${score} → ${estado}`,
       evidencia: JSON.stringify({ evaluacion_id, croma_endpoint: s.croma_endpoint, as_of: s.as_of, usuario }), version, ts,
     })),
   });

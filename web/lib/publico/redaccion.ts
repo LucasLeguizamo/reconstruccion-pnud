@@ -92,3 +92,21 @@ export function textoS5(pares: { tipo: string; nits: string[] }[]): string {
   if (!pares.length) return "Sin vínculos compartidos con otros proveedores de la emergencia";
   return pares.map((p) => `comparte ${TIPO_VINCULO[p.tipo] ?? "un dato de contacto"} con proveedor NIT ${p.nits.join(", NIT ")}`).join("; ");
 }
+
+// Ley 1581 (ADR 0024): documento y nombre de una persona natural efectiva fuera de todo texto público (motivo del libro,
+// detalle de alerta, S5). Los pares salen de v_pn_efectiva_documentos (la definición vive en SQL, pn_efectiva); aquí solo
+// se reemplazan. «NIT 88229077 (NOMBRE)», «el proveedor 88229077», «NIT 88229077», «88229077» y «NOMBRE» quedan como «el contratista».
+export const CONTRATISTA = "el contratista";
+export type DocumentoPN = { documento: string; nombre: string };
+const escapar = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+export function ocultarPN(texto: string, pares: readonly DocumentoPN[]): string {
+  let t = texto;
+  for (const { documento, nombre } of pares) {
+    if (!documento || !t) continue;
+    const doc = `(?<![\\w-])${escapar(documento)}(?![\\w-])`;
+    if (nombre) t = t.replace(new RegExp(`NIT ${doc} \\(${escapar(nombre)}\\)`, "gi"), CONTRATISTA);
+    t = t.replace(new RegExp(`(?:(?:el )?proveedor (?:NIT )?|NIT )${doc}`, "gi"), CONTRATISTA).replace(new RegExp(doc, "g"), CONTRATISTA);
+    if (nombre.trim().length > 2) t = t.replace(new RegExp(escapar(nombre.trim()), "gi"), CONTRATISTA);
+  }
+  return t;
+}

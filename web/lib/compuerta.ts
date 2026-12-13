@@ -339,7 +339,8 @@ function asignar(e: Estado, s: Extract<Solicitud, { tipo: "ASIGNACION" }>): Deci
     [s.rubro === e.prm.rubro_reserva ? e.prm.aprobaciones_reserva : 1, "rubro de reserva", "FIRMAS"],
     [usoDespues >= e.prm.umbral_critico ? e.prm.aprobaciones_critico : 1, `uso tras asignar ${Math.round(100 * usoDespues)} %`, "FIRMAS"],
     [p.estado === "VALIDADO_CON_ALERTA" ? e.prm.aprobaciones_proveedor_alerta : 1, "proveedor validado con alerta", "FIRMAS"],
-    [fracc ? e.prm.aprobaciones_fraccionamiento : 1, `posible fraccionamiento (D5): ${ventana.length} asignación(es) a ${p.nit} en ${s.rubro} ` +
+    // Sin el NIT (Ley 1581, ADR 0024): puede ser la cédula de una persona natural; el evento ya lleva proveedor_nit.
+    [fracc ? e.prm.aprobaciones_fraccionamiento : 1, `posible fraccionamiento (D5): ${ventana.length} asignación(es) al mismo proveedor en ${s.rubro} ` +
       `en los últimos ${e.prm.fracc_ventana_dias} días suman ${cop(previo)}; con esta, ${cop(previo + s.monto)} > máximo por asignación ${cop(max)}`, "D5"],
     [s9.disparada ? e.prm.aprobaciones_proveedor_alerta : 1, `capacidad (S9): ${s9.detalle}`, "S9"],
     [s10.disparada ? e.prm.aprobaciones_proveedor_alerta : 1, `historial (S10): ${s10.detalle}`, "S10"],

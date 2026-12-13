@@ -2,7 +2,7 @@
 // La parte "en vivo" consulta ClickHouse con el .env de la raíz; sin credenciales se salta.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { NOMBRE_PERMITIDO, PII_PROHIBIDA, SALIDA, persona, proyectar, textoS5, type Recurso } from "../lib/publico/redaccion.ts";
+import { NOMBRE_PERMITIDO, PII_PROHIBIDA, SALIDA, ocultarPN, persona, proyectar, textoS5, type Recurso } from "../lib/publico/redaccion.ts";
 import { s5Publico, pagina, fecha, LIMITE_PAGINA_MAX, completarReglasEntidad } from "../lib/publico/datos.ts";
 import { permitir, RATE } from "../lib/publico/limites.ts";
 
@@ -182,3 +182,58 @@ test("en vivo: ninguna fila pública trae la cédula ni el nombre de una persona
     assert.ok(!JSON.stringify(c).includes(k.doc), "el documento no sale en ninguna columna ni en el desglose");
   }
 });
+
+test("ocultarPN: documento y nombre de una persona natural salen como «el contratista»; un NIT de empresa no se toca", () => {
+  const pn = [{ documento: "88229077", nombre: "PEDRO EJEMPLO PRUEBA" }, { documento: "1116160348", nombre: "" }];
+  assert.equal(ocultarPN("NIT 88229077 (PEDRO EJEMPLO PRUEBA): Dispara: matrícula CANCELADA", pn), "el contratista: Dispara: matrícula CANCELADA");
+  assert.equal(ocultarPN("el proveedor 88229077 está NO_VALIDADO hoy", pn), "el contratista está NO_VALIDADO hoy");
+  assert.equal(ocultarPN("la factura repite NIT 1116160348 + número FE-1", pn), "la factura repite el contratista + número FE-1");
+  assert.equal(ocultarPN("comparte teléfono con proveedor NIT 88229077, NIT 900100002", pn),
+    "comparte teléfono con el contratista, NIT 900100002");
+  assert.equal(ocultarPN("Pedro Ejemplo Prueba firmó; total $882.290.770", pn), "el contratista firmó; total $882.290.770");
+  assert.equal(ocultarPN("Factura FE-9 de 900100001 por $10", pn), "Factura FE-9 de 900100001 por $10");
+});
+
+// La compuerta en vivo (la fuga que encontró el jurado): /proveedores y /api/v1/emergencias/{id}/proveedores traían NIT y
+// nombre sin mirar si era persona natural, y el motivo de D5 en el libro llevaba el NIT. Criterio propio (pareceCedula):
+// cada documento con forma de cédula y nombre sin forma de sociedad de la tabla proveedores no puede aparecer en ninguna
+// salida pública de su emergencia: proveedores, libro, alertas, auditoría ni PQR.
+test("en vivo: /proveedores, el libro y las alertas de la compuerta no traen la cédula ni el nombre de una persona natural (Ley 1581)", { skip: !vivo && "sin credenciales de ClickHouse" }, async () => {
+  const d = await import("../lib/publico/datos.ts");
+  const { pqrPublicas } = await import("../lib/publico/pqr.ts");
+  const { leer } = await import("../lib/publico/ch.ts");
+  const crudos = (await leer<{ emergencia_id: string; nit: string; razon_social: string }>(
+    `SELECT emergencia_id, nit, razon_social FROM proveedores FINAL`)).filter((p) => pareceCedula(p.nit, p.razon_social));
+  const libro = await leer<{ emergencia_id: string; nit: string }>(
+    `SELECT DISTINCT emergencia_id, proveedor_nit AS nit FROM eventos_libro WHERE proveedor_nit != ''`);
+  const pn = [...crudos, ...libro.filter((x) => pareceCedula(x.nit, "")).map((x) => ({ ...x, razon_social: "" }))];
+  const em = new Set((await d.emergencias()).map((x) => String(x.id)));
+  const fugas = (json: string, docs: typeof pn) => docs.flatMap((p) => [
+    ...(new RegExp(`(^|[^\\d])${p.nit}([^\\d]|$)`).test(json) ? [p.nit] : []),
+    ...(p.razon_social.length > 3 && json.toLowerCase().includes(p.razon_social.toLowerCase()) ? [p.razon_social] : []),
+  ]);
+  const sp = new URLSearchParams("limite=500");
+  // Emergencias públicas con un proveedor persona natural, y siempre 'auditoria' (los contratistas verificados con Croma: ahí
+  // están las cédulas reales; no se publica por /api/v1/emergencias, pero es la misma lectura).
+  const revisadas = [...new Set([...pn.map((p) => p.emergencia_id).filter((e) => em.has(e)), "auditoria"])];
+  for (const e of revisadas) {
+    const publica = em.has(e);
+    const prov = publica ? await d.proveedores(e) : await d.leerProveedores(e);
+    const salidas: [string, unknown][] = [["proveedores", prov], ["alertas", publica ? await d.alertas(e, sp) : await d.leerAlertas(e, sp)]];
+    if (publica) salidas.push(["libro", await d.libro(e, sp)], ["auditoria", await d.auditoria(e, sp)]);
+    for (const [r, res] of salidas) assert.deepEqual(fugas(JSON.stringify(res), pn), [], `${e} ${r}`);
+    assert.ok(prov.proveedores.every((p) => !pareceCedula(p.nit, p.razon_social)), `${e}: /proveedores con cédula`);
+    for (const p of crudos.filter((x) => x.emergencia_id === e).slice(0, 3))
+      await assert.rejects(d.leerProveedores(e, p.nit), /no existe/, "buscar por la cédula de una persona natural da 404");
+  }
+  // Todas las emergencias públicas: el libro (motivo y proveedor_nit, p. ej. el de D5) y /proveedores.
+  for (const e of em) {
+    if (e === d.OBSERVACION) continue;
+    assert.deepEqual(fugas(JSON.stringify(await d.libro(e, sp)), pn), [], `${e} libro`);
+    assert.deepEqual(fugas(JSON.stringify(await d.proveedores(e)), pn), [], `${e} proveedores`);
+  }
+  assert.deepEqual(fugas(JSON.stringify(await pqrPublicas(sp)), pn), [], "PQR públicas");
+  // El caso del jurado existe en la base: sin personas naturales en proveedores el test no probaría nada.
+  assert.ok(crudos.some((p) => p.emergencia_id === "auditoria"), "hay personas naturales en proveedores de 'auditoria'");
+});
+
