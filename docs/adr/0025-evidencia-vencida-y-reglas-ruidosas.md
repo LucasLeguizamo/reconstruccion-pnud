@@ -86,6 +86,8 @@ Los cuatro CRITICO que quedan están sostenidos por A27 o A17 con balances de 20
 - **Ajustar los puntos según la tasa de acierto medida** de forma automática. Haría que la regla se mida a sí misma; la decisión queda en PARAMETROS con la medición a la vista.
 - **Que `/api/v1` devuelva la tasa por periodo.** Habría tocado `datos.ts` y `redaccion.ts`; la columna usa lo que ya devuelve.
 
+> Nota (ADR 0030): las tasas de A2 y A13 de la tabla de medición se calcularon con valores con decimales leídos como $0. Corregido: A2 pasa de 50 a 2 contratos (0 en la crisis) y A13, de 40 a 8.
+
 ## Consecuencias
 
 - La tasa más alta que queda es A19 en la crisis (49,2 %), por diseño: todo `CANDIDATO` del DL 1420 es un contrato cuyo objeto no nombra el sismo. Pesa 5 puntos, `CONDICIONADA` (ADR 0013), y el hallazgo de fondo es de la entidad (A30). `ruidosa` mira el universo completo, donde A19 es 2,8 %.

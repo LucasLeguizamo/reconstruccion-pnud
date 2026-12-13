@@ -21,7 +21,7 @@ Repo del hackathon: plan, parámetros, esquema ClickHouse con su verificación (
 ```bash
 db/apply.sh && db/ingesta_secop.sh && db/agentes/correr.sh   # esquema, índice SECOP, alertas
 db/apply.sh pnud db/semilla_demo.sql                         # emergencia sismo-demo para /cuadre
-bash db/test/verificar.sh                                    # 155 chequeos SQL en una base temporal
+bash db/test/verificar.sh                                    # 180 chequeos SQL en una base temporal
 cd web && pnpm install && pnpm test && pnpm test:cola        # compuerta pura + 50 asignaciones simultáneas
 pnpm dev                                                     # http://localhost:3000/cuadre (portada) y /observacion
 ```

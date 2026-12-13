@@ -7,6 +7,7 @@
 #     830054060 es el de Fiducoldex y lo comparten otros patrimonios, por eso va por nombre).
 # Un proceso no es un contrato: el contrato que sale de el esta en contratos_observados (db/ingesta_secop.sh) y se cruza
 # por id_portafolio = proceso_de_compra. La clase de gasto (transferencia, convenio, compra) la pone v_procesos_std.
+# Valores en pesos (ADR 0030): SECOP los publica con decimales («2997526019.11»); toInt64OrZero daba 0 con ellos. Se lee como Decimal128 y se redondea al peso.
 # Idempotente: ReplacingMergeTree por id_proceso, reingestar no duplica.
 # Uso: db/ingesta_procesos_secop.sh [base]   (por defecto pnud; aplicar antes db/schema.sql)
 # ponytail: relee todo el recorte (~18.000 filas, segundos). Incremental por fecha_de_ultima_publicaci cuando pase de ~100.000.
@@ -25,14 +26,14 @@ SQL="INSERT INTO procesos_observados (id_proceso, id_portafolio, referencia, nit
 SELECT id_del_proceso, id_del_portafolio, referencia_del_proceso, nit_entidad, entidad, departamento_entidad, ciudad_entidad, ordenentidad,
   nombre_de_la_unidad_de, descripci_n_del_procedimiento, fase,
   parseDateTime64BestEffortOrNull(fecha_de_publicacion_del, 3, 'UTC'), parseDateTime64BestEffortOrNull(fecha_de_ultima_publicaci, 3, 'UTC'),
-  id_contrato, toInt64OrZero(precio_base), modalidad_de_contratacion, justificaci_n_modalidad_de, duracion, unidad_de_duracion,
+  id_contrato, toInt64(round(toDecimal128OrZero(precio_base, 4))), modalidad_de_contratacion, justificaci_n_modalidad_de, duracion, unidad_de_duracion,
   toUInt32OrZero(proveedores_invitados), toUInt32OrZero(respuestas_al_procedimiento), estado_del_procedimiento,
   estado_de_apertura_del_proceso, estado_resumen, adjudicado = 'Si', id_adjudicacion,
   match(nit_del_proveedor_adjudicado, '^[0-9]+\$') AND NOT match(nit_del_proveedor_adjudicado, '^[89][0-9]{8}[0-9]?\$') AS pn,
   multiIf(pn, concat('PN-', substring(hex(SHA256(nit_del_proveedor_adjudicado)), 1, 16)),
           nit_del_proveedor_adjudicado IN ('No Definido', 'No definido', 'No Adjudicado'), '', nit_del_proveedor_adjudicado),
   multiIf(pn, 'Persona natural', nombre_del_proveedor IN ('No Definido', 'No definido', 'No Adjudicado'), '', nombre_del_proveedor),
-  toInt64OrZero(valor_total_adjudicacion), replaceRegexpOne(codigo_principal_de_categoria, '^V1\\\\.', ''), tipo_de_contrato, urlproceso
+  toInt64(round(toDecimal128OrZero(valor_total_adjudicacion, 4))), replaceRegexpOne(codigo_principal_de_categoria, '^V1\\\\.', ''), tipo_de_contrato, urlproceso
 FROM input('id_del_proceso String, id_del_portafolio String, referencia_del_proceso String, nit_entidad String, entidad String,
   departamento_entidad String, ciudad_entidad String, ordenentidad String, nombre_de_la_unidad_de String,
   descripci_n_del_procedimiento String, fase String, fecha_de_publicacion_del String, fecha_de_ultima_publicaci String,

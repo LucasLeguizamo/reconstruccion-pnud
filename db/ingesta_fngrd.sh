@@ -32,7 +32,7 @@ curl -sS --fail-with-body --max-time 120 -G "$P6" \
     adjudicado, precio_base, valor_adjudicado, fecha_publicacion, url)
   WITH map($M) AS m, splitByChar('|', m[id_del_proceso]) AS v
   SELECT v[1], v[2], v[3], id_del_proceso, id_del_portafolio, nit_entidad, entidad, estado_del_procedimiento, adjudicado,
-    toInt64OrZero(precio_base), toInt64OrZero(valor_total_adjudicacion),
+    toInt64(round(toDecimal128OrZero(precio_base, 4))), toInt64(round(toDecimal128OrZero(valor_total_adjudicacion, 4))),
     parseDateTime64BestEffortOrNull(fecha_de_publicacion_del, 3, 'UTC'), extract(urlproceso, 'https?://[^\" ]+')
   FROM input('id_del_proceso String, id_del_portafolio String, nit_entidad String, entidad String, estado_del_procedimiento String,
     adjudicado String, precio_base String, valor_total_adjudicacion String, fecha_de_publicacion_del String, urlproceso String')

@@ -34,6 +34,7 @@ Decisiones difíciles de revertir, con su contexto y las alternativas descartada
 | [0027](0027-instancia-unica-de-la-compuerta.md) | La compuerta escribe desde una sola instancia; el lock distribuido queda como camino de subida | Aceptada | 2026-12-13 |
 | [0028](0028-contratista-sin-identificacion-a31.md) | A31 marca al contrato de la crisis cuyo contratista no trae un identificador usable («No Definido»): razón para revisar, 30 puntos, alcance CRISIS | Aceptada (calibración preliminar) | 2026-12-13 |
 | [0029](0029-entidad-clasificada-como-persona-natural.md) | Consorcios, sociedades y convenios del Decreto 092 que SECOP llama persona natural van por la ruta de empresa; A32 marca a la persona natural con contrato de cuantía atípica | Aceptada (calibración preliminar) | 2026-12-13 |
+| [0030](0030-valores-con-decimales-de-secop.md) | La ingesta de SECOP lee los valores con decimales como Decimal128 y los redondea al peso; antes los guardaba como $0 | Aceptada | 2026-12-13 |
 
 ## Cómo agregar una
 
