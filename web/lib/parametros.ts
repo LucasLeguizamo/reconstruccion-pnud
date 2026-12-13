@@ -215,6 +215,7 @@ export const SIN_DIRECCION: { clave: string; porque: string }[] = [
   { clave: "hist_ref_min_proveedores", porque: "idem, por diversidad de proveedores" },
   { clave: "hist_croma_presupuesto", porque: "límite de gasto en Croma del histórico, no un control" },
   { clave: "hist_procesos_croma_presupuesto", porque: "límite de gasto en Croma de la muestra de procesos, no un control" },
+  { clave: "ciclo_croma_presupuesto", porque: "límite de gasto en Croma por ciclo de auditoría; lo que no entra queda NO_AUDITADO y a la vista, no limpio" },
   { clave: "aud_nomina_base_meses", porque: "más larga suaviza la línea base de A30, más corta la vuelve sensible a meses atípicos" },
 ];
 // Y además, sin importar la dirección: un cambio que deja umbral_critico = umbral_bloqueo (desaparece el tramo CRITICO).

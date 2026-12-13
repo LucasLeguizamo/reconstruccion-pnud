@@ -24,8 +24,8 @@ echo "== 0. base limpia"
 DB=default ch "DROP DATABASE IF EXISTS $T" >/dev/null
 "$ROOT/db/apply.sh" "$T" || exit 1
 "$ROOT/db/apply.sh" "$T" || exit 1   # idempotencia
-check "schema idempotente: 302 parametros, sin duplicar" "$(ch "SELECT count() FROM parametros")" "302"
-check "54 objetos (53 tablas y vistas + MV)" "$(ch "SELECT count() FROM system.tables WHERE database='$T'")" "54"
+check "schema idempotente: 303 parametros, sin duplicar" "$(ch "SELECT count() FROM parametros")" "303"
+check "57 objetos (56 tablas y vistas + MV)" "$(ch "SELECT count() FROM system.tables WHERE database='$T'")" "57"
 "$ROOT/db/apply.sh" "$T" "$ROOT/db/test/escenario.sql" || exit 1
 
 echo "== 1. cuadre"
@@ -310,7 +310,7 @@ check "dentro del override gana la ultima version vigente a la fecha" "$(pv prio
 ch "$PI ('*','umbral_alerta',0.90,2,'2026-05-01 00:00:00','u','global posterior al override')" async_insert=0 >/dev/null
 check "un global MAS NUEVO no tapa el override de la emergencia (el bug de C1-C4)" "$(pv prio '2026-05-15 00:00:00') / $(pv otra '2026-05-15 00:00:00')" "0.5 emergencia v1 / 0.9 global v2"
 check "una version con vigente_desde futuro no se ve antes de su fecha" "$(pv otra '2026-04-30 00:00:00')" "0.8 global v1"
-check "solo claves de la emergencia + globales: 302 claves" "$(ch "SELECT count() FROM parametros_vigentes(emergencia_id='prio', a_fecha=now64(3))")" "302"
+check "solo claves de la emergencia + globales: 303 claves" "$(ch "SELECT count() FROM parametros_vigentes(emergencia_id='prio', a_fecha=now64(3))")" "303"
 ch "$PI ('observacion','oc_fracc_min_contratos',4,2,'2026-01-01 00:00:00','u','override: C1 ahora exige 4 contratos')" async_insert=0 >/dev/null
 check "C1 respeta el override de la emergencia 'observacion' (k3 ya no completa 4 contratos)" "$(ag C1)" ""
 
@@ -362,6 +362,37 @@ check "DESCARTADA sin justificacion rechazada" "$(rej "INSERT INTO pqr (id,emerg
 check "RADICADA sin numero de radicado rechazada" "$(rej "INSERT INTO pqr (id,emergencia_id,estado,usuario,origen,origen_id,regla,nivel,preparada_por,firmada_por,firmada_ts,destinatario,canal,asunto,texto) VALUES ('pq-4','prio','RADICADA','super1','ALERTA','x','D1','BLOQUEA','coord1','super1','2026-08-12 10:00:00','CGR','u','a','t')" c_pqr_radicado)" "1"
 check "FIRMADA sin firmante rechazada" "$(rej "INSERT INTO pqr (id,emergencia_id,estado,usuario,origen,origen_id,regla,nivel,preparada_por,destinatario,canal,asunto,texto) VALUES ('pq-5','prio','FIRMADA','super1','ALERTA','x','D1','BLOQUEA','coord1','CGR','u','a','t')" c_pqr_firma)" "1"
 check "parametros de la PQR sembrados (texto)" "$(ch "SELECT arrayStringConcat(groupArray(concat(clave,'=',valor_txt)),' ') FROM (SELECT clave, valor_txt FROM parametros_vigentes(emergencia_id='prio', a_fecha=now64(3)) WHERE clave IN ('pqr_nivel_minimo','pqr_reglas_excluidas') ORDER BY clave)")" "pqr_nivel_minimo=BLOQUEA pqr_reglas_excluidas=R1,P1"
+
+echo "== 15. ciclo de auditoria: bitacora append-only y delta entre corridas (ADR 0022)"
+check "ciclo_corridas: un ERROR sin error rechazado" "$(rej "INSERT INTO ciclo_corridas (ciclo_id,orden,paso,estado,inicio) VALUES ('c-x',1,'tvec','ERROR',now64(3))" c_ciclo_error_explicado)" "1"
+check "ciclo_corridas: un OMITIDO sin motivo rechazado" "$(rej "INSERT INTO ciclo_corridas (ciclo_id,orden,paso,estado,inicio) VALUES ('c-x',1,'tvec','OMITIDO',now64(3))" c_ciclo_omitido_explicado)" "1"
+# Ciclo real contra la base de prueba: schema inexistente (falla), agentes C1-C5 (sigue igual) y reputacion (sin script: omitido).
+CICLO_SCHEMA=/no/existe.sql CICLO_PASOS=schema,agentes,reputacion CICLO_CROMA_PRESUPUESTO=0 ENV_FILE="${ENV_FILE:-$ROOT/.env}" "$ROOT/db/ciclo.sh" "$T" >/dev/null 2>&1; rc=$?
+check "ciclo: un paso que falla no detiene a los independientes y el ciclo sale con 1" "$rc $(ch "SELECT arrayStringConcat(groupArray(concat(paso,':',toString(estado))),',') FROM (SELECT paso, estado FROM v_ciclo_pasos ORDER BY orden)")" "1 schema:ERROR,agentes:OK,reputacion:OMITIDO"
+check "ciclo_corridas es append-only: INICIADO + cierre por paso corrido, una fila por omitido" "$(ch "SELECT arrayStringConcat(groupArray(concat(paso,':',toString(estado))),',') FROM (SELECT paso, estado FROM ciclo_corridas WHERE ciclo_id != 'c-x' ORDER BY orden, ts)")" "schema:INICIADO,schema:ERROR,agentes:INICIADO,agentes:OK,reputacion:OMITIDO"
+check "ciclo: el error del paso queda explicado" "$(ch "SELECT countIf(error LIKE '%no existe el schema%') FROM v_ciclo_pasos WHERE paso = 'schema'")" "1"
+# Dos corridas sinteticas (despues de todas las de arriba): k7 MEDIO -> CRITICO, k8 CRITICO -> sin hallazgos, k10 y k11
+# entran a MEDIO o mas (k11 es persona natural: su NIT no sale), k9 no cambia, y el NIT 900777444 se verifica con Croma entre las dos.
+ch "INSERT INTO contratos_observados (id_contrato,nit_entidad,entidad,departamento,ciudad,estado_contrato,tipo_de_contrato,justificacion,modalidad,unspsc,objeto,fecha_firma,persona_natural,proveedor_id,proveedor,valor)
+  VALUES ('k11','E9','Ent 9','Choco','Quibdo','Activo','Obra','Urgencia manifiesta','Contratación directa','72141104','Obra por el sismo','2026-09-29',1,'PN-0123456789abcdef','Persona natural',100000000)" >/dev/null
+ch "INSERT INTO auditoria_corridas (corrida_id,ts,contratos,hallazgos,version_parametros) VALUES ('aud-d1','2030-01-01 00:00:00',0,3,'t'),('aud-d2','2030-01-02 00:00:00',0,6,'t')" >/dev/null
+HC="INSERT INTO hallazgos_contrato (corrida_id,ts,id_contrato,regla,tipo_regla,aplicacion,regimen,condicion,valor_observado,umbral,unidad,severidad,puntos,puntos_ordinario,fuente,version_parametros) VALUES"
+ch "$HC ('aud-d1','2030-01-01 00:00:00','k7','A1','PROCEDIMIENTO_LEY80','APLICA','ORDINARIO','c',0,0,'','ALTA',20,20,'t','t'),
+  ('aud-d1','2030-01-01 00:00:00','k8','A11','CONTRATISTA','APLICA','ORDINARIO','c',0,0,'','CRITICA',60,60,'t','t'),
+  ('aud-d1','2030-01-01 00:00:00','k9','A12','CONTRATISTA','CONDICIONADA','ORDINARIO','c',0,0,'','MEDIA',10,10,'t','t'),
+  ('aud-d2','2030-01-02 00:00:00','k7','A1','PROCEDIMIENTO_LEY80','APLICA','ORDINARIO','c',0,0,'','ALTA',20,20,'t','t'),
+  ('aud-d2','2030-01-02 00:00:00','k7','A27','CONTRATISTA','APLICA','ORDINARIO','c',0,0,'','ALTA',40,40,'t','t'),
+  ('aud-d2','2030-01-02 00:00:00','k9','A12','CONTRATISTA','CONDICIONADA','ORDINARIO','c',0,0,'','MEDIA',10,10,'t','t'),
+  ('aud-d2','2030-01-02 00:00:00','k10','A15','CONTRATISTA','APLICA','ORDINARIO','c',0,0,'','MEDIA',15,15,'t','t'),
+  ('aud-d2','2030-01-02 00:00:00','k10','A21','CONTRATISTA','APLICA','ORDINARIO','c',0,0,'','ALTA',30,30,'t','t'),
+  ('aud-d2','2030-01-02 00:00:00','k11','A6','PRINCIPIO','CONDICIONADA','ORDINARIO','c',0,0,'','BAJA',25,25,'t','t')" >/dev/null
+ch "INSERT INTO proveedor_senales (emergencia_id,nit,evaluacion_id,codigo,disparada,puntos,fuente,detalle,valor,ts) VALUES ('auditoria','900777444','ev-d','S3',0,0,'SECOP','x','','2030-01-01 12:00:00')" >/dev/null
+check "v_auditoria_delta: cambios de nivel, entradas y salidas de MEDIO o mas, hallazgos nuevos y desaparecidos, contratista verificado" \
+  "$(ch "SELECT arrayStringConcat(arraySort(groupArray(concat(tipo,':',if(tipo='CONTRATISTA_AUDITADO', nit_proveedor, concat(id_contrato, regla)),':',toString(critico_nuevo)))),',') FROM v_auditoria_delta")" \
+  "CAMBIO_NIVEL:k7:1,CONTRATISTA_AUDITADO:900777444:0,ENTRA_MEDIO_O_MAS:k10:0,ENTRA_MEDIO_O_MAS:k11:0,HALLAZGO_DESAPARECIDO:k8A11:0,HALLAZGO_NUEVO:k10A15:0,HALLAZGO_NUEVO:k10A21:0,HALLAZGO_NUEVO:k11A6:0,HALLAZGO_NUEVO:k7A27:0,SALE_MEDIO_O_MAS:k8:0"
+check "v_auditoria_delta: k7 MEDIO (20) -> CRITICO (60) con los cortes vigentes; compara aud-d1 con aud-d2" "$(ch "SELECT concat(corrida_anterior,'>',corrida_actual,' ',nivel_anterior,'(',toString(score_anterior),')>',nivel_actual,'(',toString(score_actual),')') FROM v_auditoria_delta WHERE id_contrato='k7' AND tipo='CAMBIO_NIVEL'")" "aud-d1>aud-d2 MEDIO(20)>CRITICO(60)"
+check "v_auditoria_delta sin PII: la persona natural sale sin NIT; la juridica con el suyo" "$(ch "SELECT arrayStringConcat(groupArray(concat(id_contrato,'=',nit_proveedor)),',') FROM (SELECT id_contrato, nit_proveedor FROM v_auditoria_delta WHERE tipo='ENTRA_MEDIO_O_MAS' ORDER BY id_contrato)")" "k10=9007773337,k11="
+check "44 resumen del delta: entran, salen, cambios, CRITICO nuevos, hallazgos nuevos, desaparecidos, contratistas" "$(qs 44_auditoria_delta_resumen "concat(corrida_anterior,'>',corrida_actual,' ',toString(entran_medio_o_mas),' ',toString(salen_medio_o_mas),' ',toString(cambios_nivel),' ',toString(criticos_nuevos),' ',toString(hallazgos_nuevos),' ',toString(hallazgos_desaparecidos),' ',toString(contratistas_auditados))")" "aud-d1>aud-d2 2 1 4 1 4 1 1"
 
 echo "== resultado: $((n-fail))/$n"
 exit $fail

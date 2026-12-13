@@ -269,6 +269,27 @@ export async function auditoriaContrato(id: string) {
   return proyectar("score_contrato", filas.map(sinPersona))[0];
 }
 
+// Qué cambió desde la corrida anterior (v_auditoria_delta y db/queries/44, ADR 0022): resumen con las cifras y una página
+// de cambios, filtrable por tipo y por periodo. CRITICO nuevos primero, después por valor.
+export const TIPOS_DELTA = ["", "ENTRA_MEDIO_O_MAS", "SALE_MEDIO_O_MAS", "CAMBIO_NIVEL", "HALLAZGO_NUEVO", "HALLAZGO_DESAPARECIDO", "CONTRATISTA_AUDITADO"];
+export async function auditoriaDelta(sp: URLSearchParams) {
+  const pg = pagina(sp);
+  const tipo = texto(sp, "tipo").toUpperCase();
+  if (!TIPOS_DELTA.includes(tipo)) throw new ErrorApi(400, `tipo debe ser uno de ${TIPOS_DELTA.filter(Boolean).join(", ")}`);
+  const periodo = texto(sp, "periodo").toUpperCase();
+  if (!PERIODOS.includes(periodo)) throw new ErrorApi(400, `periodo debe ser uno de ${PERIODOS.filter(Boolean).join(", ")}`);
+  const critico = sp.get("critico_nuevo") === "1";
+  const [resumen, filas] = await Promise.all([
+    leer(sql("44_auditoria_delta_resumen.sql")),
+    leer(`SELECT * FROM v_auditoria_delta WHERE ({tipo:String} = '' OR tipo = {tipo:String})
+            AND ({periodo:String} = '' OR periodo = {periodo:String}) AND (NOT {critico:Bool} OR critico_nuevo)
+          ORDER BY critico_nuevo DESC, valor DESC, id_contrato, regla, nit_proveedor LIMIT {limite:UInt32} OFFSET {offset:UInt32}`,
+      { tipo, periodo, critico, limite: pg.limite + 1, offset: pg.offset }),
+  ]);
+  return { tipo: tipo || null, periodo: periodo || null, resumen: proyectar("delta_resumen", resumen)[0] ?? null,
+    pagina: pg.pagina, limite: pg.limite, hay_mas: filas.length > pg.limite, datos: proyectar("delta_auditoria", filas.slice(0, pg.limite)) };
+}
+
 // Resumen por regla de la última corrida: cuántos contratos incumplen, cuántos suman puntos y cuántos quedaron en 0
 // porque el régimen exceptúa el procedimiento (el contraste ingenuo vs correcto, regla por regla).
 export async function auditoriaReglas(sp: URLSearchParams) {

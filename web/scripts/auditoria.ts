@@ -7,6 +7,10 @@
 // Uso (desde web/):
 //   node scripts/auditoria.ts modificaciones --presupuesto 50 [--por-contrato 40]
 //   node scripts/auditoria.ts proveedores --presupuesto 250 [--top 20] [--procuraduria 5]
+//   node scripts/auditoria.ts nuevos --presupuesto 22 [--procuraduria 0]
+// `nuevos` (db/ciclo.sh, ADR 0022): solo los contratistas de la crisis que nunca se auditaron ni tienen perfil en croma_cache,
+// de mayor a menor valor. Antes de cada NIT verifica que el embudo completo (perfil + RUES + Procuraduría si toca) cabe en
+// el presupuesto; si no cabe, para: el resto queda NO_AUDITADO y se cuenta en consola.
 // Lee ../.env o $ENV_FILE. Escribe con emergencia_id 'auditoria' (pseudo-emergencia, como 'observacion').
 //
 // Ley 1581: solo proveedores con NIT (persona_natural = 0). Los vínculos S5 se comparan por hash del documento del
@@ -29,8 +33,8 @@ const args = process.argv.slice(2);
 const cmd = args[0];
 const opt = (k: string, d: number) => { const i = args.indexOf(`--${k}`); return i >= 0 ? Number(args[i + 1]) : d; };
 const presupuesto = opt("presupuesto", 0);
-if (!["modificaciones", "proveedores"].includes(cmd) || !(presupuesto > 0)) {
-  console.error("uso: node scripts/auditoria.ts modificaciones|proveedores --presupuesto N [...]"); process.exit(2);
+if (!["modificaciones", "proveedores", "nuevos"].includes(cmd) || !(presupuesto > 0)) {
+  console.error("uso: node scripts/auditoria.ts modificaciones|proveedores|nuevos --presupuesto N [...]"); process.exit(2);
 }
 
 const c = cliente();
@@ -59,7 +63,7 @@ const sinPrefijo = (id: string) => id.replace(/^secop_i+:/, "");
 const ahora = () => new Date().toISOString().replace("T", " ").replace("Z", "");
 
 if (cmd === "modificaciones") await modificaciones();
-else await proveedores();
+else await proveedores(cmd === "nuevos");
 console.log(`créditos gastados por este proceso: ${gastado} de ${presupuesto}`);
 await c.close();
 
@@ -117,23 +121,41 @@ async function modificaciones() {
 // rubro sugerido en la crisis > s6_concentracion.
 type Fila = { nit: string; razon_social: string; n: string; valor: string; rubros: string[]; max_contrato: string; part_rubro: number; rubro_top: string };
 
-async function proveedores() {
+async function proveedores(soloNuevos: boolean) {
+  // soloNuevos: fuera los NIT ya auditados (proveedores 'auditoria') y los que tienen perfil SECOP en croma_cache, de cualquier fecha.
   const top = await q<Fila>(
-    `WITH c AS (SELECT * FROM v_contratos_std WHERE es_crisis AND persona_natural = 0 AND apto_linea_base),
-          r AS (SELECT rubro_sugerido, sum(valor) AS vr FROM c GROUP BY rubro_sugerido),
-          pr AS (SELECT proveedor_id, rubro_sugerido, sum(valor) AS vp FROM c GROUP BY proveedor_id, rubro_sugerido)
+    `WITH todos AS (SELECT * FROM v_contratos_std WHERE es_crisis AND persona_natural = 0 AND apto_linea_base),
+          c AS (SELECT * FROM todos WHERE NOT {nuevos:Bool} OR (proveedor_id NOT IN (SELECT nit FROM proveedores FINAL WHERE emergencia_id = 'auditoria')
+                AND proveedor_id NOT IN (SELECT JSONExtractString(request_json, 'document') FROM croma_cache WHERE endpoint = {perfil:String}))),
+          r AS (SELECT rubro_sugerido, sum(valor) AS vr FROM todos GROUP BY rubro_sugerido),
+          pr AS (SELECT proveedor_id, rubro_sugerido, sum(valor) AS vp FROM todos GROUP BY proveedor_id, rubro_sugerido)
      SELECT c.proveedor_id AS nit, any(c.proveedor) AS razon_social, toString(count()) AS n, toString(sum(c.valor)) AS valor,
             groupUniqArray(c.rubro_sugerido) AS rubros, toString(max(c.valor)) AS max_contrato,
             (SELECT max(vp / vr) FROM pr INNER JOIN r USING rubro_sugerido WHERE pr.proveedor_id = nit AND rubro_sugerido != 'OTRO') AS part_rubro,
             (SELECT argMax(rubro_sugerido, vp) FROM pr WHERE pr.proveedor_id = nit) AS rubro_top
-     FROM c GROUP BY c.proveedor_id ORDER BY sum(c.valor) DESC LIMIT {n:UInt32}`, { n: opt("top", 20) });
+     FROM c GROUP BY c.proveedor_id ORDER BY sum(c.valor) DESC LIMIT {n:UInt32}`,
+    { n: soloNuevos ? 1_000_000 : opt("top", 20), nuevos: soloNuevos, perfil: PERFIL });
   const ciiu = await q<{ division: string; rubro: string }>("SELECT division, rubro FROM ciiu_rubro FINAL");
-  const nProc = opt("procuraduria", 5);
+  const nProc = opt("procuraduria", soloNuevos ? 0 : 5);
   const declaratoria = txt("aud_fecha_decreto_desastre");
   const evals: { f: Fila; senales: Senal[]; repHash: string[]; ruesEnt: Rues["entity"] | null; sinMatricula: boolean }[] = [];
 
+  let cortado = false;
   for (const [i, f] of top.entries()) {
     const sinMatricula = /^(UNION|UNIÓN|UT |CONSORCIO)/i.test(f.razon_social.trim());
+    if (soloNuevos) {
+      // Presupuesto duro por NIT: no se empieza un embudo que no se puede terminar (un perfil sin RUES no audita).
+      const doc0 = /^[89]\d{9}$/.test(f.nit) ? f.nit.slice(0, 9) : f.nit;
+      const embudo = cost(ruta(PERFIL), { document: f.nit, per_section: 25 })
+        + (sinMatricula ? 0 : cost(ruta(RUES), { document_number: doc0 }))
+        + (i < nProc ? cost(ruta("procuraduria/disciplinary-records"), { document_number: doc0, document_type: "NIT" }) : 0);
+      if (gastado + embudo > presupuesto) {
+        const resto = top.slice(i);
+        cortado = true;
+        console.log(`nuevos: auditados ${evals.length}, sin auditar ${resto.length} (NO_AUDITADO) por $${resto.reduce((s, x) => s + Number(x.valor), 0).toLocaleString("es-CO")}: el siguiente cuesta ${embudo} y quedan ${presupuesto - gastado} cr.`);
+        break;
+      }
+    }
     console.log(`${i + 1}. ${f.nit} ${f.razon_social}: ${f.n} contratos, $${Number(f.valor).toLocaleString("es-CO")}`);
     const perfil = await llamar<Perfil & { as_contractor?: { largest_contracts?: { value_with_additions?: number; sign_date?: string; id?: string }[] } }>(
       PERFIL, { document: f.nit, per_section: 25 }, `auditoria proveedor ${f.nit}`);
@@ -210,6 +232,7 @@ async function proveedores() {
     evals.push({ f, senales: ["S1", "S2", "S3", "S4", "S5", "S6", "S7", "S8"].map((k) => s[k]), repHash, ruesEnt: rues?.found ? rues.entity ?? null : null, sinMatricula });
   }
 
+  if (soloNuevos && !cortado) console.log(`nuevos: auditados ${evals.length} de ${top.length}, sin auditar 0`);
   // S5 entre los auditados: comparten documento de representante legal (hash).
   for (const ev of evals) {
     const con = evals.filter((o) => o !== ev && o.repHash.some((h) => ev.repHash.includes(h))).map((o) => o.f.nit);

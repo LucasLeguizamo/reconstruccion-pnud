@@ -502,6 +502,7 @@ Dirección en que cada clave afloja (`*` = cualquier texto; misma tabla en `web/
 | `hist_ref_min_proveedores` | idem, por diversidad de proveedores |
 | `hist_croma_presupuesto` | límite de gasto en Croma del histórico, no un control |
 | `hist_procesos_croma_presupuesto` | límite de gasto en Croma de la muestra de procesos, no un control |
+| `ciclo_croma_presupuesto` | límite de gasto en Croma por ciclo de auditoría; lo que no entra queda NO_AUDITADO y a la vista, no limpio |
 | `aud_nomina_base_meses` | más larga suaviza la línea base de A30, más corta la vuelve sensible a meses atípicos |
 
 Además, cualquier cambio de `umbral_critico` o `umbral_bloqueo` que los deje **iguales** afloja: desaparece el tramo `CRITICO` y el rubro pasa de `ALERTA` a `BLOQUEADO` sin segunda aprobación.
@@ -734,6 +735,19 @@ A23 y A29 se miden sobre `v_procesos_std` (procesos de SECOP II `p6dx-8zbt` del 
 |---|---|
 | `aud_proceso_sin_contrato_dias` | 30 (días desde la publicación del proceso; el rezago proceso → firma de 7.440 pares del histórico tiene p50 0, p90 4, p95 23 y p99 69 días) |
 | `aud_publicidad_max_sin_contrato` | 0.50 (fracción de procesos vencidos sin contrato; antes de la crisis las entidades territoriales del SNGRD están entre 0,9 % y 10,8 %, la UNGRD en 25,9 %, la cuenta FNGRD de Fiduprevisora en 71,7 % y el FNGRD en 100 %) |
+
+### Ciclo de auditoría (ADR 0022)
+
+`db/ciclo.sh` corre solo, cada cierto tiempo, las ingestas de datos abiertos, los agentes C1–C5, Croma para los contratistas nuevos y la corrida de auditoría con los parámetros vigentes; cada paso queda en `ciclo_corridas` y lo que cambió, en `v_auditoria_delta`. Croma: solo los contratistas con NIT de la crisis que nunca se auditaron ni tienen perfil en `croma_cache`, de mayor a menor valor, con el embudo `secop/profile` + `rues/entity-by-nit` (sin Procuraduría). No se empieza un contratista cuyo embudo no cabe en lo que queda del presupuesto. Lo que no entra queda `NO_AUDITADO` y se cuenta en el resumen. El tope de cuenta `croma_creditos_tope_demo` (§11) sigue rigiendo encima.
+
+| Parámetro | Valor |
+|---|---|
+| `ciclo_croma_presupuesto` | 22 (créditos de Croma por ciclo: dos contratistas nuevos con perfil SECOP, 1, y RUES, 10. Con 0 el paso no llama a Croma) |
+
+| Dato operativo | Valor |
+|---|---|
+| Frecuencia del ciclo | diaria, 11:17 UTC (06:17 en Bogotá), `cron: '17 11 * * *'` en `.github/workflows/ciclo-auditoria.yml`; también se lanza a mano (`workflow_dispatch`). Los datos abiertos de SECOP se actualizan una vez al día: correr más seguido no trae nada nuevo |
+| Tiempo máximo del job | 60 minutos |
 
 ## 22. PQR a la Contraloría desde una anomalía
 
