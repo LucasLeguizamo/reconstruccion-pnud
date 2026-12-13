@@ -6,6 +6,7 @@ import { useEffect, useState } from "react";
 export function Geo() {
   const [p, setP] = useState<{ lat: string; lon: string; estado: string }>({ lat: "", lon: "", estado: "pidiendo ubicación…" });
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- navigator solo existe en el navegador
     if (!("geolocation" in navigator)) { setP((x) => ({ ...x, estado: "este dispositivo no da ubicación" })); return; }
     navigator.geolocation.getCurrentPosition(
       (g) => setP({ lat: String(g.coords.latitude), lon: String(g.coords.longitude), estado: `ubicación ±${Math.round(g.coords.accuracy)} m` }),

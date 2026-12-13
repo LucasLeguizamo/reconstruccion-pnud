@@ -118,6 +118,7 @@ async function Seguimiento({ radicado }: { radicado: string }) {
     `SELECT r.id AS id, r.radicado AS radicado, toString(r.estado) AS estado, r.hash AS hash, toString(r.ts_servidor) AS ts, ifNull(x.n, 0) > 0 AS respondio
      FROM (SELECT * FROM reportes_vigentes WHERE radicado = {r:String}) AS r
      LEFT JOIN (SELECT reporte_id, count() AS n FROM respuestas_reporte GROUP BY reporte_id) AS x ON x.reporte_id = r.id`, { r: radicado }) : [];
+  // eslint-disable-next-line react-hooks/purity -- página dinámica: se renderiza en cada pedido, la hora es la del pedido
   const resp = r ? estadoRespuesta(r.ts.replace(" ", "T") + "Z", !!r.respondio, Date.now(), PLAZO_RESPUESTA_H) : null;
   return (
     <div className="mx-auto max-w-xl space-y-4 px-4 py-6">

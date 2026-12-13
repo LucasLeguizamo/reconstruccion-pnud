@@ -219,6 +219,7 @@ export function Chrome({ sesion, children }: { sesion: ReactNode; children: Reac
 
   const [sobreFoto, setSobreFoto] = useState(true);
 
+  // eslint-disable-next-line react-hooks/set-state-in-effect -- cerrar el menú al cambiar de ruta
   useEffect(() => { setAbierto(false); }, [path]);
 
   useEffect(() => {

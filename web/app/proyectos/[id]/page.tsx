@@ -13,6 +13,9 @@ import { Pestanas } from "@/components/pestanas";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 
 export const metadata = { title: "Detalle del proyecto" };
+// ponytail: el Chrome del layout lee usePathname() y con [id] la ruta no se conoce al prerender; se renderiza al pedirla.
+// Si se quiere shell estático, mover el usePathname de Chrome a un hijo con <Suspense>.
+export const instant = false;
 
 export default function Page({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<SP> }) {
   return (

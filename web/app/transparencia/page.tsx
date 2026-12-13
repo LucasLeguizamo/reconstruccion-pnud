@@ -90,6 +90,7 @@ async function Tablero({ searchParams }: { searchParams: Promise<SP> }) {
   const proy = Object.fromEntries(rubros.map((r) => [r.rubro, proyectar(r.rubro, Number(r.disponible),
     asign.filter((a) => a.rubro === r.rubro).map((a) => ({ monto: Number(a.monto), fecha: a.fecha })), hoy, p.proyeccion_ventana_dias)]));
   const verif = verificarHuellas(cadena.huellas, publicadas);
+  // eslint-disable-next-line react-hooks/purity -- página dinámica: se renderiza en cada pedido, la hora es la del pedido
   const ahora = Date.now();
 
   return (

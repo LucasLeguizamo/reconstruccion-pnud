@@ -49,6 +49,7 @@ async function Guiones({ searchParams }: { searchParams: Promise<SP> }) {
     ...hallazgos.map((h): Hecho => ({ origen: "HALLAZGO_CONFIRMADO", rubro: h.rubro, rubro_nombre: nombre.get(h.rubro) ?? h.rubro, regla: "REPORTE CIUDADANO",
       que_detecto: "Un reporte ciudadano con evidencia fue confirmado por el validador", cifras: [],
       estado: "hallazgo confirmado, en seguimiento",
+      // eslint-disable-next-line react-hooks/purity -- página dinámica: se renderiza en cada pedido, la hora es la del pedido
       respuesta: { estado: estadoRespuesta(h.ts.replace(" ", "T") + "Z", !!h.respuesta, Date.now(), PLAZO_RESPUESTA_H), texto: h.respuesta, de: "el contratista" },
       expediente_url: `${exp}#${h.radicado}` })),
     ...rubros.filter((r) => Number(r.comprometido) > 0 && Number(r.causado) >= Number(r.comprometido)).slice(0, 1).map((r): Hecho => ({
