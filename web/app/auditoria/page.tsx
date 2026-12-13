@@ -7,6 +7,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import * as d from "@/lib/publico/datos.ts";
 import { TarjetaA19 } from "./a19/tarjeta";
 import { Delta } from "./delta.tsx";
+import { Cobertura as CoberturaIrregularidades, Destilado } from "./cobertura.tsx";
 
 export const metadata = metadatosPagina("/auditoria");
 
@@ -65,33 +66,15 @@ async function Contenido({ searchParams }: { searchParams: Promise<SP> }) {
   ]);
   const link = (c: Partial<typeof f>) => "?" + new URLSearchParams(Object.entries({ ...f, pagina: "", id: "", ...c }).filter(([k, v]) => v || k === "periodo")).toString();
   const embudo = res.embudo as { etapa: string; contratos: string }[];
-  const tope = Math.max(...embudo.map((e) => Number(e.contratos)), 1);
   const contraste = (e: { etapa: string }) => /^(se habria marcado|de ellos|con el regimen correcto)/.test(e.etapa);
   const corrida = res.corrida as Fila | null;
   const nombres = Object.fromEntries((reglas as Fila[]).map((r) => [String(r.regla), String(r.nombre_regla ?? "")]));
 
   return (
     <>
-      <section className="mb-8 grid gap-4 lg:grid-cols-2">
-        <Card>
-          <CardHeader>
-            <CardTitle>Embudo: de la ingesta al hallazgo</CardTitle>
-            <CardDescription>
-              {corrida
-                ? <>Corrida <span className="font-mono">{String(corrida.corrida_id)}</span> del {new Date(String(corrida.ts).replace(" ", "T") + "Z").toLocaleString("es-CO", { timeZone: "America/Bogota" })} ·{" "}
-                    {n(corrida.creditos_croma)} créditos de Croma gastados en verificar contratistas</>
-                : "Sin corridas de db/auditoria/correr.sh"}
-            </CardDescription>
-          </CardHeader>
-          <CardContent className="space-y-2">
-            {embudo.filter((e) => !contraste(e)).map((e) => (
-              <div key={e.etapa}>
-                <div className="flex justify-between text-sm"><span>{e.etapa}</span><span className="font-mono tabular-nums">{n(e.contratos)}</span></div>
-                <div className="h-2 rounded bg-muted"><div className="h-2 rounded bg-foreground" style={{ width: `${Math.max(0.5, (100 * Number(e.contratos)) / tope)}%` }} /></div>
-              </div>
-            ))}
-          </CardContent>
-        </Card>
+      <Destilado corrida={corrida} />
+      <CoberturaIrregularidades />
+      <section className="mb-8">
         <Card>
           <CardHeader>
             <CardTitle>Nivel MEDIO o más: análisis ingenuo vs régimen correcto</CardTitle>

@@ -29,6 +29,8 @@
 - `/api/v1/pildoras` — píldoras de video APROBADAS para la ciudadanía: titular, frase y regla en claro (redactados por Claude, revisados por una persona de comunicaciones), `datos` con las cifras tal como salen del libro, y `mp4` (ruta del video vertical); filtro `emergencia`; paginado.
 - `/api/v1/pqr` — PQR (peticiones, quejas y denuncias) a la Contraloría preparadas desde una anomalía, ya FIRMADAS por un supervisor o RADICADAS en el canal oficial, con el número de radicado; filtros `emergencia` e `id`; paginado.
 - `/api/v1/contratos/auditoria` — score de auditoría de cada contrato SECOP con su desglose por regla; filtros `periodo`, `nivel`, `regla`; paginado. `/api/v1/contratos/auditoria/reglas` resume por regla y `/api/v1/contratos/auditoria/{id}` trae un contrato.
+- `/api/v1/contratos/auditoria/destilado` — el embudo de la última corrida, de lo ingestado de SECOP a lo que la compuerta frena (S10), con contratos y valor en COP en total, en la crisis y antes; también lo que no se revisó (`NO_AUDITADO`, `EVIDENCIA_VENCIDA`).
+- `/api/v1/contratos/auditoria/cobertura` — cada tipo de irregularidad con sus reglas, su fuente, su estado (`COBERTURA`, `PARCIAL` o `SIN_COBERTURA`, con el motivo) y, por regla, hallazgos, universo y tasa.
 - `/api/v1/contratos/auditoria/delta` — qué cambió desde la corrida anterior del ciclo de auditoría (corre solo, una vez al día): `resumen` con contratos que entran o salen de MEDIO o más, cambios de nivel, CRÍTICO nuevos, hallazgos nuevos y desaparecidos, contratistas verificados con Croma por primera vez y los que siguen sin verificar; `datos` con cada cambio; filtros `tipo`, `periodo`, `critico_nuevo=1`; paginado.
 - `/api/v1/openapi.json` — descripción OpenAPI 3.1 de todo lo anterior.
 

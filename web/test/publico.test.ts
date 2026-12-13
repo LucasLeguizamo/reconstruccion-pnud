@@ -3,7 +3,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { NOMBRE_PERMITIDO, PII_PROHIBIDA, SALIDA, persona, proyectar, textoS5, type Recurso } from "../lib/publico/redaccion.ts";
-import { s5Publico, pagina, fecha, LIMITE_PAGINA_MAX } from "../lib/publico/datos.ts";
+import { s5Publico, pagina, fecha, LIMITE_PAGINA_MAX, completarReglasEntidad } from "../lib/publico/datos.ts";
 import { permitir, RATE } from "../lib/publico/limites.ts";
 
 const prohibida = (k: string, recurso: Recurso) =>
@@ -56,6 +56,24 @@ test("rate limit por IP en ventana fija", () => {
   assert.ok(permitir("10.0.0.1", t0 + RATE.ventana_ms).ok, "la ventana se renueva");
 });
 
+test("cobertura: A23, A29 y A30 se cuentan con las consultas 36 y 37; el resto no se toca", () => {
+  const reglas = [
+    { regla: "A23", grano: "PROCESO", hallazgos: null, universo: null, tasa_pct: null },
+    { regla: "A29", grano: "ENTIDAD", hallazgos: null, universo: null, tasa_pct: null },
+    { regla: "A30", grano: "ENTIDAD", hallazgos: null, universo: null, tasa_pct: null },
+    { regla: "A26", grano: "CONTRATO", aplicacion: "PENDIENTE", hallazgos: null, universo: null, tasa_pct: null },
+    { regla: "A15", grano: "CONTRATO", hallazgos: 23, universo: 17290, tasa_pct: 0.13 },
+  ];
+  const r = completarReglasEntidad(reglas, {
+    q36: { entidades: 9, entidades_sin_publicar: 2, procesos: 1094, procesos_sin_contrato: 378 },
+    q37: { entidades: 93, entidades_nomina: 2 },
+  });
+  assert.deepEqual(r.map((x) => [x.regla, x.hallazgos, x.universo, x.tasa_pct]),
+    [["A23", 378, 1094, 34.55], ["A29", 2, 9, 22.22], ["A30", 2, 93, 2.15], ["A26", null, null, null], ["A15", 23, 17290, 0.13]]);
+  // sin las consultas, la regla queda sin contar (null), nunca en 0
+  assert.equal(completarReglasEntidad(reglas.slice(0, 1), { q36: undefined, q37: undefined })[0].hallazgos, null);
+});
+
 // --- En vivo: recorre cada respuesta y falla si aparece una clave PII en cualquier nivel.
 try { process.loadEnvFile("../.env"); } catch {}
 const vivo = Boolean(process.env.CLICKHOUSE_URL);
@@ -91,6 +109,28 @@ test("en vivo: ningún endpoint devuelve PII", { skip: !vivo && "sin credenciale
   assert.deepEqual(clavesProhibidas(a19, "a19_priorizada"), []);
   assert.equal(a19.efecto_operativo, "NINGUNO");
   for (const f of a19.datos) assert.ok(!("proveedor" in f) && !("nit_proveedor" in f), "A19 no expone al contratista");
+});
+
+test("en vivo: destilado y cobertura salen sin PII, con todas las etapas y un estado por tipo", { skip: !vivo && "sin credenciales de ClickHouse" }, async () => {
+  const d = await import("../lib/publico/datos.ts");
+  const etapas = await d.auditoriaDestilado();
+  assert.deepEqual(clavesProhibidas(etapas, "destilado_auditoria"), []);
+  const claves = etapas.map((e) => e.clave);
+  for (const k of ["INGESTADO", "EVALUADO", "CON_HALLAZGOS", "MEDIO_O_MAS", "ALTO_O_MAS", "CRITICO", "COMPUERTA_S10", "NO_AUDITADO", "EVIDENCIA_VENCIDA"])
+    assert.ok(claves.includes(k), `falta la etapa ${k}`);
+  const c = (k: string) => Number(etapas.find((e) => e.clave === k)?.contratos);
+  assert.ok(c("EVALUADO") >= c("CON_HALLAZGOS") && c("CON_HALLAZGOS") >= c("MEDIO_O_MAS") && c("MEDIO_O_MAS") >= c("ALTO_O_MAS") && c("ALTO_O_MAS") >= c("CRITICO"),
+    "el embudo no crece");
+  const tipos = await d.auditoriaCobertura();
+  assert.deepEqual(clavesProhibidas(tipos, "cobertura_tipo"), []);
+  assert.ok(tipos.length > 0);
+  for (const t of tipos) {
+    assert.ok(["COBERTURA", "PARCIAL", "SIN_COBERTURA"].includes(String(t.estado)), `${t.codigo}: estado`);
+    assert.ok(String(t.motivo).length > 0, `${t.codigo}: motivo vacío`);
+    for (const r of t.detalle) assert.ok(!("proveedor" in r) && !("nit_proveedor" in r));
+  }
+  const a29 = tipos.flatMap((t) => t.detalle).find((r) => r.regla === "A29");
+  if (a29) assert.notEqual(a29.hallazgos, null, "A29 se cuenta con la consulta 36");
 });
 
 // --- Ley 1581 (ADR 0024): SECOP marca como jurídica a quien firma con su cédula como NIT. Ninguna salida pública trae

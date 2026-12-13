@@ -204,3 +204,94 @@ En el ledger `croma_llamadas` (emergencia `auditoria`) hay **534 créditos**:
 - 248 del análisis de los 15 mayores contratistas (R1-R5): supersociedades, contraloría, procuraduría, bidders, contracts-search y sanciones.
 
 Las evaluaciones siguientes, incluida la recalibración de ADR 0013, se hicieron desde la caché, con 0 créditos. El saldo real de la cuenta es de unos 19.400 créditos.
+
+## 9. Destilado y cobertura por tipo de irregularidad
+
+`/auditoria` responde dos preguntas con cifras de la base, sin números escritos a mano:
+
+1. **¿Cuánto se destiló?** `v_auditoria_destilado` (y `/api/v1/contratos/auditoria/destilado`).
+2. **¿Qué irregularidades busca y cuáles no puede ver?** `v_cobertura_irregularidad` y `v_cobertura_regla` (y `/api/v1/contratos/auditoria/cobertura`).
+
+Ninguna de las dos expone contratistas: solo conteos y sumas en COP (Ley 1581, ADR 0024).
+
+### 9.1 Destilado (`v_auditoria_destilado`)
+
+Una fila por etapa de la última corrida, con contratos y valor en total, en la crisis y antes del sismo. Cada etapa filtra la anterior, salvo **COMPUERTA_S10**: son los contratos con nivel ≥ `gate_historial_nivel_min` que la compuerta citaría al asignarle a ese contratista (ADR 0026). No depende de CRÍTICO.
+
+El grupo **SIN_REVISAR** separa lo que no está limpio ni sucio, sino sin revisar:
+
+- `NO_EVALUADO`: ingestado después de la corrida.
+- `NO_AUDITADO`: contratista sin verificar con Croma. Sus reglas de contratista no se corrieron. `NO_AUDITADO_PN` es la parte de personas naturales, que no tienen NIT consultable.
+- `EVIDENCIA_VENCIDA`: el hallazgo sigue visible, pero no suma (ADR 0025).
+
+Corrida `aud-1797155357179` (13-dic-2026), base `pnud`:
+
+| Etapa | Contratos | Valor | Crisis | Valor crisis | Antes del sismo | Valor antes |
+|---|---:|---:|---:|---:|---:|---:|
+| Ingestados de SECOP II | 17.290 | $13,68 billones | — | — | — | — |
+| Estandarizados (`v_contratos_std`) | 17.290 | $13,68 billones | 985 | $381.951 M | 14.453 | $9,62 billones |
+| Evaluados en la última corrida | 17.290 | $13,68 billones | 985 | $381.951 M | 14.453 | $9,62 billones |
+| Con al menos un hallazgo que suma | 1.075 | $2,63 billones | 658 | $236.711 M | 394 | $2,35 billones |
+| MEDIO o más | 54 | $96.453 M | 46 | $95.891 M | 5 | $328 M |
+| ALTO o más | 13 | $25.375 M | 13 | $25.375 M | 0 | $0 |
+| CRÍTICO | 4 | $13.765 M | 4 | $13.765 M | 0 | $0 |
+| En la compuerta: S10 (nivel ALTO o más) | 13 | $25.375 M | 13 | $25.375 M | 0 | $0 |
+| *Sin revisar:* contratista sin verificar | 16.854 | $13,32 billones | 646 | $74.915 M | 14.366 | $9,57 billones |
+| *Sin revisar:* de ellos, persona natural | 11.617 | $1,56 billones | 620 | $73.115 M | 9.581 | $1,09 billones |
+| *Sin revisar:* con evidencia vencida | 2 | $112 M | 2 | $112 M | 0 | $0 |
+| *Sin revisar:* sin evaluar | 0 | $0 | 0 | $0 | 0 | $0 |
+
+En la crisis, 339 de 985 contratos tienen al contratista verificado. De los 646 sin verificar, 620 son de personas naturales. Las corridas siguientes mueven estas cifras: la página siempre lee la última.
+
+### 9.2 Cobertura por tipo de irregularidad (`tipos_irregularidad`)
+
+El catálogo `tipos_irregularidad` (semilla en `db/schema.sql`) liga cada tipo de irregularidad a lo siguiente:
+
+- las reglas que lo cubren;
+- la fuente de datos;
+- un estado declarado: `COBERTURA`, `PARCIAL` (con el motivo) o `SIN_COBERTURA` (con el dato que falta).
+
+El estado es una decisión de este documento y no un número: cambiarlo es una fila nueva con `version` mayor. Las cifras de cada regla salen de `v_cobertura_regla`:
+
+- **Reglas A de contrato:** `v_tasa_regla` sobre todo el universo puntuado.
+- **A14:** `hallazgos_precio`, sobre las líneas del Acuerdo Marco que se pueden evaluar.
+- **C1-C5:** alertas de observación, sobre los contratos de urgencia.
+- **S1-S8:** señales de la reputación (ADR 0023), sobre los contratistas evaluados.
+- **D, SOBREPRECIO, R1, S9 y recibido:** la compuerta. Hoy son emergencias de demostración, no gasto real.
+- **A23, A29 y A30:** consultas 36 y 37, en la API. No se guardan por corrida.
+
+Una regla `PENDIENTE` sale sin cifra (NULL), no en 0: no se evaluó.
+
+| Tipo | Reglas | Estado | Hallazgos de hoy (13-dic-2026) | Por qué o qué falta |
+|---|---|---|---|---|
+| Fraccionamiento | A7, C1, D5 | COBERTURA | 59 contratos | Indicador: en la urgencia no hay cuantía que evadir |
+| Sobreprecio / precio unitario frente al Gobierno | A14, SOBREPRECIO | PARCIAL | A14: 3 de 11 líneas | Los contratos de SECOP no traen ítems. No hay lista oficial de precios ni APU para la obra del sismo |
+| Monto atípico | A9, A10, C4 | COBERTURA | 913 contratos | Compara totales, no precios unitarios |
+| Falta de experiencia | A15, A22, S3, S4 | PARCIAL | 103 contratos | Compara montos, no el objeto. Solo personas jurídicas de la crisis |
+| Capacidad frente al patrimonio (RUES) | A17, A27, S9 | PARCIAL | 33 contratos (2 vencidos) | Solo contratistas verificados. Balance del año anterior a la renovación |
+| Sanciones, antecedentes e investigaciones | A11, A20, S8 | PARCIAL | 0 en firme | A20 sin fuente. No se cuenta el incumplimiento reiterado (Ley 1474 art. 90) |
+| Cartelización, vínculos y accionistas | A16, S5 | PARCIAL | 6 contratos | Socios solo de vigiladas por Supersociedades. El RUB no es consultable. No se comparan los oferentes de un proceso |
+| Matrícula y existencia | A12, A21, S1, S7 | PARCIAL | 22 contratos | Solo verificados. S7 marca a entidades sin matrícula (falso positivo) |
+| Insolvencia | A28 | PARCIAL | 2 contratos | Solo verificados |
+| Concentración | A8, C2, S6 | COBERTURA | 356 contratos | Indicador |
+| Régimen o urgencia mal usados | A18, A30, A24 | PARCIAL | A18: 770 (1 suma). A30: 2 de 93 entidades | A24 sin fuente: SECOP no dice de qué fondo sale la plata |
+| Objeto sin conexidad | A19, A6, A5 | PARCIAL | 1.834 contratos (510 suman) | Solo lee el objeto. Los estudios previos no se ingestan |
+| Plazo o vigencia | A3, A4 | COBERTURA | 8 contratos | — |
+| Adiciones y modificaciones | A1, A2, A25, C5 | PARCIAL | 56 contratos | Modificaciones leídas para una parte (cota inferior). A25 sin fuente |
+| Pagos y procesos sin contrato (FNGRD) | A23, A29 | PARCIAL | A23: 378 de 1.094 procesos. A29: 2 de 9 entidades | El contrato puede estar como documento del proceso. La plata del FNGRD va por transferencias (ADR 0018) |
+| Contrato sin fecha o valor | A13 | COBERTURA | 40 contratos | — |
+| Factura o contrato duplicado | D1-D4, C3 | PARCIAL | C3: 33 contratos | Las facturas de los contratos de SECOP no son públicas |
+| Gasto duplicado entre actores | D6 | PARCIAL | 0 | Solo los actores que registran en la compuerta |
+| Pago sin entrega comprobada | CONSTANCIA | PARCIAL | 1 rechazo | No hay fuente pública de la entrega en SECOP |
+| Objeto social (CIIU) ajeno | S2 | PARCIAL | 25 de 274 contratistas | Solo verificados |
+| Separación de funciones | R1 | COBERTURA | 4 alertas | Solo dentro de la compuerta |
+| Urgencia sin envío a la Contraloría | A26 | **SIN_COBERTURA** | — | No hay fuente pública del envío (Ley 80 art. 43) |
+| Anticipo mayor al 50 % o sin fiducia | — | **SIN_COBERTURA** | — | La ingesta de SECOP no trae el anticipo |
+| Conflicto de interés con funcionarios | — | **SIN_COBERTURA** | — | No se cruzan funcionarios (SIGEP, PEP) con socios y representantes |
+
+Resumen: 6 tipos con cobertura, 15 parciales y 3 sin cobertura. Lo que más falta es lo siguiente:
+
+- precios unitarios de la obra;
+- los documentos del proceso (estudios previos, justificación de adiciones, envío a la Contraloría);
+- la verificación con Croma de los contratistas que siguen `NO_AUDITADO`;
+- el cruce con los funcionarios.
