@@ -139,7 +139,7 @@ test("reputación: antecedentes en firme (SECOP del NIT y del representante, Con
   assert.match(alcance({ sanNit: {}, sanRep: null, fiscal: null, disc: null, cedula: false }), /Contraloría y Procuraduría no aplican/);
 });
 
-test("reputación: NIT con guion o puntos se consulta normalizado (ADR 0031)", () => {
+test("reputación: NIT con guion o puntos se consulta normalizado (ADR 0034)", () => {
   assert.equal(nitConsulta("800215370-6"), "8002153706");
   assert.equal(sinDv("800215370-6"), "800215370");
   assert.equal(sinDv("800.215.370"), "800215370");
@@ -147,7 +147,7 @@ test("reputación: NIT con guion o puntos se consulta normalizado (ADR 0031)", (
   assert.equal(sinDv("901409317"), "901409317");
 });
 
-test("reputación: antecedentes de la persona natural de A32 dicen «el contratista», sin documento (ADR 0031)", () => {
+test("reputación: antecedentes de la persona natural de A32 dicen «el contratista», sin documento (ADR 0034)", () => {
   const vacio = antecedentesContratista({ san: { total: 0, results: [] }, fiscal: { is_fiscal_responsible: false }, disc: { has_records: false } });
   assert.deepEqual(vacio, []);
   assert.equal(detalleContratista(vacio, { san: {}, fiscal: {}, disc: {} }), "sin antecedentes en firme (consultado por su documento: sanciones SECOP, Contraloría, Procuraduría)");

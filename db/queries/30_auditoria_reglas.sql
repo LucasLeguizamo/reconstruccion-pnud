@@ -68,7 +68,7 @@ sen AS (
     WHERE s.emergencia_id = 'auditoria' AND s.disparada = 1
 ),
 san AS (SELECT nit, any(detalle) AS detalle, any(endpoint) AS endpoint FROM sen WHERE codigo = 'S8' GROUP BY nit),
--- A11 de la persona natural de A32 (ADR 0031): ultima consulta de antecedentes por su documento (pn_antecedentes, interna). El
+-- A11 de la persona natural de A32 (ADR 0034): ultima consulta de antecedentes por su documento (pn_antecedentes, interna). El
 -- texto dice «el contratista»; ni el documento ni el nombre estan en la tabla.
 pn_ant AS (SELECT proveedor_id, argMax(antecedentes, ts) AS n, argMax(detalle, ts) AS detalle, argMax(croma_endpoint, ts) AS endpoint
            FROM pn_antecedentes GROUP BY proveedor_id),
@@ -344,8 +344,8 @@ h AS (
                   toString(round(valor / pn_med.m)), ' veces la mediana de los contratos de personas naturales en la crisis ($', cop(pn_med.m), ', ', toString(pn_med.n),
                   ' contratos); piso $', cop(pn['aud_pn_cuantia_min_cop']), '. Razon para revisar: pedir en el contrato firmado y en los estudios previos la capacidad tecnica y financiera de quien contrata por si solo esta cuantia',
                   if(proveedor_id IN (SELECT proveedor_id FROM pn_ant),
-                     ' (antecedentes en firme consultados con Croma por su documento, sin publicarlo: si los hay, ver A11; Ley 1581, ADR 0031)',
-                     ' (antecedentes de la persona sin consultar todavia; Ley 1581, ADR 0031)')),
+                     ' (antecedentes en firme consultados con Croma por su documento, sin publicarlo: si los hay, ver A11; Ley 1581, ADR 0034)',
+                     ' (antecedentes de la persona sin consultar todavia; Ley 1581, ADR 0034)')),
            valor, pn['aud_pn_cuantia_min_cop'], 'COP', 'SECOP_DATOS_ABIERTOS'
     FROM c CROSS JOIN (SELECT quantileExact(0.5)(valor) AS m, count() AS n FROM c WHERE es_crisis AND persona_natural_efectiva = 1 AND valor > 0) AS pn_med
     WHERE persona_natural_efectiva = 1 AND valor >= pn['aud_pn_cuantia_min_cop']

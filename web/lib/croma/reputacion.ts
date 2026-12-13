@@ -157,7 +157,7 @@ export function alcance(a: { sanNit: unknown; sanRep: unknown; fiscal: unknown; 
   return `consultado: ${si.join(", ") || "nada"}${no.length ? `; no consultado (presupuesto): ${no.join(", ")}` : ""}${a.cedula ? "" : "; sin cédula del representante legal en RUES ni Supersociedades: Contraloría y Procuraduría no aplican"}`;
 }
 
-// Antecedentes en firme de una persona natural contratista (A32, ADR 0031), consultados por su propio documento. Mismos
+// Antecedentes en firme de una persona natural contratista (A32, ADR 0034), consultados por su propio documento. Mismos
 // criterios que antecedentes(); el texto dice «el contratista» y nunca el documento ni el nombre (Ley 1581). Las sanciones
 // SECOP nombran a la entidad que sancionó y la resolución: son datos de la entidad, no de la persona.
 export function antecedentesContratista(a: { san: Sanciones | null; fiscal: Fiscal | null; disc: Disciplinario | null }): Antecedente[] {

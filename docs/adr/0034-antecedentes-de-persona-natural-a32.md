@@ -1,4 +1,4 @@
-# ADR-0031: Antecedentes de la persona natural de A32 con Croma, sin publicarla; corrida nombrada de la reputación
+# ADR-0034: Antecedentes de la persona natural de A32 con Croma, sin publicarla; corrida nombrada de la reputación
 
 **Estado**: Aceptada
 **Fecha**: 2026-12-13

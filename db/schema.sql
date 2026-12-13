@@ -388,7 +388,7 @@ ORDER BY (emergencia_id, nit, ts, codigo);
 ALTER TABLE proveedor_senales MODIFY COLUMN codigo Enum8('S1' = 1, 'S2' = 2, 'S3' = 3, 'S4' = 4, 'S5' = 5, 'S6' = 6, 'S7' = 7, 'S8' = 8, 'S9' = 9, 'S10' = 10);
 
 -- -----------------------------------------------------------------------------
--- pn_antecedentes (ADR 0031): antecedentes en firme de la persona natural con un contrato de la crisis de cuantia atipica (A32),
+-- pn_antecedentes (ADR 0034): antecedentes en firme de la persona natural con un contrato de la crisis de cuantia atipica (A32),
 -- consultados con Croma por su documento (web/scripts/auditoria.ts reputacion --pn). Tabla INTERNA (Ley 1581, ADR 0024): la
 -- llave es el proveedor_id seudonimo de la ingesta (PN-<hash>, o la cedula que SECOP publica como NIT si pn_efectiva la detecta);
 -- no guarda el documento en claro ni el nombre. detalle dice «el contratista», nunca quien es. Alimenta A11 y la cobertura
@@ -1972,7 +1972,7 @@ SELECT
                            x.valor_observado, x.umbral, x.unidad, x.fuente), 'Tuple(regla String, tipo_regla String, aplicacion String, severidad String, puntos UInt8, puntos_ordinario UInt8, condicion String, valor_observado Decimal(18, 4), umbral Decimal(18, 4), unidad String, fuente String)'), h.desglose),
        h.desglose) AS desglose,
     -- AUDITADO: su contratista se verifico con Croma (web/scripts/auditoria.ts): empresa en proveedores 'auditoria', o persona
-    -- natural de A32 con antecedentes consultados (pn_antecedentes, ADR 0031). NO_AUDITADO no significa limpio: las reglas de
+    -- natural de A32 con antecedentes consultados (pn_antecedentes, ADR 0034). NO_AUDITADO no significa limpio: las reglas de
     -- contratista (A11, A12, A15-A17, A21, A22, A27, A28) no se evaluaron.
     if(c.proveedor_id IN (SELECT nit FROM proveedores FINAL WHERE emergencia_id = 'auditoria')
        OR c.proveedor_id IN (SELECT proveedor_id FROM pn_antecedentes), 'AUDITADO', 'NO_AUDITADO') AS cobertura_contratista
