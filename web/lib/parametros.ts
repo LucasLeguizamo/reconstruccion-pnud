@@ -224,6 +224,8 @@ export const SIN_DIRECCION: { clave: string; porque: string }[] = [
   { clave: "aud_reputacion_croma_presupuesto", porque: "límite de gasto en Croma de la reputación de los contratistas, no un control (con menos, más contratistas quedan NO_AUDITADO, visibles)" },
   { clave: "aud_reputacion_cache_ttl_horas", porque: "cada cuánto se vuelve a pagar una consulta de la reputación, no un control" },
   { clave: "aud_reputacion_corrida_presupuesto", porque: "límite de gasto en Croma de una corrida nombrada de la reputación, no un control (lo que no entra queda NO_AUDITADO, visible)" },
+  { clave: "aud_reputacion_historico_top_empresas", porque: "alcance de gasto en Croma de la reputación histórica, no un control (las que quedan fuera siguen NO_AUDITADO, visibles)" },
+  { clave: "aud_reputacion_historico_croma_presupuesto", porque: "límite de gasto en Croma de la reputación de los contratistas históricos, no un control (con menos, más quedan NO_AUDITADO, visibles)" },
   { clave: "aud_regla_ruidosa_pct", porque: "solo marca en `v_tasa_regla` qué reglas no discriminan, no es un control" },
   { clave: "aud_nomina_base_meses", porque: "más larga suaviza la línea base de A30, más corta la vuelve sensible a meses atípicos" },
 ];

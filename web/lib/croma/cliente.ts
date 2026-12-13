@@ -123,7 +123,27 @@ export function createCroma(opts: CromaOptions = {}) {
       });
       const rem = Number(res.headers.get("x-ratelimit-remaining"));
       if (Number.isFinite(rem) && res.headers.has("x-ratelimit-remaining")) remaining = rem;
-      const json = (await res.json().catch(() => ({}))) as { data?: T; error?: { code?: string; message?: string } };
+      let json = (await res.json().catch(() => ({}))) as { data?: T; error?: { code?: string; message?: string }; job?: { status?: string; status_url?: string } };
+
+      // 202: la fuente es lenta y Croma devolvió un job (Procuraduría, Contraloría…). Se consulta GET job.status_url hasta
+      // un estado terminal; el polling no cobra. completed → data; failed/canceled/expired → error, que no se reintenta aquí.
+      if (res.status === 202 && json.job?.status_url) {
+        for (let n = 0; n < 60 && !["completed", "failed", "canceled", "expired"].includes(String(json.job?.status)); n++) {
+          await sleep(5_000);
+          const r = await doFetch(json.job!.status_url!, { method: "GET", headers: { Authorization: `Bearer ${apiKey}`, Prefer: "wait=30" } });
+          json = (await r.json().catch(() => ({}))) as typeof json;
+        }
+        if (json.job?.status === "completed") {
+          const credits = res.headers.get("x-cache") === "HIT" ? 0 : price;
+          spent += credits;
+          if (store) await store.set(key, { path, body, data: json.data, stored_at: Date.now(), ttl_ms: COSTS[path] === 1 ? datasetTtl : liveTtl });
+          await log({ path, body, source: credits ? "network" : "server-cache", credits, status: 200, remaining });
+          return json.data as T;
+        }
+        const err = new CromaError(202, json.error?.code ?? `job_${json.job?.status ?? "sin_estado"}`, json.error?.message ?? `job ${json.job?.status ?? "sin terminar"}`);
+        await log({ path, body, source: "error", credits: 0, status: 202, remaining, error: err.message });
+        throw err;
+      }
 
       if (res.ok && res.status !== 202) {
         const credits = res.headers.get("x-cache") === "HIT" ? 0 : price;

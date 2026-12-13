@@ -2668,6 +2668,16 @@ FROM values('clave String, valor_num Decimal(18, 6), valor_txt String, unidad St
     ('aud_alcance_A32', 0, 'CRISIS', '', '§21'))
 WHERE clave NOT IN (SELECT clave FROM parametros WHERE emergencia_id = '*' AND version = 1);
 
+-- Reputacion de los contratistas historicos (ADR 0035, PARAMETROS §21): tope de creditos de Croma (contado sobre el ledger
+-- con el motivo de la corrida) y cuantas empresas historicas, las de mayor valor, se consultan. Mismo patron. Solo agrega claves nuevas (version 1).
+INSERT INTO parametros (emergencia_id, clave, valor_num, valor_txt, unidad, version, vigente_desde, usuario, motivo, fuente)
+SELECT '*', clave, valor_num, valor_txt, unidad, 1, toDateTime64('1970-01-01 00:00:01', 3, 'UTC'), 'sistema',
+       'Valor por defecto de docs/PARAMETROS.md', concat('PARAMETROS.md ', seccion)
+FROM values('clave String, valor_num Decimal(18, 6), valor_txt String, unidad String, seccion String',
+    ('aud_reputacion_historico_croma_presupuesto', 10000, '', 'creditos', '§21'),
+    ('aud_reputacion_historico_top_empresas', 100, '', 'empresas', '§21'))
+WHERE clave NOT IN (SELECT clave FROM parametros WHERE emergencia_id = '*' AND version = 1);
+
 -- -----------------------------------------------------------------------------
 -- v_tasa_regla: tasa de acierto de cada regla de contrato sobre el universo puntuado (ADR 0025). Para cada regla de la ultima
 -- corrida y cada periodo (CRISIS, PRE_CRISIS, OTRO y TODO): contratos con hallazgo, universo, % y los que suman puntos. ruidosa = la
