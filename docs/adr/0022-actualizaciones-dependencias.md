@@ -13,6 +13,7 @@ El propietario pidió revisar y fusionar los PR de Dependabot y comprobar todas 
 ## Decisión
 
 - Actualizar las parejas de UI SDK y Tailwind juntas, conservando versiones exactas y sin editar los componentes Liquid Glass instalados.
+- Agrupar esas parejas en Dependabot para que las próximas propuestas no vuelvan a separarlas. La revisión y el merge siguen siendo manuales.
 - Revisar ambos manifiestos y registros, engines, peers, lockfiles y avisos de vulnerabilidad. Usar las últimas versiones compatibles; las seleccionadas y sus límites viven en PARAMETROS y en el inventario de dependencias.
 - Mantener TypeScript y ESLint en las ramas que admiten los plugins actuales. El compilador más nuevo puede funcionar con Next, pero el parser de lint no declara soporte. Un build verde no elimina ese límite. La rama compatible de ESLint está marcada obsoleta por upstream: queda como deuda de actualización del conjunto de plugins, no como una afirmación de soporte indefinido.
 - Añadir excepciones de antigüedad solo para las versiones exactas de Lucide y Hyperframes documentadas en PARAMETROS. Lucide vuelve a la versión previamente utilizada por el proyecto y Hyperframes conserva su versión existente. Se verificaron sus metadatos e integridad en npm y sus repositorios oficiales; la instalación conserva los demás controles. No se amplía la excepción a versiones futuras ni se presenta como una auditoría del código de esos paquetes.

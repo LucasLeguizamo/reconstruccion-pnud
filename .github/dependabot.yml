@@ -3,6 +3,14 @@ version: 2
 updates:
   - package-ecosystem: npm
     directory: /web
+    groups:
+      ui-sdk:
+        patterns:
+          - "@ui-sdk/*"
+      tailwind:
+        patterns:
+          - "tailwindcss"
+          - "@tailwindcss/*"
     schedule:
       interval: weekly
     open-pull-requests-limit: 5
