@@ -63,7 +63,7 @@ Un **libro de compromisos** donde ningún peso sale sin pasar por una compuerta:
 
 **Enfoque híbrido:** descubrimos procesos y contratos públicos automáticamente; las entidades pueden aplicar el control previo desde nuestra app o mediante una API en sus sistemas. El modelo ayuda a extraer y comparar; las decisiones siguen reglas y evidencia. Ver [SPEC §1.2](docs/SPEC.md) y [marco de precios](docs/CONTROL_PRECIOS.md).
 
-**Decisión de IA:** incorporar Jev de TypeSafe AI para evaluaciones semánticas acotadas. El primer piloto será comparabilidad de precios en modo observación, con revisión humana. Arquitectura, contratos, persistencia y fases en [diseño de Jev](docs/JEV.md); integración aún pendiente.
+**Decisión de IA:** incorporar Jev de TypeSafe AI para evaluaciones semánticas acotadas. El primer piloto será comparabilidad de precios en modo observación, con revisión humana. Arquitectura, contratos, persistencia y fases en [diseño de Jev](docs/JEV.md). Arnés de evaluación listo (`npm run jev:evaluar`); integración en la app pendiente.
 
 **Agentes del producto:** usar Eve de Vercel con Next.js para ejecutar el asistente de auditoría, especialistas y workflows. Roles, permisos, contratos y plan del MVP en [spec de agentes](docs/AGENTES.md). Jev conserva la evaluación semántica; el presupuesto sigue bajo reglas deterministas. Implementación pendiente.
 
