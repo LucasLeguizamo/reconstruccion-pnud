@@ -51,6 +51,7 @@ export async function analizar(_: Analisis, f: FormData): Promise<Analisis> {
   try {
     const r = await analizarTodo(f);
     if (!r.ok) return { ok: false, error: r.error };
+    // eslint-disable-next-line @typescript-eslint/no-unused-vars -- terceros se descarta: no sale al navegador
     const { terceros: _t, ...ficha } = r.ficha;
     return {
       ok: true, ficha, evaluacion: r.evaluacion,

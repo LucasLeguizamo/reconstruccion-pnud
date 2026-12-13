@@ -132,7 +132,7 @@ function Campo({ etiqueta, children }: { etiqueta: string; children: ReactNode }
 
 function Bloque({ numero, titulo, bajada, apagado, children }: { numero: number; titulo: string; bajada?: string; apagado?: boolean; children: ReactNode }) {
   return (
-    <section className={`rounded-3xl border bg-card p-5 shadow-[0_10px_30px_rgba(25,35,85,0.05)] transition sm:p-6 ${apagado ? "pointer-events-none opacity-45" : ""}`} aria-disabled={apagado}>
+    <section className={`rounded-3xl border bg-card p-5 shadow-[0_10px_30px_rgba(25,35,85,0.05)] transition sm:p-6 ${apagado ? "opacity-45" : ""}`} inert={apagado}>
       <p className="font-mono text-[11px] font-bold uppercase tracking-[0.14em] text-civic">Paso {numero}</p>
       <h2 className="mt-1 font-display text-xl font-extrabold tracking-tight">{titulo}</h2>
       {bajada && <p className="mt-1 text-sm text-muted-foreground">{bajada}</p>}
