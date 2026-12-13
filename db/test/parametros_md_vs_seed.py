@@ -74,7 +74,7 @@ def leer_md(md):
         e = [c.lower().replace("á", "a").replace("ó", "o").replace("ç", "c") for c in enc]
         if e[:2] == ["parametro", "valor"] and len(e) == 2:
             for f in filas:
-                claves = re.findall(r"`([a-z0-9_]+)`", f[0])
+                claves = re.findall(r"`([a-zA-Z0-9_]+)`", f[0])
                 if not claves or "`" not in f[0]:
                     continue
                 val = f[1]

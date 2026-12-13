@@ -24,8 +24,8 @@ echo "== 0. base limpia"
 DB=default ch "DROP DATABASE IF EXISTS $T" >/dev/null
 "$ROOT/db/apply.sh" "$T" || exit 1
 "$ROOT/db/apply.sh" "$T" || exit 1   # idempotencia
-check "schema idempotente: 306 parametros, sin duplicar" "$(ch "SELECT count() FROM parametros")" "306"
-check "57 objetos (56 tablas y vistas + MV)" "$(ch "SELECT count() FROM system.tables WHERE database='$T'")" "57"
+check "schema idempotente: 312 parametros, sin duplicar" "$(ch "SELECT count() FROM parametros")" "312"
+check "58 objetos (57 tablas y vistas + MV)" "$(ch "SELECT count() FROM system.tables WHERE database='$T'")" "58"
 "$ROOT/db/apply.sh" "$T" "$ROOT/db/test/escenario.sql" || exit 1
 
 echo "== 1. cuadre"
@@ -200,6 +200,16 @@ ch "INSERT INTO croma_cache (endpoint,request_hash,request_json,response_json,st
   ('rues/entity-by-nit','t8','{\"document_number\":\"900777111\"}','{\"financials\":[{\"year\":\"2026\",\"equity\":10000000}]}',200,'2026-10-01',0),
   ('rues/entity-by-nit','t9','{\"document_number\":\"900777222\"}','{\"financials\":[{\"year\":\"2026\",\"equity\":20000000}]}',200,'2026-10-01',0),
   ('supersociedades/insolvency-processes-search','t8i','{}','{\"data\":{\"results\":[{\"document_number\":\"900777111\",\"process\":\"Reorganizacion\",\"admission_date\":\"2025-03-01\",\"stage\":\"confirmado\",\"active\":true}]}}',200,'2026-10-01',0)" >/dev/null
+# ADR 0025. k12: patrimonio de RUES de 2013 (balance 2012) frente a un contrato de septiembre de 2026 = 120x: A27 con EVIDENCIA_VENCIDA, 0 puntos,
+# texto con la fecha del balance. k13: contrato de 2023 (urgencia sin mencionar emergencia ni plazo corto); su contratista aparece CANCELADA en la
+# consulta de hoy: el estado de RUES vence frente a un contrato de hace 45 meses (A21 EVIDENCIA_VENCIDA); y A3, A6 y A13 no miran antes de la crisis.
+ch "INSERT INTO contratos_observados (id_contrato,nit_entidad,entidad,departamento,ciudad,estado_contrato,tipo_de_contrato,justificacion,modalidad,unspsc,objeto,fecha_firma,fecha_inicio,fecha_fin,persona_natural,proveedor_id,proveedor,valor)
+  VALUES ('k12','E9','Ent 9','Choco','Quibdo','Activo','Obra','Urgencia manifiesta','Contratación directa','72141103','Muros por el sismo','2026-09-28',NULL,NULL,0,'900777555','Prov 12',600000000),
+  ('k13','E9','Ent 9','Choco','Quibdo','Activo','Suministros','Urgencia manifiesta','Contratación directa','44121600','Papeleria de oficina','2023-03-01','2023-03-01','2024-03-01',0,'900777666','Prov 13',0)" >/dev/null
+ch "INSERT INTO proveedores (emergencia_id,nit,razon_social,fecha_inscripcion,estado,score,evaluacion_id,vinculos,estado_rues,ultimo_anio_renovado,version) VALUES
+  ('auditoria','900777555','Prov 12','2010-01-01','VALIDADO',0,'ev-a',[],'ACTIVA',2026,1), ('auditoria','900777666','Prov 13','2010-01-01','VALIDADO',0,'ev-a',[],'CANCELADA',2026,1)" >/dev/null
+ch "INSERT INTO croma_cache (endpoint,request_hash,request_json,response_json,status_code,as_of,creditos) VALUES
+  ('rues/entity-by-nit','t12','{\"document_number\":\"900777555\"}','{\"financials\":[{\"year\":\"2013\",\"equity\":5000000}]}',200,'2026-10-01',0)" >/dev/null
 # ADR 0015. k10: contratista SIN perfil de Croma; su historial sale de datos abiertos (proveedor_historial): mayor previo 20 M,
 # primer contrato 2025-12-01 (0,7 años al decreto). k8 tambien tiene fila en proveedor_historial, pero Croma gana (no se duplica).
 ch "INSERT INTO contratos_observados (id_contrato,nit_entidad,entidad,departamento,ciudad,estado_contrato,tipo_de_contrato,justificacion,modalidad,unspsc,objeto,fecha_firma,persona_natural,proveedor_id,proveedor,valor)
@@ -223,6 +233,13 @@ check "A19 en k5 (DL 1420, CANDIDATO) es CONDICIONADA con 5; A6 no suma porque e
 hv() { ch "SELECT arrayStringConcat(arraySort(groupArray(concat(regla,':',toString(puntos),':',toString(toFloat64(valor_observado)),'/',toString(toFloat64(umbral))))),',') FROM hallazgos_contrato WHERE corrida_id='aud-test' AND id_contrato='$1' AND regla IN ('A15','A16','A17','A27','A28')"; }
 check "k8: A15 24,9x vs 10x, A16 2 vinculados, A27 60x patrimonio vs 50x, A28 insolvencia activa (5)" "$(hv k8)" "A15:15:24.9/10,A16:10:2/0,A27:40:60/50,A28:5:1/0"
 check "k9: A17 15x su patrimonio vs 10x (sin A27)" "$(hv k9)" "A17:20:15/10"
+hu() { ch "SELECT arrayStringConcat(arraySort(groupArray(concat(regla,':',aplicacion,':',toString(puntos),':',toString(puntos_ordinario),':',toString(position(condicion,'Evidencia vencida') > 0),':',toString(position(condicion,'2012-12-31') > 0)))),',') FROM hallazgos_contrato WHERE corrida_id='aud-test' AND id_contrato='$1' AND regla IN ($2)"; }
+check "k12 (ADR 0025): A27 con balance de 2012 es EVIDENCIA_VENCIDA, 0 puntos, dice que es vencida y la fecha del balance" "$(hu k12 "'A27'")" "A27:EVIDENCIA_VENCIDA:0:0:1:1"
+check "k8 (ADR 0025): A27 con balance reciente conserva APLICA, 40 puntos y no dice vencida" "$(hu k8 "'A27'")" "A27:APLICA:40:40:0:0"
+check "k13 (ADR 0025): A21 por estado de RUES a 45 meses de la firma es EVIDENCIA_VENCIDA con 0 puntos" "$(hu k13 "'A21'" | sed 's/:[01]:[01]$//')" "A21:EVIDENCIA_VENCIDA:0:0"
+check "k13 (ADR 0025): A3, A6 y A13 solo miran la crisis: un contrato de 2023 sin fecha de objeto ni valor no las dispara" "$(hz k13 "'A3','A6','A13'")" ""
+check "k12 (ADR 0025): el hallazgo vencido sigue en el desglose y el score no lo suma" "$(ch "SELECT concat(toString(has(reglas,'A27')),':',toString(arrayExists(x -> x.regla = 'A27' AND x.aplicacion = 'EVIDENCIA_VENCIDA', desglose))) FROM v_score_contrato WHERE id_contrato='k12'")" "0:1"
+check "v_tasa_regla (ADR 0025): A27 marca 2 contratos de crisis con 1 vencida y se calcula sobre el universo puntuado" "$(ch "SELECT concat(toString(contratos),':',toString(evidencia_vencida),':',toString(universo = (SELECT count() FROM v_score_contrato))) FROM v_tasa_regla WHERE regla='A27' AND periodo='TODO'")" "2:1:1"
 hx() { ch "SELECT arrayStringConcat(arraySort(groupArray(concat(regla,':',toString(puntos),':',toString(toFloat64(valor_observado)),':',fuente))),',') FROM hallazgos_contrato WHERE corrida_id='aud-test' AND id_contrato='$1' AND regla IN ('A15','A22')"; }
 check "k10 sin Croma: A15 25x y A22 0,7 años desde datos abiertos (SECOP Integrado)" "$(hx k10)" "A15:15:25:SECOP_INTEGRADO_DATOS_ABIERTOS,A22:5:0.7:SECOP_INTEGRADO_DATOS_ABIERTOS"
 check "k8 con Croma: A15 solo de Croma aunque tenga historial de datos abiertos" "$(hx k8)" "A15:15:24.9:CROMA:secop_profile"
@@ -310,7 +327,7 @@ check "dentro del override gana la ultima version vigente a la fecha" "$(pv prio
 ch "$PI ('*','umbral_alerta',0.90,2,'2026-05-01 00:00:00','u','global posterior al override')" async_insert=0 >/dev/null
 check "un global MAS NUEVO no tapa el override de la emergencia (el bug de C1-C4)" "$(pv prio '2026-05-15 00:00:00') / $(pv otra '2026-05-15 00:00:00')" "0.5 emergencia v1 / 0.9 global v2"
 check "una version con vigente_desde futuro no se ve antes de su fecha" "$(pv otra '2026-04-30 00:00:00')" "0.8 global v1"
-check "solo claves de la emergencia + globales: 306 claves" "$(ch "SELECT count() FROM parametros_vigentes(emergencia_id='prio', a_fecha=now64(3))")" "306"
+check "solo claves de la emergencia + globales: 312 claves" "$(ch "SELECT count() FROM parametros_vigentes(emergencia_id='prio', a_fecha=now64(3))")" "312"
 ch "$PI ('observacion','oc_fracc_min_contratos',4,2,'2026-01-01 00:00:00','u','override: C1 ahora exige 4 contratos')" async_insert=0 >/dev/null
 check "C1 respeta el override de la emergencia 'observacion' (k3 ya no completa 4 contratos)" "$(ag C1)" ""
 
