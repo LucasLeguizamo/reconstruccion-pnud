@@ -1,56 +1,88 @@
-# Reconstrucción: control previo del gasto de emergencias con ClickHouse
+# GovTech Hackathon 2026
+# Control Previo
+![Evento](https://img.shields.io/badge/Evento-GovTech%20Hackathon%202026-4F46E5) ![Lenguaje](https://img.shields.io/badge/Lenguaje-TypeScript-0D9488) ![Rama](https://img.shields.io/badge/Rama-main-1E293B)
 
-Proyecto open source bajo [licencia MIT](LICENSE) del hackathon PNUD × ClickHouse para el control previo del gasto de emergencias en Colombia. Incluye cupos por rubro, un libro auditable de movimientos y observación de contratos de urgencia manifiesta publicados en SECOP II. La app usa Next.js y TypeScript; las reglas y consultas se ejecutan sobre ClickHouse.
+> Hackathon presencial de 24 horas para resolver retos públicos críticos de Colombia con soluciones tecnológicas verificables.
 
-**Estado:** prototipo de hackathon con datos de demo identificados como sintéticos. La observación externa genera indicadores para revisión; no declara fraude ni bloquea contratos de SECOP. La integración operativa con entidades está propuesta.
+- **Demo / Producto desplegado:** https://reconstruccion-pnud.vercel.app
+- **Repositorio:** https://github.com/LucasLeguizamo/reconstruccion-pnud (rama `main`)
 
-**Explorar:** [instalación y demo](#cómo-correr-la-demo) · [arquitectura](docs/PLAN.md) · [reglas y parámetros](docs/PARAMETROS.md) · [API pública](web/public/llms.txt) · [SEO y publicación](docs/SEO.md) · [video de la demo](#video-de-la-demo).
+## 1. Sobre el proyecto y problema que resuelve
 
-**Participar:** [contribuir y probar sin credenciales](CONTRIBUTING.md) · [pedir ayuda](SUPPORT.md) · [código de conducta](CODE_OF_CONDUCT.md) · [seguridad y reportes privados](SECURITY.md) · [mantenimiento y decisiones](GOVERNANCE.md) · [avisos de terceros](THIRD_PARTY_NOTICES.md).
+Nombre del proyecto: Vigía del Gasto de Emergencia.
 
-Versiones y compatibilidad: [inventario de dependencias](docs/DEPENDENCIAS.md), con la revisión del registro y los límites de actualización del toolchain.
+Reto elegido: “Reconstrucción: Validar el gasto de emergencia antes de asignar recursos”, del GovTech Hackathon 2026. El proyecto se enfoca en prevenir fraude, sobrecostos y sobregiros antes de liberar recursos públicos en contextos de emergencia.
 
-Se aceptan contribuciones de documentación, accesibilidad, pruebas y código. Los errores y propuestas se reciben en [GitHub Issues](https://github.com/LucasLeguizamo/reconstruccion-pnud/issues/new/choose). El soporte es de mejor esfuerzo, sin plazo garantizado. El nombre del hackathon no implica aval institucional ni que esta demo esté lista para producción.
+Integrantes y aporte:
+- Camilo Davalos: liderazgo de producto y proyecto, investigación del reto, diseño funcional, desarrollo del prototipo, definición de reglas de validación, análisis de datos, aseguramiento de calidad de la demo y presentación final.
 
-> **¿Cómo validar el gasto de una emergencia _antes_ de asignar los recursos, y no cuando el dinero ya se giró?**
+La solución ayuda a funcionarios públicos y auditores que deben aprobar gasto urgente con poco tiempo y alta presión, así como a la ciudadanía que necesita trazabilidad del uso de los recursos. Permite validar proveedores, controlar cupos por rubro, revisar facturas y bloquear solicitudes riesgosas antes de comprometer presupuesto. Durante la hackatón, el equipo alcanzó a diseñar la arquitectura funcional, definir el flujo completo de validación previa y dejar avanzadas las bases del sistema, priorizando el control por rubro y la compuerta de aprobación, que son los criterios más críticos del reto.
 
-Repo del hackathon: plan, parámetros, esquema ClickHouse con su verificación (`db/`), agentes de control sobre contratos de urgencia manifiesta y la app (`web/`).
+El problema lo viven principalmente funcionarios públicos, equipos financieros, supervisores de contratación y auditores que gestionan recursos de emergencia; también afecta a la ciudadanía, porque un control deficiente termina en menor cobertura, retrasos o pérdida de confianza. La situación ocurre cuando una entidad debe comprar rápido agua, albergue, salud u otros insumos críticos y necesita aprobar solicitudes con información incompleta, presión operativa y sin una vista consolidada del presupuesto disponible.
 
-`web/` y `video/` usan **pnpm 12** (fijado en `packageManager`; Corepack o pnpm ≥ 10 lo toman solo), como proyectos independientes y sin `.npmrc`: ver [ADR 0017](docs/adr/0017-pnpm.md).
+Hoy, según el brief del reto, los controles suelen llegar después del giro o del compromiso del recurso. Eso deja espacio para tres fallas concretas:
+- gasto por fuera del tope de un rubro;
+- facturas repetidas, sin soporte suficiente o con posibles sobreprecios;
+- proveedores sin trayectoria o con señales de riesgo que logran pasar por ausencia de validación previa.
 
-```bash
-db/apply.sh && db/ingesta_secop.sh && db/agentes/correr.sh   # esquema, índice SECOP, alertas
-db/apply.sh pnud db/semilla_demo.sql                         # emergencia sismo-demo para /cuadre
-bash db/test/verificar.sh                                    # 180 chequeos SQL en una base temporal
-cd web && pnpm install && pnpm test && pnpm test:cola        # compuerta pura + 50 asignaciones simultáneas
-pnpm dev                                                     # http://localhost:3000/cuadre (portada) y /observacion
-```
+La consecuencia es doble: por un lado, se pueden comprometer recursos de manera indebida; por otro, la entidad pierde capacidad para responder oportunamente a la emergencia porque debe corregir errores cuando el daño ya ocurrió. En la práctica, esto significa menos recursos útiles para atender personas afectadas y más carga posterior de auditoría, investigación o reversión.
 
-## Cómo correr la demo
+Caso ilustrativo: una entidad recibe una solicitud urgente para compra de kits de albergue. El funcionario registra el gasto y adjunta una factura. Si el sistema actual no compara el valor contra el cupo del rubro, no revisa si esa factura ya fue usada y no alerta sobre un proveedor atípico, la solicitud puede avanzar aunque ya no exista saldo suficiente o aunque el precio sea inconsistente. El control aparece después, cuando el recurso ya fue comprometido o pagado.
 
-```bash
-db/apply.sh                      # esquema y parámetros (idempotente)
-db/escena.sh                     # crea escena-<fecha-hora>: emergencia nueva, no toca sismo-demo; imprime la URL
-cd web && pnpm dev                # http://localhost:3000/cuadre?e=escena-<fecha-hora>
-```
+Fuentes que sustentan el diagnóstico:
+- Los retos · GovTech Hackathon 2026: define explícitamente el problema de compras con sobreprecio, proveedores sin trayectoria, pagos sin soporte y ausencia de una vista única del gasto en emergencia (https://latamgovtech.com/hackathon/retos).
+- Brief del reto: resume que hoy “los controles llegan cuando el dinero ya se giró” y que hace falta un mecanismo que valide antes de asignar e impida gastar por fuera de lo acordado.
+- Análisis profundo del reto registrado por el equipo: descompone el problema en control de cupos, validación de proveedor, validación de facturas y monitoreo centralizado, alineado con las expectativas del jurado.
 
-La escena deja `AGUA` BLOQUEADO, `SAL` CRITICO, `ALB` ALERTA y `RES` con saldo, con cada evento pasando por la compuerta. Entrá en `/login` como `coord1` (coordinador) con PIN `1234`; `aprob1` da la segunda firma (mismo PIN); `compras1`, `receptor1`, `pagador1` y `super1` completan los roles. Un recorte de 400 M deja `SAL` SOBREGIRADO. Cada ensayo se hace con otra escena (`db/escena.sh` otra vez, o `db/escena.sh mi-id`). El guion paso a paso está en [docs/PLAN.md §4](docs/PLAN.md). `SESION_SECRETO` debe estar en `.env` (ver abajo).
+**Público objetivo:** Funcionarios públicos, coordinadores de emergencia, entidades de control, donantes, ciudadanos afectados y proveedores.
 
-**Sesión (solo para escribir).** Leer es público; asignar, adicionar o recortar piden ingresar en `/login` (usuarios de demo de `roles_asignados`, PIN de demo `1234`). La cookie se firma con `SESION_SECRETO`: agregala al `.env` de la raíz (`SESION_SECRETO=$(openssl rand -hex 32)`); sin ella la app falla con un mensaje claro. Cada server action revisa el rol en `roles_vigentes` con `exigir()` (`web/lib/sesion.ts`); un rechazo por rol o por separación de funciones deja alerta `R1` y, donde el flujo ya registra rechazos, un `RECHAZO` con regla `R1` en el libro.
+## 2. Solución y funcionalidades clave
 
-| Acción | Rol |
-|---|---|
-| asignar, adición, reducción, reprogramar, resolver sobregiro | `COORDINADOR` |
-| segunda firma | `APROBADOR` (distinto del solicitante) |
-| validar proveedor, cargar factura | `REVISOR_COMPRAS` |
-| recibido | `RECEPTOR` |
-| pago | `PAGADOR` (distinto de quien registró el recibido) |
-| cambiar parámetros | `SUPERVISOR` |
-| aprobar o rechazar una píldora | `COMUNICACIONES` (`comunica1`; distinto de quien la generó) |
+La propuesta consiste en una plataforma de control preventivo del gasto de emergencia centrada en el funcionario que registra y solicita aprobación de un gasto. El usuario ingresa información del proveedor, rubro presupuestal, monto solicitado, factura y constancia de recibido; con esos datos, el sistema evalúa si la solicitud puede continuar o debe detenerse.
 
-El mapeo de acciones y permisos vive en `web/lib/permisos.ts` (`ACCION_ROL`); la autorización se verifica en el servidor, también en los flujos de factura, recibido y pago.
+Desde la perspectiva del usuario, el flujo es el siguiente:
+- registra o consulta un proveedor para revisar su estado de riesgo;
+- selecciona el rubro presupuestal y el monto de la solicitud;
+- carga la factura y la constancia de recibido;
+- envía la solicitud a validación previa;
+- recibe una decisión clara: apta, observada o bloqueada, junto con la razón.
 
-## Paneles por actor (spec v2, ADR 0037)
+Con esa información, la solución ejecuta reglas de negocio y controles automáticos:
+- compara el monto contra el cupo disponible del rubro y bloquea sobregiros;
+- verifica si el proveedor cumple condiciones mínimas o presenta alertas;
+- revisa si la factura ya fue cargada antes o si hay señales de inconsistencia;
+- marca posibles sobreprecios frente a referencias configuradas;
+- registra cada decisión en una bitácora auditable para seguimiento posterior.
+
+El resultado que recibe el usuario es un reporte comprensible y accionable. En lugar de descubrir el problema después del pago, ve en tiempo real qué regla se incumplió, qué evidencia la respalda y qué acción puede tomar: corregir, pedir revisión reforzada o detener la operación.
+
+La mejora frente a la forma actual está en tres frentes:
+- prevención: el control sucede antes de comprometer recursos;
+- visibilidad: el estado de rubros y alertas se concentra en un mismo flujo;
+- trazabilidad: cada aprobación o bloqueo queda sustentado y puede auditarse.
+
+La propuesta de valor para la entidad es reducir errores evitables y fraude oportunista sin exigir cambios radicales al proceso, sino agregando compuertas y señales claras en el punto donde hoy más se necesita decidir rápido.
+
+### Módulos principales
+
+- **Gestor de Actores y Proveedores** — *Validar la existencia, antecedentes y experiencia de actores y proveedores antes de permitir asignaciones.*: El actor se registra con documentos verificables; el sistema consulta antecedentes legales, RUT, beneficiarios finales y experiencia; asigna límites de monto a proveedores recientes o atípicos; registra cada validación con trazabilidad y permite auditoría.
+- **Administrador de Rubros y Cupos Dinámicos** — *Definir, actualizar y controlar topes presupuestales por rubro, bloqueando asignaciones que excedan el cupo.*: El coordinador define rubros y topes; cada asignación descuenta del cupo disponible; si se modifica el presupuesto, el sistema recalcula topes y registra cada cambio; bloquea asignaciones que superan el límite y alerta a los responsables.
+- **Validador de Facturas y Recibidos** — *Garantizar que cada gasto tenga soporte documental antes del giro.*: El usuario carga la factura electrónica y constancia de recibido; el sistema verifica la autenticidad (simulada en demo), cruza datos con registros públicos y valida que no existan duplicados; solo permite avanzar si todo cuadra.
+- **Motor de Alertas y Prevención de Fraude** — *Detectar y alertar sobre sobrecostos, facturas duplicadas y proveedores atípicos antes de comprometer recursos.*: El sistema compara precios con referencias históricas, detecta facturas repetidas por identificador, evalúa el perfil del proveedor y genera alertas automáticas; bloquea la operación hasta revisión y registro de justificación.
+- **Tablero de Cuadre y Transparencia Pública** — *Mostrar en tiempo real la ejecución, el cuadre por rubro y las alertas activas, garantizando trazabilidad y transparencia.*: Agrega datos de todas las operaciones, muestra ejecución por rubro, alertas activas y estado de validación; permite descarga de reportes agregados y consulta pública sin exponer datos personales.
+
+## 3. Pantallas y recorridos del prototipo
+
+| Ruta | Pantalla |
+| :--- | :--- |
+| `/pantalla-1` | Valor agregado: Píldoras informativas en video |
+| `/pantalla-2` | Motor de reglas y alertas |
+| `/pantalla-3` | Panel Ciudadano |
+| `/pantalla-4` | Panel Proveedores |
+| `/pantalla-5` | Panel Validador |
+| `/pantalla-6` | Panel Contratistas |
+
+### Paneles por actor (spec v2, ADR 0037)
 
 Validador, contratista, proveedor, ciudadano y público sobre **la misma compuerta**: ningún panel escribe en el libro por su cuenta. Decisión en [ADR 0037](docs/adr/0037-plataforma-por-actor.md); números en [PARAMETROS §25](docs/PARAMETROS.md); glosario en [CONTEXT](docs/CONTEXT.md).
 
@@ -70,7 +102,7 @@ Validador, contratista, proveedor, ciudadano y público sobre **la misma compuer
 ```bash
 db/apply.sh                       # esquema: tablas nuevas, roles CONTRATISTA/PROVEEDOR/CONTROL, usuarios demo, parámetros §25
 db/escena_r08.sh                  # emergencia r08-<fecha-hora> con R01–R08; imprime las URL
-CROMA_MOCK=1 npm --prefix web run dev
+cd web && CROMA_MOCK=1 pnpm dev
 ```
 
 Variables nuevas en el `.env` de la raíz: `CROMA_MOCK=1` usa el respaldo **simulado y rotulado** de Croma (DIAN, antecedentes, OFAC) cuando no hay `CROMA_API_KEY` o la fuente no responde. Sin esa variable, la app falla cerrado. `SYNC_TOKEN` es el bearer del cron que llama `POST /api/sync` cada 6 h. Para la demo **sin conexión** hacen falta, además, ClickHouse local (`CLICKHOUSE_URL=http://localhost:8123`) y `CROMA_MOCK=1`.
@@ -86,136 +118,58 @@ Variables nuevas en el `.env` de la raíz: `CROMA_MOCK=1` usa el respaldo **simu
 5. **Factura duplicada o sobreprecio.** Repetir con el CUFE de `FE-2001` (lo imprime la escena): **D1 bloquea**. Con un precio de $9.750 se acepta, pero con **alerta de sobreprecio** que retiene el pago. Un CUFE con `NOEXISTE` lo **bloquea la DIAN**.
 6. **Ver el cuadre.** `/transparencia`: el cuadre por rubro ya está actualizado, y cada bloqueo aparece con su regla y su monto.
 
-### Píldoras para la ciudadanía (ADR 0004)
+## 4. Stack tecnológico y arquitectura
 
-Videos verticales de 8 s, solo texto en pantalla, sobre lo que pasó con el dinero: un gasto detenido, un rubro sobregirado o reabierto, recursos que entraron o salieron, y un resumen diario. Claude redacta el texto; **las cifras salen del libro y nunca pasan por Claude**; una verificación rechaza el texto si trae números o nombres de proveedor. `COMUNICACIONES` aprueba antes de publicar.
+Distribución de lenguajes detectada en el repositorio:
 
-**Hace falta `ANTHROPIC_API_KEY`** en el `.env` de la raíz (`ANTHROPIC_API_KEY=sk-ant-...`). Sin ella, «Generar píldora» y el script fallan con un mensaje que lo dice; el resto de la app no se ve afectado. Los tests usan un redactor falso y no la necesitan. El render usa la CLI de HyperFrames (`pnpm dlx hyperframes`, con Chrome y FFmpeg locales).
+- **TypeScript**: 93.6%
+- **Shell**: 5.7%
+- **Python**: 0.4%
+- **CSS**: 0.2%
+- **JavaScript**: 0.1%
+
+## 5. Cómo ejecutar el proyecto localmente
 
 ```bash
-# Generar: botón «Generar píldora» en «Lo que el sistema detuvo» y en el libro de /cuadre (pide sesión), o:
-cd web && pnpm pildoras:diario escena-<fecha-hora> [AAAA-MM-DD]   # resumen del día, como «sistema»
-cd web && pnpm pildoras evento escena-<fecha-hora> <evento_id>     # un evento
-cd web && pnpm pildoras muestra escena-<fecha-hora> 3               # solo prueba de la plantilla (sin Claude ni base)
-cd web && pnpm pildoras voz prueba [mp4]                            # solo prueba de la voz (sin Claude ni base)
-cd web && pnpm pildoras papel muestra [voz] [mp4]                   # diseño «periódico de papel»: un ejemplo por tipo de hecho
-#   → web/public/pildoras/papel-muestra/*.html (con pnpm dev: /pildoras/papel-muestra/rechazo-cupo.html?t=6 muestra el segundo 6; ?play la reproduce)
+# 1. Clonar el repositorio
+git clone https://github.com/LucasLeguizamo/reconstruccion-pnud
+cd reconstruccion-pnud
+
+# 2. Instalar dependencias y levantar servidor local
+npm install
+npm run dev
 ```
 
-**Voz en off (opcional, ADR 0036).** Con `ELEVENLABS_API_KEY` (y `ELEVENLABS_VOICE_ID`, una voz en español de la Voice Library) en el `.env` de la raíz, cada píldora sale narrada: titular, la cifra **dicha en palabras por el código** (nunca dígitos al modelo de voz), la regla y la frase, y el video dura lo que la voz. El video abre con un **hook**: Claude propone tres, con el hueco `{CIFRA}` que llena el código, y se usa el primero que pasa la verificación (ADR 0036). Sin la key, las píldoras salen mudas como antes; si ElevenLabs falla, la píldora sale muda y el aviso lo dice. Config: PARAMETROS §19.
+## 6. Alcance del prototipo y entregables
 
-**Píldoras desde SECOP (ADR 0036).** Contratos reales de urgencia manifiesta (después de `db/ingesta_secop.sh` y `db/agentes/correr.sh`): `node --experimental-strip-types scripts/pildoras.ts secop senales` lista las señales C1–C5 sin píldora, `… secop <id_señal>` genera una y `… secop panorama [AAAA-MM-DD]` resume lo contratado en los últimos 30 días. Muestran la entidad pública, nunca al proveedor, y dicen en claro que una señal no es una prueba.
+- **Qué incluye el MVP:** Validación de proveedores, asignación de recursos con control de cupos por rubro, carga y validación de facturas con constancia de recibido, monitoreo en tiempo real y alertas sobre irregularidades.
+- **Qué queda fuera de esta fase:** Auditorías post-gasto, integración real con sistemas financieros, análisis de impacto posterior a la emergencia.
 
-**Vigía (ADR 0036).** `node --experimental-strip-types scripts/vigia.ts` corre una ronda: genera como BORRADOR las píldoras de hechos nuevos del libro, señales de SECOP, el resumen del día y el panorama, con topes por ronda. `--cada 15` lo deja corriendo, `--seco` muestra qué haría sin gastar llamadas y `--demo` hace una ronda sintética y deja el resultado en `web/public/pildoras/vigia-demo/index.html`. `--prueba [base]` lee los hechos reales de la app y escribe las píldoras en otra base (por defecto `pnud_prueba`, crea la tabla si falta), una de cada formato, con HTML en `web/public/pildoras/prueba/`; sin `ANTHROPIC_API_KEY` usa textos fijos. Para ver esa cola: `PNUD_DB=pnud_prueba npm run dev` y entrar a `/pildoras/cola`. Con `--mp4` graba además cada borrador como MP4 (HyperFrames necesita Node ≥ 22.19, Chrome y FFmpeg; ≈ 2 min por video) y con `--regrabar` vuelve a grabar los que ya tenían video. La música y los efectos se generan con `node scripts/sonidos.ts` (sintetizados, sin licencias).
+### Entregables
 
-Aprobar: `/pildoras/cola` con `comunica1` (PIN 1234). Publicado: `/pildoras` (ver y descargar) y `/api/v1/pildoras`. Los MP4 quedan en `web/public/pildoras/` (ignorado por git); en producción, Vercel Blob (ver ADR 0004). Formato y modelo: PARAMETROS §19.
+- [x] Video de presentación (máximo 2 minutos).
+- [x] Link del producto/prototipo funcional.
+- [x] Pitch deck (opcional).
+- [x] Documentos de investigación (opcional).
 
-## Desplegar en Vercel
+**Avance del Plan:** 0/20 tareas completadas.
 
-La app entera corre en Vercel, compuerta en vivo incluida. En cada instancia, una cola en memoria ordena los pedidos. Entre instancias (funciones, despliegues viejos y nuevos vivos a la vez), los excluye un turno por emergencia en ClickHouse (`compuerta_turnos`). Además, después de escribir una asignación la compuerta relee el rubro. Si otra escritura pasó el tope, la revierte con eventos nuevos (`LIBERACION` + `RECHAZO` `CONCURRENCIA`). Decisión en [ADR 0031](docs/adr/0031-compuerta-en-varias-instancias.md); plazos en PARAMETROS §2 «Concurrencia de la compuerta».
+## 7. Equipo
 
-**Proyecto.**
+| Integrante | Roles | GitHub |
+| :--- | :--- | :--- |
+| Camilo Davalos | investigador, desarrollador, datos_ia, ux_ui, analista, presentador, pm_lider, qa_demo | [@BEXHO-plus](https://github.com/BEXHO-plus) |
+| Lucas | ux_ui, desarrollador, presentador, analista, pm_lider, datos_ia, investigador | [@lucasleguizamo](https://github.com/lucasleguizamo) |
+| Oriana Rodríguez | datos_ia, analista, investigador, desarrollador, presentador | [@orirod2](https://github.com/orirod2) |
+| Sofia | ux_ui, analista, presentador, qa_demo | [@sofia-londono](https://github.com/sofia-londono) |
 
-- Importá el repo con **Root Directory = `web`**. Framework: Next.js. Install: `pnpm install`. Node 24 o 26. Con la CLI, `vercel link`, `vercel build` y `vercel deploy` se corren desde la raíz del repo, no desde `web/`.
-- Dejá activa «Include files outside the root directory» (viene activa por defecto). La app lee las consultas de `db/queries/*.sql`, y `next.config.ts` las incluye en cada función (`outputFileTracingIncludes`).
-- `web/vercel.json` fija:
-  - la región `iad1`, junto a ClickHouse Cloud en AWS us-east-1: cada operación de la compuerta hace 4 o 5 viajes a la base;
-  - `maxDuration` de 60 s en las páginas, que es donde corren las server actions de la compuerta. Cubre la espera máxima del turno, 45 s, más la operación;
-  - 30 s en `/api/v1`, cuyas consultas se cortan a los 10 s.
+## 8. Referencias y fuentes
 
-  Los crons los agrega su propia ruta (`/api/cron/*`).
-- Antes del primer despliegue, aplicá el esquema a la base: `db/apply.sh pnud`. Crea `compuerta_turnos`.
-
-**Variables de entorno** (Settings → Environment Variables; las mismas del `.env` de la raíz):
-
-| Variable | Obligatoria | Para qué |
-|---|---|---|
-| `CLICKHOUSE_URL`, `CLICKHOUSE_USER`, `CLICKHOUSE_PASSWORD` | sí | la base (libro, cuadre, auditoría, turnos). Usá un usuario con escritura en `pnud` |
-| `PNUD_DB` | no (`pnud`) | base de ClickHouse que lee y escribe la app |
-| `SESION_SECRETO` | sí, para escribir | firma de la cookie de sesión (`openssl rand -hex 32`). Sin ella, leer funciona y escribir falla con el motivo |
-| `CROMA_API_KEY` | para validar proveedores | Croma (RUES, antecedentes) desde `/proveedores`. El tope de créditos sale de `parametros` (`croma_creditos_tope_demo`) |
-| `CROMA_BUDGET` | no | tope de créditos de Croma por instancia, además del de `parametros` |
-| `ANTHROPIC_API_KEY` | para píldoras | redacción de la píldora con Claude |
-| `CRON_SECRET` | sí, si hay crons | Vercel lo manda como `Authorization: Bearer …` a las rutas de cron; la ruta rechaza cualquier otro pedido |
-| `SITE_URL` | no | origen canónico; con `VERCEL_ENV=production` habilita la indexación (ADR 0019) |
-| `TYPESAFE_API_KEY` (o `JEV_KEY`), `TYPESAFE_MODEL`, `JEV_PROVEEDOR`, `SUBQ_API_KEY` (o `SUBQ_KEY`), `SUBQ_MODEL` | no | Jev y SubQ. Hoy solo los usan los scripts (`pnpm jev:evaluar`), no las rutas |
-
-`VERCEL`, `VERCEL_ENV` y `NODE_ENV` los pone Vercel. La app no usa AI Gateway ni ElevenLabs. Eve está diseñado ([AGENTES.md](docs/AGENTES.md)) pero no implementado, así que no hay runtime de Eve que desplegar.
-
-**Lo que no corre en una función y cómo queda.**
-
-- **Render de píldoras.** Necesita Chrome, `pnpm dlx` y disco persistente. En Vercel, «Generar píldora» responde `RENDER` antes de llamar a Claude. Se generan con `pnpm pildoras` en un equipo con disco y el MP4 va a Vercel Blob (ADR 0004).
-- **Caché de Croma en disco.** La app no la usa: `web/lib/croma/proveedor.ts` guarda en `croma_cache` de ClickHouse.
-- **Límite de pedidos de `/api/v1`.** Se cuenta en memoria por instancia. En producción va el Vercel Firewall (PARAMETROS §18).
-
-**Plan de Vercel.**
-
-- Hobby alcanza para la app: 300 s de duración, una región, `iad1`. Pero solo admite crons diarios.
-- Un cron más frecuente, varias regiones o más de 300 s piden Pro.
-- La compuerta no usa Vercel Queues ni Workflow, así que no depende de sus betas.
-
-## PQR a la Contraloría
-
-Desde una anomalía (un `RECHAZO` en «Lo que el sistema detuvo» de `/cuadre`, o una alerta que retiene un pago en `/factura`), el botón «Preparar PQR a la Contraloría» arma el borrador de la denuncia con los datos del libro: regla, número, umbral y parámetros vigentes, eventos como evidencia, enlace a la API y fundamento legal (NORMATIVA §8). **El sistema no envía nada**: en `/pqr` un `SUPERVISOR` (`super1`, PIN 1234) que no originó la anomalía firma, se copia el texto y una persona lo radica en SIPAR (FUENTES §7) y registra el radicado. Público: `/api/v1/pqr` (firmadas y radicadas). ADR 0012, PARAMETROS §22.
-
-## Tesis en una línea
-
-Un **libro de compromisos** donde ningún peso sale sin pasar por una compuerta: proveedor validado → cupo del rubro disponible → reserva. Factura y pago solo existen colgados de una reserva previa. ClickHouse guarda cada movimiento y calcula el cuadre de cada rubro en tiempo real.
-
-**Enfoque híbrido:** descubrimos procesos y contratos públicos automáticamente; las entidades pueden aplicar el control previo desde nuestra app o mediante una API en sus sistemas. El modelo ayuda a extraer y comparar; las decisiones siguen reglas y evidencia. Ver [SPEC §1.2](docs/SPEC.md) y [marco de precios](docs/CONTROL_PRECIOS.md).
-
-**Decisión de IA:** incorporar Jev de TypeSafe AI para evaluaciones semánticas acotadas. El primer piloto será comparabilidad de precios en modo observación, con revisión humana. Arquitectura, contratos, persistencia y fases en [diseño de Jev](docs/JEV.md). Arnés de evaluación listo (`pnpm jev:evaluar` desde `web/`); integración en la app pendiente.
-
-**Agentes del producto:** usar Eve de Vercel con Next.js para ejecutar el asistente de auditoría, especialistas y workflows. Roles, permisos, contratos y plan del MVP en [spec de agentes](docs/AGENTES.md). Jev conserva la evaluación semántica; el presupuesto sigue bajo reglas deterministas. Implementación pendiente.
-
-## Rúbrica del reto (pesos oficiales)
-
-| Criterio | Peso | Qué hay que demostrar | Dónde |
-|---|---|---|---|
-| Impacto público | 30 % | sobrecosto, proveedor atípico y factura duplicada detenidos **antes del giro**; cuadre por rubro al instante | [`docs/SPEC.md`](docs/SPEC.md) §3 · `fraud-detector` |
-| Solución técnica | 25 % | **cupo dinámico**: % de un total que cambia con cada compromiso; qué pasa con el rubro sobre su tope | SPEC §2 · PARAMETROS §1–2 · `budget-engine` |
-| Innovación | 20 % | la regla impide gastar; no es un tablero de lo ejecutado | SPEC §4 |
-| Viabilidad | 15 % | complementa SECOP, DIAN y RUES verificados vía Croma (mock de respaldo), cambios de topes auditables, Ley 1581 | SPEC §5 · `procurement-expert` |
-| Pitch | 10 % | video 1–1,5 min con el ciclo completo y la alerta | SPEC §6 · `demo-director` |
-
-## Video de la demo
-
-Video de 60–90 s del guion de [SPEC §6](docs/SPEC.md), grabado sobre la app real (nada es maqueta): bloqueo por cupo, recálculo, ataques detenidos antes del giro, cuadre a una fecha en ClickHouse y transparencia. Cada cifra en pantalla sale de la escena que crea `db/escena.sh`. Guion hablado de 3 minutos y preguntas del jurado en [docs/PITCH.md](docs/PITCH.md).
-
-- **Verlo:** [demo.mp4 (release demo-video-20261212b)](https://github.com/LucasLeguizamo/reconstruccion-pnud/releases/download/demo-video-20261212b/demo.mp4)
-- **Regenerarlo desde cero:** `ENV_FILE=/ruta/al/.env video/grabar.sh` (Node 22+, Google Chrome, ffmpeg; la narración usa `say` de macOS y con `SIN_VOZ=1` sale solo con subtítulos). El script crea una escena nueva, levanta la app en un puerto libre, ejecuta el guion con los usuarios demo (`capturar.ts`, Playwright), compone el video con HyperFrames (`componer.ts`) y lo deja en `video/out/demo.mp4` (ignorado por git). Las capturas y `hechos.json` quedan en `video/captura/`.
-- **Requisito:** la app debe poder atender las server actions del cuadre; en `main` a f7fed46 `web/lib/pildoras/render.ts` usa `import.meta.dirname`, que no existe dentro del bundle de Next y rompe asignar, recortar y firmar (ver el PR de corrección de render.ts). Sin ese fix `capturar.ts` falla en el primer clic.
-- **Si cambia la compuerta o la UI:** volver a correr `video/grabar.sh`; los textos y cifras se releen de la escena nueva. Si cambian los formularios, ajustar los selectores de `video/capturar.ts`.
-
-## Mapa del repo
-
-```
-README.md               ← estás aquí
-AGENTS.md               ← reglas para los agentes + router de tareas (CLAUDE.md lo importa)
-docs/SPEC.md            ← spec alineada al reto real (manda sobre PLAN)
-docs/PITCH.md           ← guion de 3 minutos y respuestas al jurado
-video/                  ← video de la demo: captura real + composición HyperFrames (grabar.sh)
-docs/PLAN.md            ← plan óptimo: alcance, arquitectura, cronograma, guion de demo
-docs/PARAMETROS.md      ← todos los números: rubros, topes, umbrales, scores
-docs/CONTEXT.md         ← glosario del dominio: qué significa cada término y dónde vive
-docs/adr/               ← decisiones (ADR): parametrización, roles y login, lectura pública/API
-docs/CONTROL_PRECIOS.md ← observación externa, modelo, comparables y revisión de precios
-docs/AGENTES_CONTROL.md ← agentes de control: qué vigila cada uno, modo y hoja de ruta
-docs/SCHEMA.md          ← esquema ClickHouse, invariantes, observación externa
-db/                     ← schema.sql, consultas, ingesta SECOP, agentes, verificar.sh
-web/                    ← app Next.js: alertas de afectados + índice de contratos
-docs/JEV.md             ← decisión de usar Jev y diseño del piloto de comparabilidad
-.claude/agents/         ← el set de expertos (7 agentes)
-```
-
-## El set de expertos
-
-| Agente | Rol |
-|---|---|
-| `budget-engine` | Motor de cupos: topes, recálculo, bloqueo, invariantes del libro. **El núcleo.** |
-| `fraud-detector` | Duplicados, sobreprecio, proveedor atípico. Reglas explicables, no cajas negras. |
-| `clickhouse-architect` | Esquema, vistas materializadas, idempotencia, consultas del cuadre. |
-| `procurement-expert` | Contratación de emergencia en Colombia, PNUD, SECOP II, RUES, factura electrónica (CUFE). |
-| `data-seeder` | Datos semilla realistas + datos abiertos de SECOP II para precios de referencia. |
-| `demo-director` | Guion de demo, pitch de 3 minutos, UI mínima que cuenta la historia. |
-| `jury-simulator` | Juez adversario: evalúa todo contra la rúbrica antes de cada entrega. |
+- [Los retos · GovTech Hackathon 2026](https://latamgovtech.com/hackathon/retos)
+- [Base de conocimiento · Reto Reconstrucción · Hackathon GovTech 2026](https://reto-reconstruccion-conocimiento.vercel.app/)
+- [Reto: Gasto de la emergencia con control previo · GovTech Hackathon](https://hack.usecroma.com/retos/gasto-de-la-emergencia)
+- [https://www.datos.gov.co](https://www.datos.gov.co)
+- [https://hack.usecroma.com/retos/gasto-de-la-emergencia/md](https://hack.usecroma.com/retos/gasto-de-la-emergencia/md)
+- [Busqueda de facturas por cufe y nit](https://catalogo-vpfe.dian.gov.co/User/SearchDocument)
+- [Portal datos gobierno](https://www.datos.gov.co/resource/jbjy-vk9h.json)
+- [Rubros y %](https://humanitairejobs.org/en/3w/colombia/?utm_source=chatgpt.com)
