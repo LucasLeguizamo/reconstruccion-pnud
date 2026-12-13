@@ -30,6 +30,7 @@ export type Fuente = {
 export type Deps = {
   fuente: Fuente; redactor: Redactor; renderizar: Renderizador; insertar: (f: Fila) => Promise<void>; nuevoId?: () => string;
   locutor?: Locutor;
+  sonidos?: Adjunto[]; // música y efectos (sonido.ts); sin ellos la píldora sale sin música
 };
 
 export type Pedido = { emergencia_id: string; generada_por: string } & ({ evento_id: string } | { fecha: string });
@@ -108,7 +109,8 @@ export async function generar(p: Pedido, d: Deps): Promise<Resultado> {
     }
   }
   const modelo = audio && d.locutor ? `${d.redactor.modelo} + ${d.locutor.modelo}` : d.redactor.modelo;
-  const mp4 = await d.renderizar(htmlPapel(datos, texto, audio), id, adjuntos);
+  const sonido = !!d.sonidos?.length;
+  const mp4 = await d.renderizar(htmlPapel(datos, texto, audio, sonido), id, [...(d.sonidos ?? []), ...adjuntos]);
   await d.insertar(filaNueva({ ...base, modelo, estado: "BORRADOR", usuario: p.generada_por, mp4 }));
   return { ok: true, id, estado: "BORRADOR", mp4, ...(audio ? { voz: true } : {}), ...(avisos.length ? { aviso: avisos.join(". ") } : {}) };
 }

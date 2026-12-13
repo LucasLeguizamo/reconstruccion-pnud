@@ -22,6 +22,7 @@ Te dan un hecho ya verificado. Devuelve tres textos en español de Colombia, cla
   · contraste o giro ("La factura era real. El problema: ya la habían cobrado")
   · la cifra como golpe, si el hecho es un monto: escribe {CIFRA} donde va el monto y el sistema pone la cifra exacta ("{CIFRA} que casi salen sin control")
   · consecuencia cercana ("Esto pasó antes de que saliera la plata, no después")
+  Que enganchen: abre un hueco de curiosidad o una tensión que la escena siguiente resuelve, habla de algo concreto (esta compra, este rubro, este contrato), en presente y con verbos de acción ("iban a salir", "le pagaron", "se fueron"). Ejemplos: "{CIFRA} iban a salir. El sistema dijo que no"; "Estaba congelado. Ahora tiene {CIFRA} para comprar"; "Un solo contrato de urgencia: {CIFRA}. ¿Por qué tanto?".
   Cortos (máximo ${PILDORA.max_caracteres.hook} caracteres contando la cifra), concretos, en lenguaje de calle y fieles al hecho. Sin anzuelos falsos ("no vas a creer"), sin alarmismo, sin mayúsculas sostenidas ni emojis.
   {CIFRA} solo si cifra_es es "monto", a lo sumo una vez por hook, y sin acompañarla de palabras de monto ("pesos", "millones", "$"): la cifra ya las trae. Si cifra_es es "conteo", no uses {CIFRA}.
 

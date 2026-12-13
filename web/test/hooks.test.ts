@@ -61,8 +61,11 @@ test("elegir: el primero que pasa; si ninguno, el titular (hook_elegido -1)", ()
 test("voz: el hook abre el guion con la cifra en palabras; sin hook, el titular", () => {
   const { datos } = datosDeEvento("e", ev());
   const con = { ...datos, ...elegirHook(["{CIFRA} que casi salen sin control"], datos, permitidoDe(datos)) };
-  assert.equal(hookHablado(con), "treinta millones de pesos que casi salen sin control");
-  assert.equal(partesGuion(con, texto)[0], "treinta millones de pesos que casi salen sin control.");
+  assert.equal(hookHablado(con), "Treinta millones de pesos que casi salen sin control");
+  assert.equal(partesGuion(con, texto)[0], "Treinta millones de pesos que casi salen sin control.");
+  assert.doesNotMatch(partesGuion(con, texto)[1], /treinta|que no salieron/i, "el hook ya dijo la cifra: la escena 2 da la fuente y no la repite");
+  assert.match(partesGuion(con, texto)[1], /^Quedó registrado en el libro público/);
+  assert.match(partesGuion(datos, texto)[1], /Treinta millones de pesos que no salieron\.$/);
   assert.equal(partesGuion(datos, texto)[0], `${texto.titular}.`);
 });
 
@@ -115,4 +118,18 @@ test("generar: guarda las tres propuestas y la elegida en datos; si ninguna pasa
   assert.ok(mal.r.ok);
   assert.match(mal.r.ok ? mal.r.aviso ?? "" : "", /Ningún hook pasó/);
   assert.equal(mal.datos.hook_elegido, -1);
+});
+
+test("cifras largas: «más de», redondeado hacia abajo, igual en pantalla y en voz; el recibo sigue exacto", () => {
+  const { datos } = datosDeEvento("e", ev({ tipo: "ADICION", rubro: "GLOBAL", monto: 177_624_404_592, regla: "" }));
+  const p = permitidoDe(datos);
+  const con = { ...datos, ...elegirHook(["{CIFRA} contratados sin licitación en un mes"], datos, p) };
+  assert.equal(cifraCorta(datos), "más de $177.000 millones");
+  assert.equal(con.hook, "Más de $177.000 millones contratados sin licitación en un mes");
+  assert.equal(hookHablado(con), "Más de ciento setenta y siete mil millones de pesos contratados sin licitación en un mes");
+  assert.equal(con.cifra, "$177.624.404.592");
+  const exacto = datosDeEvento("e", ev({ monto: 35_500_000_000 })).datos;
+  assert.equal(cifraCorta(exacto), "$35.500 millones");
+  const mil = datosDeEvento("e", ev({ monto: 1_234_567_890 })).datos;
+  assert.equal(cifraCorta(mil), "más de $1.230 millones");
 });

@@ -28,6 +28,7 @@ export type Datos = {
   filas?: [string, string][];
   nota?: string;
   pie_fuente?: string;
+  objeto?: string; // solo SECOP: qué se compró, del contrato tal cual (texto del código en pantalla; Claude no lo ve así)
   // Hook (ADR 0009), se agregan después de que Claude redacta: las 3 propuestas tal cual (con «{CIFRA}»), cuál se
   // usó (-1: ninguna pasó la verificación y se usa el titular) y el texto final en pantalla, con la cifra del código.
   hooks?: string[];

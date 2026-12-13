@@ -102,3 +102,25 @@ test("auxiliares: fecha larga y borde rasgado determinista", () => {
   assert.equal(rasgado(1), rasgado(1));
   assert.notEqual(rasgado(1), rasgado(2));
 });
+
+test("sonido: música todo el video, efectos en el instante de su animación; sin sonido, ninguna pista", async () => {
+  const { SONIDO } = await import("../lib/pildoras/config.ts");
+  const { adjuntosSonido, SONIDOS } = await import("../lib/pildoras/sonido.ts");
+  const { datos } = datosDeEvento("e", RECHAZO);
+  const sin = htmlPapel(datos, texto);
+  assert.doesNotMatch(sin, /<audio/);
+  const con = htmlPapel(datos, texto, undefined, true);
+  const pistas = [...con.matchAll(/<audio id="(\w+)" src="\.\/assets\/(\w+)\.mp3" data-start="([\d.]+)" data-duration="([\d.]+)" data-volume="([\d.]+)"/g)]
+    .map(([, id, archivo, inicio, dur, vol]) => ({ id, archivo, inicio: +inicio, dur: +dur, vol: +vol }));
+  const D = duracionPapel();
+  const [s1, s2] = PAPEL.inicios_mudos_s;
+  assert.deepEqual(pistas.find((p) => p.id === "musica"), { id: "musica", archivo: "musica", inicio: 0, dur: D, vol: SONIDO.musica_sin_voz });
+  assert.equal(pistas.filter((p) => p.archivo === "papel").length, 4, "un papel por escena");
+  assert.equal(pistas.find((p) => p.id === "sello")!.inicio, s1 + 0.7);
+  assert.equal(pistas.find((p) => p.id === "ding")!.inicio, s2 + 0.17);
+  for (const p of pistas) assert.ok(p.inicio + p.dur <= D + 1e-9, `${p.id} no pasa del final`);
+  // Con voz, la música baja.
+  assert.match(htmlPapel(datos, texto, { src: "./assets/voz.mp3", duracion_s: 12 }, true), new RegExp(`id="musica"[^>]*data-volume="${SONIDO.musica_con_voz}"`));
+  // Los MP3 del repo están todos (scripts/sonidos.ts los genera).
+  assert.deepEqual(adjuntosSonido().map((a) => a.nombre), SONIDOS.map((s) => `${s}.mp3`));
+});

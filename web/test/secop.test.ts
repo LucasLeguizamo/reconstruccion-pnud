@@ -68,7 +68,8 @@ test("señal C5: la cifra es el exceso; persona natural: sin objeto ni proveedor
   assert.equal(entrada.objeto, undefined);
   assert.deepEqual(prohibidos, []);
   assert.throws(() => datosDeSecop(alerta({ regla: "S3" })), /no genera píldora/);
-  assert.throws(() => datosDeSecop(alerta({}, { valor: 0 })), /monto positivo/);
+  assert.throws(() => datosDeSecop(alerta({}, { valor: 0 })), /valor 0 en la base/);
+  assert.throws(() => datosDeSecop(alerta({ regla: "C5" }, { valor: 0, valor_facturado: 5e9 })), /no confiable/);
 });
 
 test("verificador: el proveedor del contrato y las acusaciones no pasan; el texto prudente sí", () => {
@@ -83,10 +84,12 @@ test("verificador: el proveedor del contrato y las acusaciones no pasan; el text
 test("voz y plantilla: guion sin dígitos; tiquete y nota del código; ficha «La señal»", () => {
   const { datos } = datosDeSecop(alerta());
   const g = guionNarrado(datos, texto);
-  assert.match(g, /mil doscientos cincuenta millones de pesos en un contrato muy por encima/);
+  assert.match(g, /mil doscientos cincuenta millones de pesos en un contrato muy por encima/i);
+  assert.match(g, /SECOP dos/, "la voz dice de dónde sale el dato");
   const html = htmlPapel(datos, texto);
   assert.match(html, /Lupa a SECOP/);
-  assert.match(html, /<dt>Entidad<\/dt><span class="puntos"><\/span><dd>Municipio de Ejemplo/);
+  assert.match(html, /<p class="quien">Mocoa, Putumayo · Municipio de Ejemplo/, "quién y dónde, arriba del hook");
+  assert.match(html, /<dt>Contrato<\/dt>/, "el número del contrato, para comprobarlo");
   assert.match(html, /<h3>La señal<span>Monto fuera de lo común<\/span>/);
   assert.match(html, /<p class="nota">Una señal no es una prueba/);
   assert.match(html, /Fuente: SECOP II, datos abiertos/);
