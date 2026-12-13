@@ -243,11 +243,25 @@ export async function grabarMp4(c: ClickHouseClient, dir: string, o: { todos?: b
     try {
       let voz: VozPapel | undefined, adjuntos = sonidos;
       if (o.locutor) {
-        const r = await o.locutor.narrar(guionNarrado(datos, texto));
-        await mkdir(join(dir, f.id, "assets"), { recursive: true });
-        await writeFile(join(dir, f.id, "assets", "voz.mp3"), r.mp3);
-        voz = { src: "./assets/voz.mp3", duracion_s: r.duracion_s, tiempos: r.tiempos };
-        adjuntos = [...sonidos, { nombre: "voz.mp3", datos: r.mp3 }];
+        const ruta = join(dir, f.id, "assets", "voz.mp3");
+        try {
+          const r = await o.locutor.narrar(guionNarrado(datos, texto));
+          await mkdir(join(dir, f.id, "assets"), { recursive: true });
+          await writeFile(ruta, r.mp3);
+          await writeFile(join(dir, f.id, "assets", "voz.json"), JSON.stringify({ duracion_s: r.duracion_s, tiempos: r.tiempos }));
+          voz = { src: "./assets/voz.mp3", duracion_s: r.duracion_s, tiempos: r.tiempos };
+          adjuntos = [...sonidos, { nombre: "voz.mp3", datos: r.mp3 }];
+        } catch (err) {
+          // Sin créditos de voz: se reusa la voz ya grabada de esta píldora (mismo guion); sin tiempos guardados, sin subtítulos.
+          if (!existsSync(ruta)) throw err;
+          const mp3 = await readFile(ruta);
+          const guardado = existsSync(ruta.replace(/mp3$/, "json")) ? JSON.parse(await readFile(ruta.replace(/mp3$/, "json"), "utf8")) : undefined;
+          const { execFileSync } = await import("node:child_process");
+          const duracion_s = guardado?.duracion_s ?? Number(execFileSync("ffprobe", ["-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", ruta]).toString().trim());
+          voz = { src: "./assets/voz.mp3", duracion_s, tiempos: guardado?.tiempos };
+          adjuntos = [...sonidos, { nombre: "voz.mp3", datos: mp3 }];
+          console.log(`  ↺ ${f.id}: voz reusada (${(err as Error).message.slice(0, 60)}…)`);
+        }
       }
       const html = htmlPapel(datos, texto, voz, sonidos.length > 0);
       await mkdir(join(dir, f.id), { recursive: true });
