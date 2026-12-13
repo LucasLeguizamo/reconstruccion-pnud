@@ -38,7 +38,7 @@ No mantener el lock/cola por emergencia mientras se espera al proveedor de IA. A
 
 ## Módulos a construir
 
-Rutas propuestas para la futura app Next.js; todavía no existen:
+Estado al 2026-12-13: **existen** `client.ts` (con dos proveedores, ADR 0020), las preguntas (`comparabilidad.ts`, `vinculacion.ts`, que reemplazan a `questions/`), la composición en esos mismos archivos (que reemplaza a `policy.ts`) y el arnés (`arnes.ts`, `scripts/evaluar-jev.ts`). **Faltan** `state.ts` con citas, `repository.ts`, `service.ts`, las rutas de API y `jev.sql`:
 
 | Ruta | Responsabilidad |
 |---|---|
