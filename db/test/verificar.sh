@@ -25,7 +25,7 @@ DB=default ch "DROP DATABASE IF EXISTS $T" >/dev/null
 "$ROOT/db/apply.sh" "$T" || exit 1
 "$ROOT/db/apply.sh" "$T" || exit 1   # idempotencia
 check "schema idempotente: 302 parametros, sin duplicar" "$(ch "SELECT count() FROM parametros")" "302"
-check "53 objetos (52 tablas y vistas + MV)" "$(ch "SELECT count() FROM system.tables WHERE database='$T'")" "53"
+check "54 objetos (53 tablas y vistas + MV)" "$(ch "SELECT count() FROM system.tables WHERE database='$T'")" "54"
 "$ROOT/db/apply.sh" "$T" "$ROOT/db/test/escenario.sql" || exit 1
 
 echo "== 1. cuadre"
