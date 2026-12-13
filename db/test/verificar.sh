@@ -239,19 +239,29 @@ check "22 FNGRD sismo: 7 FIC, todos CUADRAN con lo declarado, 343.513.641.306,50
 ch "INSERT INTO contratos_observados (id_contrato,nit_entidad,entidad,departamento,ciudad,estado_contrato,tipo_de_contrato,justificacion,modalidad,unspsc,objeto,fecha_firma,persona_natural,proveedor_id,proveedor,valor)
   VALUES ('f1','860525148','FIDUCIARIA LA PREVISORA S.A.- FIDUPREVISORA S.A.','Distrito Capital de Bogota','Bogota','Activo','Otro','Regla aplicable','Contratación régimen especial','99999999','Kits de ayuda humanitaria por el sismo del 10 de agosto de 2026','2026-09-01',0,'NF','Prov F',1000000)" >/dev/null
 check "22 cuenta un contrato del SNGRD que nombra el sismo (el 0 de la base real no es un cero de construccion)" "$(qs 22_fngrd_sismo "toString(sumIf(contratos_sngrd_sismo_secop, territorio_o_total = 'TOTAL'))")" "1"
-ch "INSERT INTO operadores_fngrd (fic,territorio,operador,id_proceso,id_portafolio,estado) VALUES
-  ('001001067628','Risaralda','SUPERGIROS','REQ-R','BDOS-R','Seleccionado'),
-  ('001001067594','Caldas','SUPERGIROS','REQ-C','BDOS-C','Seleccionado'),
-  ('001001067610','Valle del Cauca','SUPERGIROS','REQ-V','BDOS-V','Evaluación')" async_insert=0 >/dev/null
+# Quindio: 3 procesos, dos comparten portafolio (no debe duplicar contratos), un contrato en 0 y otro con valor. Cali: solo precio base.
+ch "INSERT INTO operadores_fngrd (fic,territorio,operador,id_proceso,id_portafolio,estado,precio_base) VALUES
+  ('001001067628','Risaralda','SUPERGIROS','REQ-R','BDOS-R','Seleccionado',0),
+  ('001001067594','Caldas','SUPERGIROS','REQ-C','BDOS-C','Seleccionado',0),
+  ('001001067610','Valle del Cauca','SUPERGIROS','REQ-V','BDOS-V','Evaluación',0),
+  ('001001067602','Quindío','SUPERGIROS','REQ-QA','BDOS-QA','Publicado',1282713003),
+  ('001001067602','Quindío','SUPERGIROS','REQ-QB','BDOS-QB','Publicado',0),
+  ('001001067602','Quindío','SUPERGIROS','REQ-QB2','BDOS-QB','Publicado',0),
+  ('001001067586','Santiago de Cali','MOVII','REQ-K','BDOS-K','Publicado',1000)" async_insert=0 >/dev/null
 ch "INSERT INTO contratos_observados (id_contrato,proceso_de_compra,nit_entidad,entidad,departamento,ciudad,estado_contrato,tipo_de_contrato,justificacion,unspsc,objeto,fecha_firma,persona_natural,proveedor_id,proveedor,valor,valor_pagado)
   VALUES ('op-r','BDOS-R','891480085','Gobernacion de Risaralda','Risaralda','Pereira','Activo','Otro','Urgencia manifiesta','84121700','Dispersion y pago del apoyo economico temporal del sismo','2026-09-20',0,'900084777','SUPERGIROS',0,0),
-  ('op-c','BDOS-C','890801052','Gobernacion de Caldas','Caldas','Manizales','Activo','Otro','Urgencia manifiesta','84121700','Dispersion y pago del apoyo economico temporal del sismo','2026-10-08',0,'900084777','SUPERGIROS',5000000,1000000)" async_insert=0 >/dev/null
-check "23 operadores: contrato en 0 = CONTRATO_SIN_VALOR, con valor = CONTRATO, solo proceso = PROCESO_SIN_CONTRATO, nada = SIN_RASTRO" \
-  "$(qs 23_fngrd_operadores "arrayStringConcat(groupArray(concat(territorio_o_total, ':', trazabilidad)), ',')")" \
-  "Risaralda:CONTRATO_SIN_VALOR,Valle del Cauca:PROCESO_SIN_CONTRATO,Santiago de Cali:SIN_RASTRO,Quindío:SIN_RASTRO,Chocó:SIN_RASTRO,Caldas:CONTRATO,Cauca:SIN_RASTRO,TOTAL:"
-check "23 TOTAL: contratado 5 M, pagado 1 M, sin rastro = transferido - contratado" \
-  "$(qs 23_fngrd_operadores "toString(sumIf(contratado_cop, territorio_o_total='TOTAL')) || ' ' || toString(sumIf(pagado_secop_cop, territorio_o_total='TOTAL')) || ' ' || toString(sumIf(sin_rastro_cop, territorio_o_total='TOTAL'))")" \
-  "5000000 1000000 343508641306.5"
+  ('op-c','BDOS-C','890801052','Gobernacion de Caldas','Caldas','Manizales','Activo','Otro','Urgencia manifiesta','84121700','Dispersion y pago del apoyo economico temporal del sismo','2026-10-08',0,'900084777','SUPERGIROS',5000000,1000000),
+  ('op-qa','BDOS-QA','890001639','Gobernacion del Quindio','Quindío','Armenia','Activo','Otro','Urgencia manifiesta','84121700','Dispersion y pago del apoyo economico temporal del sismo','2026-10-01',0,'900084777','SUPERGIROS',0,0),
+  ('op-qb','BDOS-QB','890001639','Gobernacion del Quindio','Quindío','Armenia','Activo','Otro','Urgencia manifiesta','84121700','Dispersion y pago del apoyo economico temporal del sismo','2026-11-20',0,'900084777','SUPERGIROS',2000000,0)" async_insert=0 >/dev/null
+check "23 trazabilidad por FIC (regla en orden: CONTRATO, CONTRATO_SIN_VALOR, PROCESO_CON_PRECIO, PROCESO_SIN_PRECIO, SIN_PROCESO_HALLADO)" \
+  "$(qs 23_fngrd_operadores "arrayStringConcat(arraySort(groupArray(concat(territorio_o_total, ':', trazabilidad))), ',')")" \
+  "Caldas:CONTRATO,Cauca:SIN_PROCESO_HALLADO,Chocó:SIN_PROCESO_HALLADO,Quindío:CONTRATO,Risaralda:CONTRATO_SIN_VALOR,Santiago de Cali:PROCESO_CON_PRECIO,TOTAL:,Valle del Cauca:PROCESO_SIN_PRECIO"
+check "23 Quindio: 3 procesos, 2 contratos (el portafolio compartido no duplica), 1 en 0, contratado 2 M, visible = precio base" \
+  "$(qs 23_fngrd_operadores "anyIf(concat(toString(procesos),' ',toString(contratos),' ',toString(contratos_sin_valor),' ',toString(contratado_cop),' ',toString(visible_cop)), territorio_o_total = 'Quindío')")" \
+  "3 2 1 2000000 1282713003"
+check "23 TOTAL: contratado 7 M, pagado 1 M, precio base 1.282.714.003, sin valor en SECOP = transferido - suma por FIC de max(precio base, contratado)" \
+  "$(qs 23_fngrd_operadores "toString(sumIf(contratado_cop, territorio_o_total='TOTAL')) || ' ' || toString(sumIf(pagado_secop_cop, territorio_o_total='TOTAL')) || ' ' || toString(sumIf(precio_base_cop, territorio_o_total='TOTAL')) || ' ' || toString(sumIf(sin_valor_en_secop_cop, territorio_o_total='TOTAL'))")" \
+  "7000000 1000000 1282714003 342225927303.5"
 check "v_contratos: rubro sugerido por UNSPSC (56 -> ALB, 80 -> OTRO)" "$(ch "SELECT arrayStringConcat(groupArray(rubro_sugerido),',') FROM (SELECT rubro_sugerido FROM v_contratos WHERE id_contrato IN ('k1','k4') ORDER BY id_contrato)")" "ALB,OTRO"
 
 echo "== 9c. regimen especial del sismo fuera del SNGRD y procesos contra contratos (ADR 0016)"

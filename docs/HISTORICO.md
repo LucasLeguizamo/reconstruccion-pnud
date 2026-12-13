@@ -199,21 +199,40 @@ Hallazgos:
 
 ### Cruce con el operador de pago (`db/queries/23_fngrd_operadores.sql`)
 
-Cada territorio contrata un operador que dispersa el apoyo a los hogares. El vínculo FIC → proceso de SECOP II se cura en `db/fuentes/fngrd_sismo_operadores.csv`. `db/ingesta_fngrd.sh` relee el estado de cada proceso en `p6dx-8zbt`, y avisa si aparece un proceso de dispersión del apoyo económico temporal sin vincular. `db/ingesta_secop.sh` trae los contratos de esos procesos, sin importar su modalidad. Corte del 12-dic-2026:
+Cada territorio contrata un operador que entrega el apoyo a los hogares. El contrato del operador **paga el servicio de dispersión, no la plata de los hogares**. Por eso un contrato en $0 no prueba nada por sí solo: el servicio puede ser gratuito o cobrarse por comisión. La consulta mide otra cosa: cuánto de la plata girada queda escrito en SECOP y en qué campo, sea el precio base del proceso o el valor del contrato.
 
-| Territorio | Transferido | Operador en SECOP II | Trazabilidad |
-|---|---:|---|---|
-| Risaralda | $108.888 M | SuperGIROS, contrato CO1.PCCNTR.9964246 | `CONTRATO_SIN_VALOR`: valor $0, pagado $0 |
-| Valle del Cauca | $86.484 M | SuperGIROS, proceso CO1.REQ.11032727 en «Evaluación» | `PROCESO_SIN_CONTRATO` |
-| Santiago de Cali | $65.302 M | SuperGIROS y MOVii «a título gratuito», 2 procesos «Publicado» | `PROCESO_SIN_CONTRATO` |
-| Quindío | $36.167 M | SuperGIROS, 2 procesos «Publicado» | `PROCESO_SIN_CONTRATO` |
-| Chocó | $25.095 M | — | `SIN_RASTRO` |
-| Caldas | $20.289 M | SuperGIROS, contrato CO1.PCCNTR.10049270 | `CONTRATO_SIN_VALOR`: valor $0 |
-| Cauca | $1.290 M | — | `SIN_RASTRO` |
+Cómo se arma el cruce:
+- El vínculo FIC → proceso de SECOP II se cura a mano en `db/fuentes/fngrd_sismo_operadores.csv`.
+- `db/ingesta_fngrd.sh` relee el estado de cada proceso en `p6dx-8zbt`. Falla si alguno no vuelve en esa corrida. También avisa si aparece un proceso de dispersión del apoyo económico temporal sin vincular, publicado desde `hist_crisis_desde`.
+- `db/ingesta_secop.sh` trae los contratos de esos procesos, sea cual sea su modalidad.
 
-5. **Ni un peso de los $343.514 millones figura como valor contratado en SECOP.** Solo 2 de los 7 territorios tienen contrato con su operador, y los dos están en $0. Lo que reciben los hogares solo se puede seguir con los reportes de legalización ante Fiduprevisora (Res. 0898, art. 7: base de pagos, soportes de dispersión por hogar), que no están en datos abiertos.
-6. **Los precios base de Quindío calcan las resoluciones de la UNGRD.** El primer proceso es exactamente la Res. 0767 ($1.282.713.003). El segundo ($34.883.805.586) es la suma de la 0890 y la 0952 sin los 50 centavos. Esto confirma el vínculo FIC → operador. El precio base de Risaralda queda $1 por debajo de la Res. 0770.
-7. **Chocó y Cauca no tienen en SECOP ningún proceso de su operador.** Son $26.384 millones girados sin rastro contractual público.
+La trazabilidad de cada FIC es la primera regla que se cumple, en este orden:
+- `CONTRATO`: hay contrato con valor.
+- `CONTRATO_SIN_VALOR`: hay contrato, pero todos valen 0.
+- `PROCESO_CON_PRECIO`: no hay contrato y el proceso publica un precio base.
+- `PROCESO_SIN_PRECIO`: no hay contrato y el proceso tiene precio base 0.
+- `SIN_PROCESO_HALLADO`: no aparece ningún proceso del operador.
+
+`visible` = min(transferido, max(precio base, contratado)). Corte del 12-dic-2026:
+
+| Territorio | Transferido | Visible en SECOP | Operador en SECOP II | Trazabilidad |
+|---|---:|---:|---|---|
+| Risaralda | $108.888 M | $13.695 M (precio base) | SuperGIROS, contrato CO1.PCCNTR.9964246 «Modificado», valor $0 | `CONTRATO_SIN_VALOR` |
+| Valle del Cauca | $86.484 M | $0 | SuperGIROS, proceso CO1.REQ.11032727 en «Evaluación» | `PROCESO_SIN_PRECIO` |
+| Santiago de Cali | $65.302 M | $0 | SuperGIROS y MOVii «a título gratuito», 2 procesos «Publicado» | `PROCESO_SIN_PRECIO` |
+| Quindío | $36.167 M | $36.167 M (precio base) | SuperGIROS, 2 procesos «Publicado» | `PROCESO_CON_PRECIO` |
+| Chocó | $25.095 M | $0 | — | `SIN_PROCESO_HALLADO` |
+| Caldas | $20.289 M | $0 | SuperGIROS, contrato CO1.PCCNTR.10049270 «Modificado» (+87 días), valor $0 | `CONTRATO_SIN_VALOR` |
+| Cauca | $1.290 M | $0 | — | `SIN_PROCESO_HALLADO` |
+| **Total** | **$343.514 M** | **$49.861 M (14,5 %)** | 7 procesos, 2 contratos | |
+
+5. **$293.652 millones (85,5 %) de lo girado no aparecen en ningún campo de valor de SECOP**: ni como precio base ni como valor de contrato. Los únicos dos contratos con el operador valen $0 y siguen en $0 después de sus modificaciones. Quién recibió cuánto solo se puede seguir con los reportes de legalización ante Fiduprevisora (Res. 0898, art. 7: base de pagos y soportes de dispersión por hogar). Esos reportes no están en datos abiertos.
+6. **Los precios base de Quindío calcan las resoluciones de la UNGRD.** El primer proceso es exactamente la Res. 0767 ($1.282.713.003). El segundo ($34.883.805.586) es la suma de la 0890 y la 0952 sin los 50 centavos. Esto confirma el vínculo FIC → operador. El precio base de Risaralda queda $1 por debajo de la Res. 0770, la primera transferencia; la adición de la Res. 0943 ($95.193 M) no aparece en SECOP.
+7. **En Chocó y Cauca no se halló ningún proceso ni contrato del operador ($26.384 millones).** Se buscó así el 12-dic-2026, desde el 10-ago:
+   - SECOP II procesos (`p6dx`) y contratos (`jbjy`), por departamento, con «APOYO ECON» o «DISPERS» en el objeto, o con un operador conocido como proveedor (SuperGIROS, Efecty, MOVii, Apostar, Matrix, SuperPagos);
+   - SECOP I (`f789`), por objeto.
+   
+   Lo único que salió fueron obras de vivienda «dispersa», kits, maquinaria y evaluaciones de viviendas. Nada de dispersión del apoyo económico.
 8. Los contratos de Pereira con Apostadores de Risaralda (CO1.PCCNTR.9915421 y 10214340, también en $0) dispersan ayudas municipales a vendedores informales y artistas. No usan plata del FNGRD y quedan fuera del cruce.
 
 ## 12. Procesos contra contratos (`v_procesos_std`, consultas 36 y 43, ADR 0016)

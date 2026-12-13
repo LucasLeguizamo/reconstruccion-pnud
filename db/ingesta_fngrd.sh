@@ -23,6 +23,8 @@ IDS=$(tail -n +2 "$MAPA" | cut -d, -f4 | paste -sd, - | sed "s/,/','/g")
 # id_proceso -> 'fic|territorio|operador', para ponerle a cada fila de SECOP su FIC
 M=$(tail -n +2 "$MAPA" | awk -F, '{printf "%s\x27%s\x27,\x27%s|%s|%s\x27", (NR>1?",":""), $4, $1, $2, $3}')
 P6='https://www.datos.gov.co/resource/p6dx-8zbt.csv'
+ESPERADOS=$(tail -n +2 "$MAPA" | grep -c .)
+INICIO=$(ch --data-binary 'SELECT now64(3)')
 curl -sS --fail-with-body --max-time 120 -G "$P6" \
   --data-urlencode '$select=id_del_proceso,id_del_portafolio,nit_entidad,entidad,estado_del_procedimiento,adjudicado,precio_base,valor_total_adjudicacion,fecha_de_publicacion_del,urlproceso' \
   --data-urlencode "\$where=id_del_proceso in ('$IDS')" \
@@ -35,9 +37,15 @@ curl -sS --fail-with-body --max-time 120 -G "$P6" \
   FROM input('id_del_proceso String, id_del_portafolio String, nit_entidad String, entidad String, estado_del_procedimiento String,
     adjudicado String, precio_base String, valor_total_adjudicacion String, fecha_de_publicacion_del String, urlproceso String')
   FORMAT CSVWithNames" --data-binary @-
-echo "OK: $(ch --data-binary 'SELECT count() FROM operadores_fngrd FINAL') procesos de operadores de pago en $DB.operadores_fngrd"
-# ponytail: el patron de descubrimiento es texto fijo; pasa a PARAMETROS si hay que ajustarlo por emergencia.
+# cada proceso del CSV tiene que volver de p6dx en esta corrida; si no, su estado seria el de una corrida vieja
+FRESCOS=$(ch --data-binary "SELECT count() FROM operadores_fngrd FINAL WHERE ingestado_ts >= '$INICIO' AND id_proceso IN ('$IDS')")
+[[ "$FRESCOS" == "$ESPERADOS" ]] || { echo "ERROR: p6dx devolvio $FRESCOS de $ESPERADOS procesos de $MAPA" >&2; exit 1; }
+echo "OK: $FRESCOS procesos de operadores de pago en $DB.operadores_fngrd"
+DESDE=$(ch --data-binary "SELECT valor_txt FROM parametros_vigentes(emergencia_id = 'historico', a_fecha = now64(3)) WHERE clave = 'hist_crisis_desde'")
+[[ -n "$DESDE" ]] || { echo "ERROR: falta hist_crisis_desde en parametros" >&2; exit 1; }
+# ponytail: el patron de descubrimiento es texto fijo y solo mira SECOP II; pasa a PARAMETROS si hay que ajustarlo por emergencia.
+# Busqueda amplia del 12-dic-2026 (SECOP I y II, Choco y Cauca, operadores por nombre y objeto): docs/HISTORICO.md §11.
 NUEVOS=$(curl -sS --fail-with-body --max-time 120 -G "$P6" --data-urlencode '$select=id_del_proceso,entidad' \
-  --data-urlencode "\$where=fecha_de_publicacion_del >= '2026-08-10' AND upper(descripci_n_del_procedimiento) like '%DISPERSI%'
+  --data-urlencode "\$where=fecha_de_publicacion_del >= '$DESDE' AND upper(descripci_n_del_procedimiento) like '%DISPERSI%'
     AND upper(descripci_n_del_procedimiento) like '%APOYO ECON_MICO TEMPORAL%' AND id_del_proceso not in ('$IDS')" | tail -n +2)
 [[ -z "$NUEVOS" ]] || { echo "AVISO: procesos de dispersion del apoyo sin vincular a un FIC en $MAPA:"; echo "$NUEVOS"; }
