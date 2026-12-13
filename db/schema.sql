@@ -1252,13 +1252,13 @@ FROM
 )
 GROUP BY item_catalogo, periodo, region;
 
--- Migracion (ADR 0012): C2 y C4 calibrados con el historico pre-crisis (docs/HISTORICO.md §7). Una base sembrada antes
+-- Migracion (ADR 0009): C2 y C4 calibrados con el historico pre-crisis (docs/HISTORICO.md §7). Una base sembrada antes
 -- tiene la version 1 en 0.30 y 5; la semilla de arriba no la toca: se agrega la version 2 global. Idempotente.
 INSERT INTO parametros (emergencia_id, clave, valor_num, valor_txt, unidad, version, vigente_desde, usuario, motivo, fuente)
 SELECT '*', clave, v, '', unidad, 2, now64(3), 'sistema', motivo, 'PARAMETROS.md §14'
 FROM values('clave String, v Decimal(18, 6), unidad String, motivo String',
-    ('oc_concentracion', 0.70, 'ratio', 'ADR 0012: con 0.30 alertaba el 76,6 por ciento de las entidades-ano pre-crisis'),
-    ('oc_monto_multiplo', 15, 'veces', 'ADR 0012: con 5 alertaba el 12,9 por ciento de los contratos pre-crisis'))
+    ('oc_concentracion', 0.70, 'ratio', 'ADR 0009: con 0.30 alertaba el 76,6 por ciento de las entidades-ano pre-crisis'),
+    ('oc_monto_multiplo', 15, 'veces', 'ADR 0009: con 5 alertaba el 12,9 por ciento de los contratos pre-crisis'))
 WHERE (clave, v) NOT IN (SELECT clave, valor_num FROM parametros WHERE emergencia_id = '*');
 
 -- =============================================================================

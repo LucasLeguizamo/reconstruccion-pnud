@@ -1,6 +1,7 @@
 {
   "name": "video-demo",
   "private": true,
+  "packageManager": "pnpm@12.29.0",
   "type": "module",
   "description": "Video de la demo (60-90 s): captura real con Playwright + composicion HyperFrames",
   "scripts": { "capturar": "node capturar.ts", "render": "hyperframes render --quality delivery -o out/demo.mp4" },

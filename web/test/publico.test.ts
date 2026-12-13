@@ -1,4 +1,4 @@
-// API pública: la redacción de PII y los límites. Correr: npm test.
+// API pública: la redacción de PII y los límites. Correr: pnpm test.
 // La parte "en vivo" consulta ClickHouse con el .env de la raíz; sin credenciales se salta.
 import { test } from "node:test";
 import assert from "node:assert/strict";

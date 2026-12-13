@@ -4,12 +4,14 @@
 
 Repo del hackathon: plan, parámetros, esquema ClickHouse con su verificación (`db/`), agentes de control sobre contratos de urgencia manifiesta y la app (`web/`).
 
+`web/` y `video/` usan **pnpm 12** (fijado en `packageManager`; Corepack o pnpm ≥ 10 lo toman solo), como proyectos independientes y sin `.npmrc`: ver [ADR 0017](docs/adr/0017-pnpm.md).
+
 ```bash
 db/apply.sh && db/ingesta_secop.sh && db/agentes/correr.sh   # esquema, índice SECOP, alertas
 db/apply.sh pnud db/semilla_demo.sql                         # emergencia sismo-demo para /cuadre
 bash db/test/verificar.sh                                    # 67 chequeos SQL en una base temporal
-cd web && npm i && npm test && npm run test:cola             # compuerta pura + 50 asignaciones simultáneas
-npm run dev                                                  # http://localhost:3000/cuadre (portada) y /observacion
+cd web && pnpm install && pnpm test && pnpm test:cola        # compuerta pura + 50 asignaciones simultáneas
+pnpm dev                                                     # http://localhost:3000/cuadre (portada) y /observacion
 ```
 
 ## Cómo correr la demo
@@ -17,7 +19,7 @@ npm run dev                                                  # http://localhost:
 ```bash
 db/apply.sh                      # esquema y parámetros (idempotente)
 db/escena.sh                     # crea escena-<fecha-hora>: emergencia nueva, no toca sismo-demo; imprime la URL
-cd web && npm run dev            # http://localhost:3000/cuadre?e=escena-<fecha-hora>
+cd web && pnpm dev                # http://localhost:3000/cuadre?e=escena-<fecha-hora>
 ```
 
 La escena deja `AGUA` BLOQUEADO, `SAL` CRITICO, `ALB` ALERTA y `RES` con saldo, con cada evento pasando por la compuerta. Entrá en `/login` como `coord1` (coordinador) con PIN `1234`; `aprob1` da la segunda firma (mismo PIN); `compras1`, `receptor1`, `pagador1` y `super1` completan los roles. Un recorte de 400 M deja `SAL` SOBREGIRADO. Cada ensayo se hace con otra escena (`db/escena.sh` otra vez, o `db/escena.sh mi-id`). El guion paso a paso está en [docs/PLAN.md §4](docs/PLAN.md). `SESION_SECRETO` debe estar en `.env` (ver abajo).
@@ -40,13 +42,13 @@ En la web hoy existen asignar, adición/reducción y segunda firma; el resto del
 
 Videos verticales de 8 s, solo texto en pantalla, sobre lo que pasó con el dinero: un gasto detenido, un rubro sobregirado o reabierto, recursos que entraron o salieron, y un resumen diario. Claude redacta el texto; **las cifras salen del libro y nunca pasan por Claude**; una verificación rechaza el texto si trae números o nombres de proveedor. `COMUNICACIONES` aprueba antes de publicar.
 
-**Hace falta `ANTHROPIC_API_KEY`** en el `.env` de la raíz (`ANTHROPIC_API_KEY=sk-ant-...`). Sin ella, «Generar píldora» y el script fallan con un mensaje que lo dice; el resto de la app no se ve afectado. Los tests usan un redactor falso y no la necesitan. El render usa la CLI de HyperFrames (`npx hyperframes`, con Chrome y FFmpeg locales).
+**Hace falta `ANTHROPIC_API_KEY`** en el `.env` de la raíz (`ANTHROPIC_API_KEY=sk-ant-...`). Sin ella, «Generar píldora» y el script fallan con un mensaje que lo dice; el resto de la app no se ve afectado. Los tests usan un redactor falso y no la necesitan. El render usa la CLI de HyperFrames (`pnpm dlx hyperframes`, con Chrome y FFmpeg locales).
 
 ```bash
 # Generar: botón «Generar píldora» en «Lo que el sistema detuvo» y en el libro de /cuadre (pide sesión), o:
-cd web && npm run pildoras:diario -- escena-<fecha-hora> [AAAA-MM-DD]   # resumen del día, como «sistema»
-cd web && npm run pildoras -- evento escena-<fecha-hora> <evento_id>     # un evento
-cd web && npm run pildoras -- muestra escena-<fecha-hora> 3               # solo prueba de la plantilla (sin Claude ni base)
+cd web && pnpm pildoras:diario escena-<fecha-hora> [AAAA-MM-DD]   # resumen del día, como «sistema»
+cd web && pnpm pildoras evento escena-<fecha-hora> <evento_id>     # un evento
+cd web && pnpm pildoras muestra escena-<fecha-hora> 3               # solo prueba de la plantilla (sin Claude ni base)
 ```
 
 Aprobar: `/pildoras/cola` con `comunica1` (PIN 1234). Publicado: `/pildoras` (ver y descargar) y `/api/v1/pildoras`. Los MP4 quedan en `web/public/pildoras/` (ignorado por git); en producción, Vercel Blob (ver ADR 0004). Formato y modelo: PARAMETROS §19.

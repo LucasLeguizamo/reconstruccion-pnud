@@ -12,8 +12,8 @@ export ENV_FILE="${ENV_FILE:-$RAIZ/.env}"
 set -a; . "$ENV_FILE"; set +a
 
 echo "== dependencias"
-(cd "$RAIZ/web" && npm ci --no-audit --no-fund >/dev/null)
-(cd "$AQUI" && npm ci --no-audit --no-fund >/dev/null)
+(cd "$RAIZ/web" && pnpm install --frozen-lockfile >/dev/null)
+(cd "$AQUI" && pnpm install --frozen-lockfile >/dev/null)
 
 echo "== escena nueva"
 E="$("$RAIZ/db/escena.sh" | tee /dev/stderr | sed -n 's/^Escena creada: \([^ ]*\) .*/\1/p')"
@@ -21,8 +21,8 @@ E="$("$RAIZ/db/escena.sh" | tee /dev/stderr | sed -n 's/^Escena creada: \([^ ]*\
 
 echo "== app web (build de producción, puerto libre)"
 PUERTO="${PUERTO:-$(node -e 'const s=require("net").createServer().listen(0,()=>{console.log(s.address().port);s.close()})')}"
-(cd "$RAIZ/web" && npx next build >/dev/null)
-(cd "$RAIZ/web" && exec npx next start -p "$PUERTO" >"$AQUI/web.log" 2>&1) &
+(cd "$RAIZ/web" && pnpm exec next build >/dev/null)
+(cd "$RAIZ/web" && exec pnpm exec next start -p "$PUERTO" >"$AQUI/web.log" 2>&1) &
 WEB_PID=$!
 trap 'kill $WEB_PID 2>/dev/null || true; pkill -P $WEB_PID 2>/dev/null || true' EXIT
 for _ in $(seq 1 60); do curl -fs -o /dev/null "http://localhost:$PUERTO/login" && break; sleep 1; done
@@ -36,8 +36,8 @@ echo "== composición"
 
 echo "== render"
 mkdir -p "$AQUI/out"
-(cd "$AQUI/proyecto" && npx --prefix "$AQUI" hyperframes check --json >"$AQUI/out/check.json" || true)
-(cd "$AQUI/proyecto" && npx --prefix "$AQUI" hyperframes render --quality "${CALIDAD:-delivery}" -o "$AQUI/out/demo.mp4")
+(cd "$AQUI" && pnpm exec hyperframes check proyecto --json >"$AQUI/out/check.json" || true)
+(cd "$AQUI" && pnpm exec hyperframes render proyecto --quality "${CALIDAD:-delivery}" -o "$AQUI/out/demo.mp4")
 git -C "$RAIZ" rev-parse HEAD > "$AQUI/out/commit.txt"
 echo "listo: $AQUI/out/demo.mp4 (escena $E, commit $(cat "$AQUI/out/commit.txt" | cut -c1-7))"
 ffprobe -v error -show_entries format=duration,size -of default=nw=1 "$AQUI/out/demo.mp4"

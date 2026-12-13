@@ -1,5 +1,5 @@
 // Integración con ClickHouse: crea una base temporal, lanza 50 asignaciones simultáneas al mismo rubro y comprueba
-// que la cola nunca deja pasar más que el tope. Correr: npm run test:cola (necesita ../.env). Borra la base al final.
+// que la cola nunca deja pasar más que el tope. Correr: pnpm test:cola (necesita ../.env). Borra la base al final.
 import { test, after } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
