@@ -38,6 +38,7 @@ Decisiones difíciles de revertir, con su contexto y las alternativas descartada
 | [0031](0031-compuerta-en-varias-instancias.md) | La compuerta escribe desde varias instancias con un turno en ClickHouse y un reverso compensatorio | Aceptada | 2026-12-13 |
 | [0032](0032-ciclo-de-auditoria-en-vercel-cron.md) | El ciclo de auditoría corre en un cron de Vercel (dos fases, un ciclo a la vez) con el SQL en un solo lugar para bash y TypeScript; reemplaza la programación en GitHub Actions de 0022 | Aceptada | 2026-12-13 |
 | [0033](0033-a32-pide-segunda-firma-en-s10.md) | A32 (persona natural con contrato de cuantía atípica) pide la segunda firma de S10 sin importar el nivel; lista parametrizada `gate_historial_reglas_firma` | Aceptada | 2026-12-13 |
+| [0034](0034-antecedentes-de-persona-natural-a32.md) | Antecedentes de la persona natural de A32 con Croma, sin publicarla (tabla interna pn_antecedentes, A11); corrida nombrada de la reputación con presupuesto propio; NIT con guion | Aceptada | 2026-12-13 |
 
 ## Cómo agregar una
 

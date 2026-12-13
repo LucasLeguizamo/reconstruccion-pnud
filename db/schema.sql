@@ -388,6 +388,30 @@ ORDER BY (emergencia_id, nit, ts, codigo);
 ALTER TABLE proveedor_senales MODIFY COLUMN codigo Enum8('S1' = 1, 'S2' = 2, 'S3' = 3, 'S4' = 4, 'S5' = 5, 'S6' = 6, 'S7' = 7, 'S8' = 8, 'S9' = 9, 'S10' = 10);
 
 -- -----------------------------------------------------------------------------
+-- pn_antecedentes (ADR 0031): antecedentes en firme de la persona natural con un contrato de la crisis de cuantia atipica (A32),
+-- consultados con Croma por su documento (web/scripts/auditoria.ts reputacion --pn). Tabla INTERNA (Ley 1581, ADR 0024): la
+-- llave es el proveedor_id seudonimo de la ingesta (PN-<hash>, o la cedula que SECOP publica como NIT si pn_efectiva la detecta);
+-- no guarda el documento en claro ni el nombre. detalle dice «el contratista», nunca quien es. Alimenta A11 y la cobertura
+-- AUDITADO de v_score_contrato. Append-only (MergeTree): una nueva consulta agrega una fila con otro evaluacion_id; se lee la ultima.
+-- -----------------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS pn_antecedentes
+(
+    proveedor_id     String,                            -- PN-<hash> (o cedula-NIT ya presente en contratos_observados)
+    evaluacion_id    String,
+    con_sanciones    UInt8,                             -- 1 = se consulto secop/sanctions-search
+    con_fiscal       UInt8,                             -- 1 = se consulto contraloria/fiscal-records
+    con_disciplinario UInt8,                            -- 1 = se consulto procuraduria/disciplinary-records
+    antecedentes     UInt8,                             -- cuantos antecedentes en firme encontro
+    fuente           LowCardinality(String) DEFAULT '', -- fuente del primero (SECOP, CONTRALORIA, PROCURADURIA)
+    croma_endpoint   LowCardinality(String) DEFAULT '',
+    detalle          String,                            -- texto legible, sin documento ni nombre
+    motivo           String DEFAULT '',                 -- motivo del ledger de Croma (croma_llamadas)
+    ts               DateTime64(3, 'UTC') DEFAULT now64(3)
+)
+ENGINE = MergeTree
+ORDER BY (proveedor_id, ts);
+
+-- -----------------------------------------------------------------------------
 -- catalogo_items
 -- Catalogo con UNSPSC para cruzar con SECOP y precio techo manual (referencia 3).
 -- ReplacingMergeTree(version), ORDER BY (codigo). El embedding permite
@@ -1947,9 +1971,11 @@ SELECT
        arrayMap(x -> CAST((x.regla, x.tipo_regla, x.aplicacion, x.severidad, x.puntos, x.puntos_ordinario, sin_documento(x.condicion, c.proveedor_id),
                            x.valor_observado, x.umbral, x.unidad, x.fuente), 'Tuple(regla String, tipo_regla String, aplicacion String, severidad String, puntos UInt8, puntos_ordinario UInt8, condicion String, valor_observado Decimal(18, 4), umbral Decimal(18, 4), unidad String, fuente String)'), h.desglose),
        h.desglose) AS desglose,
-    -- AUDITADO: su contratista se verifico con Croma (web/scripts/auditoria.ts). NO_AUDITADO no significa limpio: las reglas de
+    -- AUDITADO: su contratista se verifico con Croma (web/scripts/auditoria.ts): empresa en proveedores 'auditoria', o persona
+    -- natural de A32 con antecedentes consultados (pn_antecedentes, ADR 0031). NO_AUDITADO no significa limpio: las reglas de
     -- contratista (A11, A12, A15-A17, A21, A22, A27, A28) no se evaluaron.
-    if(c.proveedor_id IN (SELECT nit FROM proveedores FINAL WHERE emergencia_id = 'auditoria'), 'AUDITADO', 'NO_AUDITADO') AS cobertura_contratista
+    if(c.proveedor_id IN (SELECT nit FROM proveedores FINAL WHERE emergencia_id = 'auditoria')
+       OR c.proveedor_id IN (SELECT proveedor_id FROM pn_antecedentes), 'AUDITADO', 'NO_AUDITADO') AS cobertura_contratista
 FROM (SELECT v.*, o.ingestado_ts AS ingestado_ts FROM v_contratos_std AS v
       INNER JOIN (SELECT id_contrato, ingestado_ts FROM contratos_observados FINAL) AS o ON o.id_contrato = v.id_contrato) AS c
 LEFT JOIN
@@ -2603,6 +2629,7 @@ FROM values('clave String, valor_num Decimal(18, 6), valor_txt String, unidad St
     ('ciclo_croma_presupuesto', 22, '', 'creditos', '§21'),
     ('aud_reputacion_croma_presupuesto', 5000, '', 'creditos', '§21'),
     ('aud_reputacion_cache_ttl_horas', 168, '', 'horas', '§21'),
+    ('aud_reputacion_corrida_presupuesto', 15000, '', 'creditos', '§21'),
     ('aud_socio_participacion_min', 0.05, '', 'ratio', '§21'),
     ('aud_evidencia_vigencia_meses', 24, '', 'meses', '§21'),
     ('aud_puntos_evidencia_vencida', 0, '', 'puntos', '§21'),

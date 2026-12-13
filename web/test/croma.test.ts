@@ -86,7 +86,7 @@ test("NIT: dígitos sin DV", () => {
 });
 
 // Reputación de los contratistas de la crisis (lib/croma/reputacion.ts, ADR 0023). Respuestas mínimas con la forma del OpenAPI.
-import { alcance, antecedentes, cedulaRepresentante, clavesVinculo, detalleVinculos, hash, vinculos } from "../lib/croma/reputacion.ts";
+import { alcance, antecedentes, antecedentesContratista, cedulaRepresentante, clavesVinculo, detalleContratista, detalleVinculos, hash, nitConsulta, sinDv, vinculos } from "../lib/croma/reputacion.ts";
 
 test("reputación: la cédula del representante sale de RUES, luego Supersociedades, y nunca es el NIT", () => {
   assert.equal(cedulaRepresentante("900111222", rues(SANA.entity!, [{ document_type: "CC", document_number: "12.345.678", role: "Representante Legal - Principal" }]), null, PERFIL_OK), "12345678");
@@ -137,4 +137,24 @@ test("reputación: antecedentes en firme (SECOP del NIT y del representante, Con
   assert.match(ant[2].texto, /2 registros: SANCIONES/);
   assert.match(alcance({ sanNit: {}, sanRep: null, fiscal: null, disc: null, cedula: true }), /no consultado \(presupuesto\): sanciones SECOP del representante, Contraloría, Procuraduría/);
   assert.match(alcance({ sanNit: {}, sanRep: null, fiscal: null, disc: null, cedula: false }), /Contraloría y Procuraduría no aplican/);
+});
+
+test("reputación: NIT con guion o puntos se consulta normalizado (ADR 0031)", () => {
+  assert.equal(nitConsulta("800215370-6"), "8002153706");
+  assert.equal(sinDv("800215370-6"), "800215370");
+  assert.equal(sinDv("800.215.370"), "800215370");
+  assert.equal(sinDv("9002765777"), "900276577");
+  assert.equal(sinDv("901409317"), "901409317");
+});
+
+test("reputación: antecedentes de la persona natural de A32 dicen «el contratista», sin documento (ADR 0031)", () => {
+  const vacio = antecedentesContratista({ san: { total: 0, results: [] }, fiscal: { is_fiscal_responsible: false }, disc: { has_records: false } });
+  assert.deepEqual(vacio, []);
+  assert.equal(detalleContratista(vacio, { san: {}, fiscal: {}, disc: {} }), "sin antecedentes en firme (consultado por su documento: sanciones SECOP, Contraloría, Procuraduría)");
+  const ant = antecedentesContratista({ san: { total: 1, results: [{ entity: "ALCALDIA X", resolution_number: "9" }] }, fiscal: null,
+    disc: { has_records: true, records: [{ category: "INHABILIDAD" }] } });
+  assert.deepEqual(ant.map((x) => x.fuente), ["SECOP", "PROCURADURIA"]);
+  const d = detalleContratista(ant, { san: {}, fiscal: null, disc: {} });
+  assert.match(d, /1 multas o sanciones en SECOP a su documento.*registra antecedentes disciplinarios.*INHABILIDAD.*no consultado: Contraloría/);
+  assert.doesNotMatch(d, /representante|cédula \d/);
 });
