@@ -188,9 +188,12 @@ async function Contenido({ searchParams }: { searchParams: Promise<SP> }) {
 }
 
 // S10 (ADR 0026): el histórico no es solo un tablero. El peor contrato de un contratista en este score decide, en la
-// compuerta, si asignarle en la emergencia pide segunda firma. Cifras de db/queries/45, sin NIT ni nombre.
+// compuerta, si asignarle en la emergencia pide segunda firma; una regla de gate_historial_reglas_firma (A32) la pide sin
+// importar el nivel (ADR 0033). Cifras de db/queries/45, sin NIT ni nombre.
 const RANGO = ["SIN_HALLAZGOS", "BAJO", "MEDIO", "ALTO", "CRITICO"];
-const pideS10 = (nivel: unknown, g: Fila | null) => !!g && RANGO.indexOf(String(nivel)) >= Math.max(RANGO.indexOf(String(g.nivel_min)), 2);
+const reglasDeFirma = (g: Fila | null) => (g?.reglas_firma as string[] | undefined) ?? [];
+const pideS10 = (c: Fila, g: Fila | null) => !!g && (RANGO.indexOf(String(c.nivel)) >= Math.max(RANGO.indexOf(String(g.nivel_min)), 2)
+  || (c.reglas as string[]).some((r) => reglasDeFirma(g).includes(r)));
 
 function Compuerta({ g }: { g: Fila }) {
   return (
@@ -199,19 +202,26 @@ function Compuerta({ g }: { g: Fila }) {
         <CardTitle>Del histórico a la compuerta (S10)</CardTitle>
         <CardDescription>
           Asignar en la emergencia a un contratista cuyo peor contrato en SECOP tenga nivel {String(g.nivel_min)} o más
-          (score ≥ {n(g.corte)}, parámetro <span className="font-mono">gate_historial_nivel_min</span>) exige segunda firma de un
+          (score ≥ {n(g.corte)}, parámetro <span className="font-mono">gate_historial_nivel_min</span>)
+          {reglasDeFirma(g).length > 0 && <>, o con un contrato marcado por {reglasDeFirma(g).join(", ")} sin importar el nivel
+          (parámetro <span className="font-mono">gate_historial_reglas_firma</span>),</>} exige segunda firma de un
           APROBADOR. Sin ella la compuerta rechaza la asignación y el rechazo queda en el libro con el contrato, el nivel, el
-          score y las reglas. Es una razón para revisar, no una prueba (PARAMETROS §5, ADR 0026).
+          score y las reglas. Es una razón para revisar, no una prueba (PARAMETROS §5, ADR 0026 y 0033).
         </CardDescription>
       </CardHeader>
       <CardContent className="grid gap-6 md:grid-cols-[auto_1fr]">
         <div>
           <div className="font-mono text-5xl tabular-nums">{n(g.contratistas_s10)}</div>
           <div className="text-sm text-muted-foreground">de {n(g.contratistas_crisis)} contratistas de la crisis pedirían segunda firma hoy</div>
-          <div className="text-sm text-muted-foreground">{n(g.contratos_s10)} contratos en {String(g.nivel_min)} o más</div>
+          <div className="text-sm text-muted-foreground">
+            {n(g.contratistas_s10_nivel)} por un contrato en {String(g.nivel_min)} o más
+            {reglasDeFirma(g).length > 0 && <>; {n(g.contratistas_s10_regla)} solo por {reglasDeFirma(g).join(", ")}</>}
+          </div>
+          <div className="text-sm text-muted-foreground">{n(g.contratos_s10)} contratos citables</div>
         </div>
         <ul className="space-y-1 font-mono text-sm">
           {(g.ejemplos as string[]).map((x) => <li key={x}>{x}</li>)}
+          {((g.ejemplos_regla as string[] | undefined) ?? []).map((x) => <li key={x}>{x}</li>)}
         </ul>
       </CardContent>
     </Card>
@@ -285,9 +295,10 @@ function Detalle({ c, cerrar, nombres, gate }: { c: Fila; cerrar: string; nombre
             </TableRow>
           </TableBody>
         </Table>
-        {pideS10(c.nivel, gate) && (
+        {pideS10(c, gate) && (
           <p className="mt-4 text-sm font-medium">
-            En la compuerta, asignarle a este contratista en la emergencia exige segunda firma (S10, nivel ≥ {String(gate?.nivel_min)}):{" "}
+            En la compuerta, asignarle a este contratista en la emergencia exige segunda firma (S10, nivel ≥ {String(gate?.nivel_min)}
+            {reglasDeFirma(gate).length > 0 && <> o regla {reglasDeFirma(gate).join(", ")}</>}):{" "}
             <span className="font-mono">historial: {String(c.id_contrato)} {String(c.nivel)} {String(c.score)}{(c.reglas as string[]).length ? ` (${(c.reglas as string[]).join(", ")})` : ""}</span>.
             Sin ella, la asignación se rechaza y queda en el libro (PARAMETROS §5, ADR 0026).
           </p>

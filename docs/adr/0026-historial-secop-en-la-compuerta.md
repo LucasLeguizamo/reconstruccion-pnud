@@ -1,6 +1,6 @@
 # ADR-0026: Señal S10 «historial»: el peor contrato del proveedor en SECOP pide segunda firma antes de asignarle
 
-**Estado**: Aceptada
+**Estado**: Aceptada (ampliada por [0033](0033-a32-pide-segunda-firma-en-s10.md): una regla de `gate_historial_reglas_firma`, A32, también dispara S10 sin importar el nivel)
 **Fecha**: 2026-12-13
 **Relacionadas**: [0010](0010-score-de-auditoria.md) (reemplaza en parte su consecuencia «el score no bloquea nada») · [0014](0014-capacidad-en-la-compuerta.md) (S9, el mismo patrón) · [0024](0024-persona-natural-efectiva-ley-1581.md) · [0025](0025-evidencia-vencida-y-reglas-ruidosas.md) · [PARAMETROS.md](../PARAMETROS.md) §5 y §21
 

@@ -702,6 +702,7 @@ FROM values('clave String, valor_num Decimal(18, 6), valor_txt String, unidad St
     ('score_no_validado_min', 60, '', 'puntos', '§5'),
     ('aprobaciones_proveedor_alerta', 2, '', 'firmas', '§5'),
     ('gate_historial_nivel_min', 0, 'ALTO', '', '§5'),
+    ('gate_historial_reglas_firma', 0, 'A32', '', '§5'),
     ('dias_inscripcion_temprana', 30, '', 'dias', '§5'),
     ('monto_max_temprano', 0.10, '', 'ratio', '§5'),
     ('monto_max_tardio', 0.03, '', 'ratio', '§5'),
@@ -2868,8 +2869,8 @@ SETTINGS join_use_nulls = 1;
 -- -----------------------------------------------------------------------------
 -- v_auditoria_destilado: el embudo de la ultima corrida, de lo ingestado a lo que la compuerta frena, con contratos y valor en
 -- COP en total y por periodo (CRISIS, PRE_CRISIS). grupo EMBUDO: cada etapa es un filtro sobre la anterior, salvo la ultima
--- (S10), que no depende de CRITICO: son los contratos con nivel >= gate_historial_nivel_min que la compuerta citaria al
--- asignarle a ese contratista (ADR 0026). grupo SIN_REVISAR: lo que no es limpio ni sucio porque no se reviso (no evaluado,
+-- (S10), que no depende de CRITICO: son los contratos con nivel >= gate_historial_nivel_min, o con una regla de
+-- gate_historial_reglas_firma (A32, ADR 0033), que la compuerta citaria al asignarle a ese contratista (ADR 0026). grupo SIN_REVISAR: lo que no es limpio ni sucio porque no se reviso (no evaluado,
 -- contratista sin verificar con Croma, persona natural sin NIT consultable) o porque la evidencia vencio (ADR 0025).
 -- La etapa 1 lee contratos_observados (antes de estandarizar no hay periodo: sus columnas por periodo son NULL).
 -- Mismas reglas de nivel que v_score_contrato; un gate_historial_nivel_min desconocido cuenta como BAJO (falla cerrado, igual
@@ -2881,6 +2882,8 @@ WITH
     (SELECT valor_txt FROM parametros_vigentes(emergencia_id = '*', a_fecha = now64(3)) WHERE clave = 'gate_historial_nivel_min') AS p_gate,
     ['SIN_HALLAZGOS', 'BAJO', 'MEDIO', 'ALTO', 'CRITICO'] AS orden_nivel,
     if(indexOf(orden_nivel, p_gate) = 0, 2, indexOf(orden_nivel, p_gate)) AS p_rango,
+    arrayFilter(x -> x != '', splitByRegexp('[,; ]+', upper(ifNull((SELECT valor_txt FROM parametros_vigentes(emergencia_id = '*', a_fecha = now64(3))
+        WHERE clave = 'gate_historial_reglas_firma'), '')))) AS p_reglas_firma,
     (SELECT groupUniqArray(id_contrato) FROM hallazgos_contrato WHERE corrida_id = ultima AND aplicacion = 'EVIDENCIA_VENCIDA') AS vencidos
 SELECT orden, clave, etapa, grupo, contratos, valor_cop, contratos_crisis, valor_crisis_cop, contratos_pre, valor_pre_cop, ultima AS corrida_id
 FROM
@@ -2907,8 +2910,9 @@ FROM
             (5, 'MEDIO_O_MAS', 'Nivel MEDIO o más', 'EMBUDO', evaluado = 1 AND indexOf(orden_nivel, nivel) >= 3),
             (6, 'ALTO_O_MAS', 'Nivel ALTO o más', 'EMBUDO', evaluado = 1 AND indexOf(orden_nivel, nivel) >= 4),
             (7, 'CRITICO', 'Nivel CRÍTICO: prioridad de revisión alta', 'EMBUDO', evaluado = 1 AND nivel = 'CRITICO'),
-            (8, 'COMPUERTA_S10', concat('En la compuerta: nivel ', p_gate, ' o más, S10 pide segunda firma al asignar'), 'EMBUDO',
-                evaluado = 1 AND proveedor_id != '' AND indexOf(orden_nivel, nivel) >= p_rango),
+            (8, 'COMPUERTA_S10', concat('En la compuerta: nivel ', p_gate, ' o más',
+                if(empty(p_reglas_firma), '', concat(' o regla ', arrayStringConcat(p_reglas_firma, ', '))), ', S10 pide segunda firma al asignar'), 'EMBUDO',
+                evaluado = 1 AND proveedor_id != '' AND (indexOf(orden_nivel, nivel) >= p_rango OR hasAny(reglas, p_reglas_firma))),
             (10, 'NO_EVALUADO', 'Ingestados después de la corrida: sin evaluar', 'SIN_REVISAR', evaluado = 0),
             (11, 'NO_AUDITADO', 'Contratista sin verificar con Croma (NO_AUDITADO): sus reglas de contratista no se corrieron', 'SIN_REVISAR',
                 cobertura_contratista = 'NO_AUDITADO'),

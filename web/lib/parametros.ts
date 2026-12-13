@@ -2,6 +2,7 @@
 // la server action de /parametros les pasa los valores vigentes de la emergencia y la mayor versión existente.
 // Probadas en test/parametros.test.ts. Los rangos de abajo son la tabla «Tipo y rango por unidad» de §16; si cambian
 // allá, cambian acá en el mismo PR.
+// Sin imports: /parametros/formularios.tsx (cliente) la usa; compuerta.ts (que trae node:crypto) importa de aquí, no al revés.
 
 export type Vigente = { clave: string; valor_num: number; valor_txt: string; unidad: string; version_max: number };
 export type Cambio = { clave: string; valor: string };
@@ -46,7 +47,8 @@ const DECIMALES_MAX = 6;
 export function noEditable(clave: string, unidad: string, valor_txt = ""): string | null {
   if (clave.startsWith("peso_inicial_") || clave === "rubro_reserva")
     return "los pesos de rubro se cambian con una REPROGRAMACION en el libro (§1), no aquí";
-  if (valor_txt) return "clave de texto: no se edita desde la pantalla";
+  // Una clave de texto vacía (gate_historial_reglas_firma = '') sigue siendo de texto: no cae en la validación numérica.
+  if (valor_txt || AFLOJA_TEXTO.some((x) => x.clave === clave)) return "clave de texto: no se edita desde la pantalla";
   if (!FACTORES.includes(clave) && !POR_UNIDAD[unidad]) return `unidad «${unidad || "sin unidad"}» sin regla en PARAMETROS §16`;
   return null;
 }
@@ -224,6 +226,34 @@ export const SIN_DIRECCION: { clave: string; porque: string }[] = [
   { clave: "aud_regla_ruidosa_pct", porque: "solo marca en `v_tasa_regla` qué reglas no discriminan, no es un control" },
   { clave: "aud_nomina_base_meses", porque: "más larga suaviza la línea base de A30, más corta la vuelve sensible a meses atípicos" },
 ];
+// Claves de texto de la compuerta (PARAMETROS §16 «Claves de texto»). No se editan desde /parametros: cambian por
+// semilla o migración revisada, en el mismo PR que PARAMETROS.md. También aflojan en una dirección, que queda escrita
+// aquí y en el md (test/parametros.test.ts compara las dos) para quien revise ese PR.
+// gate_historial_reglas_firma (ADR 0033): «A32» o «A32, A17» → ["A32", "A17"]. Vacío → []. La compuerta la reexporta;
+// libro.ts rechaza al leer un código que no tenga la forma A<n> (falla cerrado).
+export const reglasFirma = (txt: string | undefined) => (txt ?? "").split(/[\s,;]+/).map((x) => x.trim().toUpperCase()).filter(Boolean);
+// Orden de los niveles de auditoría, el mismo de NIVELES_AUDITORIA en compuerta.ts.
+const NIVELES = ["SIN_HALLAZGOS", "BAJO", "MEDIO", "ALTO", "CRITICO"];
+
+export type AflojaTexto = { clave: string; afloja: string; porque: string };
+export const AFLOJA_TEXTO: AflojaTexto[] = [
+  { clave: "gate_historial_nivel_min", afloja: "sube de nivel (MEDIO → ALTO → CRITICO)", porque: "menos contratistas con historial en SECOP piden segunda firma al asignarles (S10)" },
+  { clave: "gate_historial_reglas_firma", afloja: "se quita una regla de la lista (o queda vacía)", porque: "un contrato con esa regla deja de pedir segunda firma por sí solo; con la lista vacía, una persona natural con un contrato de cuantía atípica (A32, nivel MEDIO) recibe la asignación con una sola firma" },
+];
+
+// Motivos por los que un cambio de una clave de texto afloja su control (vacío = no afloja o la clave no tiene dirección).
+export function aflojamientoTexto(clave: string, antes: string, despues: string): string[] {
+  const r = AFLOJA_TEXTO.find((x) => x.clave === clave);
+  if (!r) return [];
+  if (clave === "gate_historial_nivel_min") {
+    const rango = (n: string) => NIVELES.indexOf(n);
+    // Un nivel desconocido la compuerta lo lee como BAJO (falla cerrado): pasar a uno desconocido no afloja.
+    return rango(despues) > rango(antes) && rango(antes) >= 0 ? [`${clave} sube de ${antes} a ${despues}: ${r.porque}`] : [];
+  }
+  const quitadas = reglasFirma(antes).filter((x) => !reglasFirma(despues).includes(x));
+  return quitadas.length ? [`${clave} quita ${quitadas.join(", ")} («${antes}» → «${despues}»): ${r.porque}`] : [];
+}
+
 // Y además, sin importar la dirección: un cambio que deja umbral_critico = umbral_bloqueo (desaparece el tramo CRITICO).
 export const IGUALDAD_AFLOJA = { a: "umbral_critico", b: "umbral_bloqueo" } as const;
 
