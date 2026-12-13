@@ -307,6 +307,7 @@ async function Reportes({ e, puede }: { e: string; puede: boolean }) {
   ]);
   const rep = new Map(hist.map((h) => [h.c, reputacion({ confirmados: Number(h.confirmados), descartados: Number(h.descartados), falsos: Number(h.falsos) })]));
   const campanas = detectarCampanas(rs.map((r) => ({ id: r.id, objetivo: r.objetivo, ts: r.ts.replace(" ", "T") + "Z", cuenta_creada: r.cuenta.replace(" ", "T") + "Z",
+    // eslint-disable-next-line react-hooks/purity -- página dinámica: se renderiza en cada pedido, la hora es la del pedido
     texto: r.texto, dispositivo: r.dispositivo, red: r.red })), p, Date.now());
   const enCampana = new Set(campanas.flatMap((c) => c.reportes));
   const COLOR = { NUEVO: "text-muted-foreground", CONFIABLE: "text-emerald-800", DUDOSO: "text-red-700" } as const;

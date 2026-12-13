@@ -36,6 +36,7 @@ export default function Page({ searchParams }: { searchParams: Promise<SP> }) {
 async function Registro({ searchParams }: { searchParams: Promise<SP> }) {
   await io();
   const sp = await searchParams;
+  // eslint-disable-next-line react-hooks/purity -- página dinámica: se renderiza en cada pedido, la hora es la del pedido
   const captcha = emitirCaptcha(secreto(), Date.now(), CAPTCHA_TTL_MIN);
   const otp = uno(sp.paso) === "otp";
   let b: Record<string, string> = {};

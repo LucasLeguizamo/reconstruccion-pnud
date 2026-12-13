@@ -43,6 +43,7 @@ function useRecorrido<T extends HTMLElement>(modo: "salida" | "recorrido", pinta
   const [quieto, setQuieto] = useState(false);
   useEffect(() => { pintarRef.current = pintar; });
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- matchMedia solo existe en el navegador
     if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) { setQuieto(true); return; }
     let marco = 0;
     const meta = () => {
@@ -580,6 +581,7 @@ function ReelModal({
   alCambiar: (dir: -1 | 1) => void;
 }) {
   const [paso, setPaso] = useState(0);
+  // eslint-disable-next-line react-hooks/set-state-in-effect -- reiniciar el paso al cambiar de reel
   useEffect(() => { setPaso(0); }, [reel.id]);
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
