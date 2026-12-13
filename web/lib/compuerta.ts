@@ -322,7 +322,7 @@ function asignar(e: Estado, s: Extract<Solicitud, { tipo: "ASIGNACION" }>): Deci
   const s9 = capacidad(e, p.nit, s.monto, p.patrimonio);
   const senales = [s9];
   const alertas: Alerta[] = s9.disparada ? [{ regla: "S9", nivel: "ALERTA", entidad_tipo: "ASIGNACION", entidad_id: s.id, valor: s9.razon,
-    umbral: s9.umbral, unidad: "x patrimonio", detalle: `NIT ${p.nit}, ${s.rubro}: ${s9.detalle}. Exige ${e.prm.aprobaciones_proveedor_alerta} firmas distintas`,
+    umbral: s9.umbral, unidad: "x patrimonio", detalle: `${s.rubro}: ${s9.detalle}. Exige ${e.prm.aprobaciones_proveedor_alerta} firmas distintas`,
     evidencia: JSON.stringify({ croma_endpoint: "rues/entity-by-nit", as_of: s9.as_of, acumulado: s9.acumulado, nivel: s9.nivel, puntos: s9.puntos }) }] : [];
   // S10 historial: el peor contrato del proveedor en SECOP según la auditoría (ADR 0026). Mismo efecto que S9: segunda
   // firma. La alerta lleva el contrato, el nivel, el score y las reglas, sin NIT ni nombre (ADR 0024).
