@@ -47,6 +47,8 @@ Describe el problema, el comportamiento resultante y cómo lo verificaste. Usa l
 
 CI instala con el lockfile, ejecuta las pruebas unitarias, lint y el build de la app sin secretos. Las comprobaciones de ClickHouse y servicios externos se documentan aparte. Un CI verde no reemplaza las pruebas de invariantes y concurrencia cuando el cambio afecta al motor.
 
+Para actualizar dependencias consulta el [inventario y sus límites de compatibilidad](docs/DEPENDENCIAS.md). CI también verifica `video/` con `pnpm install --frozen-lockfile`, `pnpm exec hyperframes --version` y `pnpm test:smoke`. La prueba necesita Google Chrome instalado y usa solo una página sintética, sin base ni servicios pagos; no genera el video completo.
+
 El mantenimiento revisa alcance, reglas del dominio, privacidad y comprobaciones antes de fusionar. Una propuesta puede devolverse con cambios o cerrarse con una explicación. Consulta [GOVERNANCE.md](GOVERNANCE.md) para decisiones y mantenimiento. No hay un plazo de respuesta garantizado.
 
 ## Licencia de las contribuciones

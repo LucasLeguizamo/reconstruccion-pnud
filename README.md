@@ -8,6 +8,8 @@ Proyecto open source bajo [licencia MIT](LICENSE) del hackathon PNUD × ClickHou
 
 **Participar:** [contribuir y probar sin credenciales](CONTRIBUTING.md) · [pedir ayuda](SUPPORT.md) · [código de conducta](CODE_OF_CONDUCT.md) · [seguridad y reportes privados](SECURITY.md) · [mantenimiento y decisiones](GOVERNANCE.md) · [avisos de terceros](THIRD_PARTY_NOTICES.md).
 
+Versiones y compatibilidad: [inventario de dependencias](docs/DEPENDENCIAS.md), con la revisión del registro y los límites de actualización del toolchain.
+
 Se aceptan contribuciones de documentación, accesibilidad, pruebas y código. Los errores y propuestas se reciben en [GitHub Issues](https://github.com/LucasLeguizamo/reconstruccion-pnud/issues/new/choose). El soporte es de mejor esfuerzo, sin plazo garantizado. El nombre del hackathon no implica aval institucional ni que esta demo esté lista para producción.
 
 > **¿Cómo validar el gasto de una emergencia _antes_ de asignar los recursos, y no cuando el dinero ya se giró?**

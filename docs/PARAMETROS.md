@@ -770,9 +770,24 @@ Configuración de desarrollo y automatización; no son filas de `parametros` ni 
 | `desarrollo_node_major` | 26 | versión de Node.js usada en CI y en las pruebas TypeScript ejecutadas directamente con Node |
 | `desarrollo_pnpm` | 12.29.0 | versión fijada en `packageManager` de `web/` y `video/`, según ADR 0017 |
 | `ci_timeout_minutos` | 15 | máximo por trabajo de CI |
-| `lucide_react_version_verificada` | 1.90.0 | versión fijada para que una instalación limpia respete la política de antigüedad de pnpm |
+| `lucide_react_version_verificada` | 1.91.0 | versión fijada, con excepción de antigüedad limitada a esa versión en web/pnpm-workspace.yaml |
 | `dependabot_intervalo` | semanal | revisión de dependencias de web, video y GitHub Actions |
 | `dependabot_prs_abiertos_por_ecosistema` | 5 | límite de propuestas de actualización simultáneas por entrada de configuración |
 
 Las acciones de CI están fijadas por SHA en `.github/workflows/ci.yml`; Dependabot propone sus actualizaciones. CI usa permisos de lectura y no recibe secretos ni llama a servicios pagos. `test:unit` excluye los casos `en vivo:`; las pruebas de cola y SQL se conservan como integración separada. El mantenimiento no promete tiempos de respuesta ni fusión automática de actualizaciones.
+
+Actualización revisada en [ADR 0022](adr/0022-actualizaciones-dependencias.md):
+
+| Dependencia o ajuste | Valor verificado | Criterio |
+|---|---|---|
+| UI SDK core y react | 0.1.0-beta.25, ambos exactos | se actualizan juntos; no se edita Liquid Glass |
+| Tailwind y su loader Turbopack | 4.3.5, ambos exactos | mantener compilador y loader alineados |
+| Tipos Node | 26.6.12 | alineados con Node de CI |
+| TypeScript | 6.0.3 | última versión dentro del rango admitido por el parser de lint |
+| ESLint | 9.39.5 | última versión admitida por todos los plugins actuales; rama de mantenimiento marcada obsoleta por upstream |
+| Playwright Core | 1.66.0 | última estable revisada; prueba de captura con Chrome |
+| Hyperframes | 0.10.40 | ya era la última; excepción de antigüedad limitada a esa versión en video/pnpm-workspace.yaml |
+| Viewport y escala de captura de prueba | 1280 × 720, escala 1.5 | mismo formato de capturar.ts; salida PNG 1920 × 1080 |
+
+Las excepciones de antigüedad son especificaciones de paquete y versión exactas; no se desactiva el control para el resto del árbol ni se usa `trustLockfile`. Se pueden retirar una vez cumplida la ventana de maduración. Las versiones más nuevas de TypeScript y ESLint requieren ampliar primero el soporte de los plugins; no se ignoran peers para aparentar una actualización completa.
 
