@@ -9,10 +9,10 @@ DB="${1:-pnud}"
 set -a; . "${ENV_FILE:-$ROOT/.env}"; set +a
 ch() { curl -sS --fail-with-body --max-time 300 --config <(printf 'user = "%s:%s"\n' "$CLICKHOUSE_USER" "$CLICKHOUSE_PASSWORD") \
   "$CLICKHOUSE_URL/?database=$DB&async_insert=0" --data-binary "$1"; }
+"$ROOT/db/ingesta_fngrd.sh" "$DB"   # antes que SECOP: le dice que contratos de operadores de pago traer
 "$ROOT/db/ingesta_secop.sh" "$DB"
 "$ROOT/db/ingesta_procesos_secop.sh" "$DB"
 "$ROOT/db/ingesta_tvec.sh" "$DB"
-"$ROOT/db/ingesta_fngrd.sh" "$DB"
 # Lineas de la TVEC reconocidas por precio_item_regla -> precios_referencia. fuente_id = TVEC:orden:linea.
 ch "INSERT INTO precios_referencia (item_catalogo, region, fecha, fuente_id, precio_unitario, unspsc_code, fuente, as_of)
     SELECT l.item_catalogo, l.region, l.fecha, concat('TVEC:', l.orden_id, ':', toString(l.linea)), l.precio_unitario,

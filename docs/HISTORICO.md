@@ -160,7 +160,7 @@ Fracción de casos **normales** (pre-crisis) que dispararía cada regla:
 - SECOP no publica precio unitario: la referencia externa sale solo de la TVEC (grandes superficies y acuerdos marco), que es lo que las entidades compran con el Decreto 1420/2026, no del mercado local.
 - La TVEC trunca las órdenes largas a 10 líneas («N líneas más»): esas no se leen.
 - La consulta 08 rotula la referencia externa como `SECOP` aunque venga de la TVEC (la columna `fuente` de `precios_referencia` lo dice).
-- Las transferencias del FNGRD (§11) son un CSV curado a mano de los PDF de la UNGRD: una resolución nueva hay que agregarla.
+- Las transferencias del FNGRD (§11) son un CSV curado a mano de los PDF de la UNGRD: una resolución nueva hay que agregarla. El vínculo FIC → operador también es manual, pero la ingesta avisa cuando SECOP tiene un proceso de dispersión sin vincular.
 - El ámbito es departamental; el decreto no lista los 471 municipios (remite al Reporte Situacional 36 de la UNGRD).
 
 ## 11. FNGRD: la plata del sismo va por transferencias (`db/queries/22_fngrd_sismo.sql`, ADR 0018)
@@ -196,6 +196,44 @@ Hallazgos:
 2. **La subcuenta SISMO 2026 casi no se usa.** De los actos que citan rubro, solo la 0945 (Chocó, 27-oct) se carga a `6W-SISMO 2026 9677023`. Las anteriores (0769, 0774, 0889, 0898) se cargan a `6A-PPAL9677001`, con fuente «Decreto de liquidación 1477 de 2025»: presupuesto ordinario del FNGRD. El 18-oct la UNGRD dijo que a la subcuenta no se habían trasladado recursos para reconstrucción. 14 de 19 actos no citan rubro en el texto leído.
 3. **La contratación derivada es territorial.** Cada gobernación o alcaldía contrata el operador de pago (Risaralda: SuperGIROS, 74 % de cobro en el primer ciclo) y legaliza ante Fiduprevisora. Esos contratos entran por la ingesta normal si son de urgencia o de un fondo de gestión del riesgo.
 4. **La reconstrucción va por el Fondo Milagro** (Decreto Legislativo 1379, vocera Fiducoldex, NIT 830054060). En SECOP II aparece como «PATRIMONIO AUTONOMO FONDO MILAGRO»: 9 procesos (demoliciones e interventorías en Pereira y Cali, gerente, convenio con Fonvivienda), **todos con adjudicación $0**; en `jbjy-vk9h` un solo contrato (convenio 011 con Fonvivienda, $0). La prensa suma $7.225 millones en esos contratos con base en los documentos. Su manual de contratación (art. 74) permitió 20 días hábiles sin publicación previa en SECOP. ADR 0016 lo ingesta (contratos y procesos) con régimen `ESPECIAL_PROPIO`: §12.
+
+### Cruce con el operador de pago (`db/queries/23_fngrd_operadores.sql`)
+
+Cada territorio contrata un operador que entrega el apoyo a los hogares. El contrato del operador **paga el servicio de dispersión, no la plata de los hogares**. Por eso un contrato en $0 no prueba nada por sí solo: el servicio puede ser gratuito o cobrarse por comisión. La consulta mide otra cosa: cuánto de la plata girada queda escrito en SECOP y en qué campo, sea el precio base del proceso o el valor del contrato.
+
+Cómo se arma el cruce:
+- El vínculo FIC → proceso de SECOP II se cura a mano en `db/fuentes/fngrd_sismo_operadores.csv`.
+- `db/ingesta_fngrd.sh` relee el estado de cada proceso en `p6dx-8zbt`. Falla si alguno no vuelve en esa corrida. También avisa si aparece un proceso de dispersión del apoyo económico temporal sin vincular, publicado desde `hist_crisis_desde`.
+- `db/ingesta_secop.sh` trae los contratos de esos procesos, sea cual sea su modalidad.
+
+La trazabilidad de cada FIC es la primera regla que se cumple, en este orden:
+- `CONTRATO`: hay contrato con valor.
+- `CONTRATO_SIN_VALOR`: hay contrato, pero todos valen 0.
+- `PROCESO_CON_PRECIO`: no hay contrato y el proceso publica un precio base.
+- `PROCESO_SIN_PRECIO`: no hay contrato y el proceso tiene precio base 0.
+- `SIN_PROCESO_HALLADO`: no aparece ningún proceso del operador.
+
+`visible` = min(transferido, max(precio base, contratado)). Corte del 12-dic-2026:
+
+| Territorio | Transferido | Visible en SECOP | Operador en SECOP II | Trazabilidad |
+|---|---:|---:|---|---|
+| Risaralda | $108.888 M | $13.695 M (precio base) | SuperGIROS, contrato CO1.PCCNTR.9964246 «Modificado», valor $0 | `CONTRATO_SIN_VALOR` |
+| Valle del Cauca | $86.484 M | $0 | SuperGIROS, proceso CO1.REQ.11032727 en «Evaluación» | `PROCESO_SIN_PRECIO` |
+| Santiago de Cali | $65.302 M | $0 | SuperGIROS y MOVii «a título gratuito», 2 procesos «Publicado» | `PROCESO_SIN_PRECIO` |
+| Quindío | $36.167 M | $36.167 M (precio base) | SuperGIROS, 2 procesos «Publicado» | `PROCESO_CON_PRECIO` |
+| Chocó | $25.095 M | $0 | — | `SIN_PROCESO_HALLADO` |
+| Caldas | $20.289 M | $0 | SuperGIROS, contrato CO1.PCCNTR.10049270 «Modificado» (+87 días), valor $0 | `CONTRATO_SIN_VALOR` |
+| Cauca | $1.290 M | $0 | — | `SIN_PROCESO_HALLADO` |
+| **Total** | **$343.514 M** | **$49.861 M (14,5 %)** | 7 procesos, 2 contratos | |
+
+5. **$293.652 millones (85,5 %) de lo girado no aparecen en ningún campo de valor de SECOP**: ni como precio base ni como valor de contrato. Los únicos dos contratos con el operador valen $0 y siguen en $0 después de sus modificaciones. Quién recibió cuánto solo se puede seguir con los reportes de legalización ante Fiduprevisora (Res. 0898, art. 7: base de pagos y soportes de dispersión por hogar). Esos reportes no están en datos abiertos.
+6. **Los precios base de Quindío calcan las resoluciones de la UNGRD.** El primer proceso es exactamente la Res. 0767 ($1.282.713.003). El segundo ($34.883.805.586) es la suma de la 0890 y la 0952 sin los 50 centavos. Esto confirma el vínculo FIC → operador. El precio base de Risaralda queda $1 por debajo de la Res. 0770, la primera transferencia; la adición de la Res. 0943 ($95.193 M) no aparece en SECOP.
+7. **En Chocó y Cauca no se halló ningún proceso ni contrato del operador ($26.384 millones).** Se buscó así el 12-dic-2026, desde el 10-ago:
+   - SECOP II procesos (`p6dx`) y contratos (`jbjy`), por departamento, con «APOYO ECON» o «DISPERS» en el objeto, o con un operador conocido como proveedor (SuperGIROS, Efecty, MOVii, Apostar, Matrix, SuperPagos);
+   - SECOP I (`f789`), por objeto.
+   
+   Lo único que salió fueron obras de vivienda «dispersa», kits, maquinaria y evaluaciones de viviendas. Nada de dispersión del apoyo económico.
+8. Los contratos de Pereira con Apostadores de Risaralda (CO1.PCCNTR.9915421 y 10214340, también en $0) dispersan ayudas municipales a vendedores informales y artistas. No usan plata del FNGRD y quedan fuera del cruce.
 
 ## 12. Procesos contra contratos (`v_procesos_std`, consultas 36 y 43, ADR 0016)
 

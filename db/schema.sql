@@ -2345,3 +2345,28 @@ LEFT JOIN
     SELECT proceso_de_compra, toUInt32(count()) AS contratos, sum(valor) AS valor_contratos, groupArray(id_contrato) AS ids
     FROM contratos_observados FINAL WHERE proceso_de_compra != '' GROUP BY proceso_de_compra
 ) AS k ON k.proceso_de_compra = p.id_portafolio;
+
+-- -----------------------------------------------------------------------------
+-- operadores_fngrd (ADR 0018, docs/HISTORICO.md §11): procesos de SECOP II (p6dx-8zbt) con los que cada territorio
+-- contrata al operador que dispersa el apoyo economico del FIC a los hogares. El vinculo FIC -> id_proceso se cura a mano
+-- (db/fuentes/fngrd_sismo_operadores.csv); estado, precio base y adjudicacion se releen en cada ingesta
+-- (db/ingesta_fngrd.sh). id_portafolio = contratos_observados.proceso_de_compra: por ahi la consulta 23 encuentra el contrato.
+CREATE TABLE IF NOT EXISTS operadores_fngrd
+(
+    fic                  String,
+    territorio           LowCardinality(String),
+    operador             String,
+    id_proceso           String,
+    id_portafolio        String,
+    nit_entidad          String,
+    entidad              String,
+    estado               LowCardinality(String),
+    adjudicado           LowCardinality(String),
+    precio_base          Int64,
+    valor_adjudicado     Int64,
+    fecha_publicacion    Nullable(DateTime64(3, 'UTC')),
+    url                  String,
+    ingestado_ts         DateTime64(3, 'UTC') DEFAULT now64(3)
+)
+ENGINE = ReplacingMergeTree(ingestado_ts)
+ORDER BY (fic, id_proceso);

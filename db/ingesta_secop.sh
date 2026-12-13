@@ -10,7 +10,8 @@
 #      desde hist_crisis_desde, cuyo objeto menciona el sismo (hist_crisis_patron): gobernaciones, alcaldias y empresas de
 #      desarrollo del ambito que contratan por el art. 66 sin llamarse «gestion del riesgo» (HISTORICO §12, ADR 0016).
 #      Es un superconjunto: la vista decide si es art. 66 (ESPECIAL_DESASTRE) o el regimen propio de la entidad.
-# Idempotente: ReplacingMergeTree por id_contrato, reingestar no duplica (un contrato que cae en 1, 2 y 3 queda una vez).
+#   4. los de los operadores de pago de los FIC del FNGRD (operadores_fngrd, que carga antes db/ingesta_fngrd.sh), ADR 0018.
+# Idempotente: ReplacingMergeTree por id_contrato, reingestar no duplica (un contrato que cae en varios pasos queda una vez).
 # Uso: db/ingesta_secop.sh [base]   (por defecto pnud)
 # Columnas extra (modalidad, inicio, dias adicionados, orden, sector, recursos...) para el historico: docs/HISTORICO.md §1.
 # ponytail: relee todo el indice (~9.300 filas, segundos). Incremental por fecha con solape (SPEC 1.2) cuando pase de ~100.000.
@@ -70,4 +71,9 @@ ingesta "justificacion_modalidad_de != 'Urgencia manifiesta' AND modalidad_de_co
   AND (upper(objeto_del_contrato) like '%SISMO%' OR upper(objeto_del_contrato) like '%TERREMOTO%' OR upper(objeto_del_contrato) like '%SÍSMIC%'
        OR upper(objeto_del_contrato) like '%SISMIC%' OR upper(objeto_del_contrato) like '%TELÚRIC%' OR upper(objeto_del_contrato) like '%TELURIC%'
        OR upper(objeto_del_contrato) like '%10 DE AGOSTO DE 2026%')"
+# 4. contratos de los operadores de pago de los FIC del FNGRD (operadores_fngrd, ADR 0018), sea cual sea su modalidad.
+PORT=$(ch --data-binary "SELECT arrayStringConcat(groupUniqArray(id_portafolio), ',') FROM operadores_fngrd FINAL WHERE id_portafolio != '' FORMAT TSVRaw" | sed "s/,/','/g") \
+  || { echo "ERROR: no se pudo leer operadores_fngrd (corre antes db/ingesta_fngrd.sh)" >&2; exit 1; }
+[[ -n "$PORT" ]] || echo "AVISO: operadores_fngrd vacia; no se traen contratos de operadores de pago (consulta 23 los vera como sin contrato)" >&2
+[[ -z "$PORT" ]] || ingesta "proceso_de_compra in ('$PORT')"
 echo "OK: $(ch --data-binary 'SELECT count() FROM contratos_observados FINAL') contratos en $DB.contratos_observados"
