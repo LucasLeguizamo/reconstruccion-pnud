@@ -46,7 +46,7 @@ function recorte(nombre: string, sx: number, sy: number, sw: number, sh: number,
 const completa = (nombre: string, dw: number, extra = "") => { const t = tam(readdirSyncPorNombre(nombre)); return recorte(nombre, 0, 0, t.w, t.h, dw, extra); };
 const aviso = (clave: string, dw: number, extra = "") => {
   const a = H[clave]; const c = a.caja; const m = 14; // un margen alrededor del aviso
-  const nombre = ({ pago_sin_recibido: "pago-sin-recibido-I3", pago_sobreprecio: "pago-sobreprecio", pago_R1: "pago-R1", duplicado_D1: "duplicado-D1", pago_sano: "pago-sano", bloqueo_cupo: "bloqueo-cupo", bloqueo_monto_max: "bloqueo-monto-max" } as Record<string, string>)[clave];
+  const nombre = ({ pago_sin_recibido: "pago-sin-recibido-I3", pago_sobreprecio: "pago-sobreprecio", pago_R1: "pago-R1", duplicado_D1: "duplicado-D1", pago_sano: "pago-sano", pago_liberado: "pago-liberado", bloqueo_cupo: "bloqueo-cupo", bloqueo_monto_max: "bloqueo-monto-max", adicion_actor: "adicion-actor" } as Record<string, string>)[clave];
   return recorte(nombre, Math.max(0, c.x - m), Math.max(0, c.y - m), c.w + 2 * m, c.h + 2 * m, dw, extra);
 };
 
@@ -91,7 +91,7 @@ const FM = {
 
 const E: Escena[] = [];
 
-E.push({ id: "problema", min: 5.5, fondo: "base",
+E.push({ id: "problema", min: 5, fondo: "base",
   voz: "El sobrecosto se ve cuando la plata ya se giró.",
   html: `<div class="col" style="left:192px;top:150px;width:1536px">
     <p class="kicker" id="pr1">Reconstrucción · el problema</p>
@@ -105,7 +105,7 @@ E.push({ id: "problema", min: 5.5, fondo: "base",
     </div></div>`,
   anim: (t) => [rise("#pr1", t + .2), rise("#pr2", t + .5), rise("#pr3", t + 2.2), pop("#pr4", t + 3.4)].join("\n") });
 
-E.push({ id: "pregunta", min: 4.5, fondo: "azul",
+E.push({ id: "pregunta", min: 4, fondo: "azul",
   voz: "Nuestra respuesta: ningún peso sale sin pasar la compuerta.",
   html: `<div class="col" style="left:192px;top:250px;width:1536px">
     <p class="kicker" id="pg1">La pregunta del reto</p>
@@ -124,6 +124,14 @@ E.push({ id: "cuadre", min: 5, fondo: "base",
     <div id="cu4" style="margin-top:28px;display:flex;justify-content:center">${completa("rubros-inicial", 1480, "border-radius:18px;box-shadow:0 20px 60px rgba(0,0,0,.5)")}</div></div>`,
   anim: (t) => [rise("#cu1", t + .1), rise("#cu2", t + .25), rise("#cu4", t + .5, 40, .7), pop("#cu3", t + 1.6)].join("\n") });
 
+E.push({ id: "proveedores", min: 4, fondo: "base",
+  voz: "Antes de asignar, se valida el proveedor.",
+  html: `<div class="col" style="left:96px;top:96px;width:1728px">
+    <p class="kicker" id="pv1">Validación de proveedores · RUES y SECOP vía Croma</p>
+    <h1 class="titulo" id="pv2">Cada señal con su número, su umbral y su fuente</h1>
+    <div id="pv3" style="margin-top:24px;display:flex;justify-content:center">${recorte("proveedores", 0, 0, 1920, 1080, 1180, "border-radius:18px;box-shadow:0 20px 60px rgba(0,0,0,.5)")}</div></div>`,
+  anim: (t) => [rise("#pv1", t + .1), rise("#pv2", t + .25), rise("#pv3", t + .6, 40, .7)].join("\n") });
+
 { const a0 = H.alb_antes as Fila, a1 = H.alb_despues as Fila;
 E.push({ id: "pasa", min: 4, fondo: "base",
   voz: "Diez millones a Albergue: hay cupo, pasa.",
@@ -141,7 +149,7 @@ E.push({ id: "pasa", min: 4, fondo: "base",
     cuenta("#pa5", a0.uso_pct, a1.uso_pct, t + 1.5, 1.4, FM.pct), cuenta("#pa6", a0.comprometido, a1.comprometido, t + 1.5, 1.4, FM.mill)].join("\n") }); }
 
 { const c = H.bloqueo_cupo; const m = (c.motivo as string).match(/comprometido (\$[\d.]+) de un tope de (\$[\d.]+)/);
-E.push({ id: "cupo", min: 6.5, fondo: "rojo",
+E.push({ id: "cupo", min: 5.5, fondo: "rojo",
   voz: "Treinta millones a Agua: bloqueado, y queda en el libro.",
   html: `<div class="col" style="left:192px;top:110px;width:1536px;text-align:center">
     <p class="kicker" id="cp1" style="color:#ffd7db">El sistema rechazó · regla <b>CUPO</b></p>
@@ -156,26 +164,9 @@ E.push({ id: "cupo", min: 6.5, fondo: "rojo",
     `tl.fromTo("#cp2",{x:-14},{x:0,duration:.5,ease:"elastic.out(1,.25)"},${(t + .5).toFixed(2)});`,
     rise("#cp3", t + 1.1), rise("#cp4", t + 2.0), rise("#cp5", t + 3.0, 40)].join("\n") }); }
 
-{ const c = H.bloqueo_monto_max;
-E.push({ id: "montomax", min: 3, fondo: "rojo",
-  voz: "Nadie pasa del diez por ciento del tope.",
-  html: `<div class="col" style="left:192px;top:300px;width:1536px;text-align:center">
-    <span class="chip grande-chip" id="mm1" style="background:#fff;color:#b3122a">MONTO_MAX</span>
-    <p class="enorme" id="mm2" style="margin-top:34px">${esc(c.motivo)}</p></div>`,
-  anim: (t) => [pop("#mm1", t + .15), rise("#mm2", t + .5)].join("\n") }); }
-
-E.push({ id: "firma", min: 3.5, fondo: "base",
-  voz: "Cerca del tope, dos firmas distintas.",
-  html: `<div class="col" style="left:192px;top:150px;width:760px">
-      <p class="kicker" id="fi1">Segunda firma · separación de funciones</p>
-      <h1 class="titulo" id="fi2">${esc(firmaMotivo)}</h1>
-      <p class="medio verde" id="fi3" style="margin-top:34px">${esc(H.segunda_firma_ok.titulo)}: quedó con ambas firmas.</p></div>
-    <div id="fi4" style="position:absolute;left:1020px;top:96px">${recorte("segunda-firma-firmando", 600, 250, 720, 590, 700, "border-radius:22px;box-shadow:0 20px 60px rgba(0,0,0,.6)")}</div>`,
-  anim: (t) => [rise("#fi1", t + .1), rise("#fi2", t + .3), rise("#fi4", t + .4, 40), rise("#fi3", t + 1.8)].join("\n") });
-
 { const a = fila(pre, "AGUA"), b = fila(pos, "AGUA"), s = fila(pos, "SAL");
-E.push({ id: "recorte", min: 7, fondo: "base",
-  voz: "Retiran cuatrocientos millones: los topes se recalculan al instante y Agua y Salud quedan sobregiradas.",
+E.push({ id: "recorte", min: 6, fondo: "base",
+  voz: "Retiran cuatrocientos millones: los topes se recalculan y Agua y Salud quedan sobregiradas.",
   html: `<div class="col" style="left:96px;top:96px;width:1728px">
     <div class="fila" style="justify-content:space-between;align-items:flex-end">
       <div><p class="kicker" id="re1">Recorte de ${mill(recorteMonto)} · la reserva absorbe ${esc(reserva ?? "")} · AGUA tope ${mill(a.tope)} → ${mill(b.tope)}</p>
@@ -188,7 +179,7 @@ E.push({ id: "recorte", min: 7, fondo: "base",
 
 { const b = fila(pos, "AGUA"), a = fila(adi, "AGUA");
 E.push({ id: "adicion", min: 4, fondo: "base",
-  voz: "Una adición los reabre solos.",
+  voz: "Un aporte verificado y con segunda firma, sí.",
   html: `<div class="col" style="left:96px;top:96px;width:1728px">
     <div class="fila" style="justify-content:space-between;align-items:flex-end">
       <div><p class="kicker" id="ad1">Adición de ${mill(adicionMonto)} · AGUA tope ${mill(b.tope)} → ${mill(a.tope)}</p>
@@ -198,14 +189,7 @@ E.push({ id: "adicion", min: 4, fondo: "base",
     <div id="ad4" style="margin-top:28px;display:flex;justify-content:center">${completa("rubros-tras-adicion", 1480, "border-radius:18px;box-shadow:0 20px 60px rgba(0,0,0,.5)")}</div></div>`,
   anim: (t) => [rise("#ad1", t + .1), rise("#ad2", t + .25), rise("#ad4", t + .4, 40, .7), cuenta("#ad3", total(pos), total(adi), t + 1.0, 1.4, FM.mill), pop("#ad5", t + 2.2)].join("\n") }); }
 
-{ const c = H.pago_sano; const m = (c.motivo as string).match(/Giro de (\$[\d.]+) por (FE-\d+)/);
-E.push({ id: "pagosano", min: 3, fondo: "base",
-  voz: "Con recibido, sí se paga.",
-  html: `<div class="col" style="left:192px;top:200px;width:800px">
-      <p class="kicker" id="ps1">Ciclo factura → recibido → pago</p>
-      <h1 class="titulo verde" id="ps2">Con recibido, pasa: giro de ${esc(m?.[1] ?? "")} por ${esc(m?.[2] ?? "")}.</h1></div>
-    <div id="ps3" style="position:absolute;left:1060px;top:300px">${aviso("pago_sano", 660, "border-radius:16px;box-shadow:0 16px 50px rgba(0,0,0,.55)")}</div>`,
-  anim: (t) => [rise("#ps1", t + .1), rise("#ps2", t + .3), rise("#ps3", t + .8, 40)].join("\n") }); }
+E.push(ataque("ac", "adicion_actor", "ACTOR", "Una adición inventada no reabre nada", "Un donante sin verificar no reabre nada.", 4.5));
 
 function ataque(id: string, clave: string, regla: string, titular: string, voz: string, min: number, grande?: { valor: string; pie: string }): Escena {
   const c = H[clave];
@@ -219,12 +203,32 @@ function ataque(id: string, clave: string, regla: string, titular: string, voz: 
     anim: (t) => [pop(`#${id}1`, t + .1), rise(`#${id}2`, t + .3), rise(`#${id}3`, t + .8), grande ? pop(`#${id}4`, t + 1.5) : "", rise(`#${id}5`, t + 1.0, 40)].join("\n") };
 }
 E.push(ataque("i3", "pago_sin_recibido", "I3", "Sin recibido no hay pago", "Sin recibido no hay pago.", 4));
+{ const m = (H.recibido_ok.motivo as string);
+E.push({ id: "recibido", min: 4, fondo: "base",
+  voz: "El recibido es una constancia registrada.",
+  html: `<div class="col" style="left:96px;top:110px;width:1728px">
+    <p class="kicker" id="rb1">Ciclo factura → recibido → pago · receptor1</p>
+    <h1 class="titulo verde" id="rb2">Recibido registrado: ${esc((m.match(/causa \$[\d.]+/) ?? ["constancia"])[0])}</h1>
+    <div id="rb3" style="margin-top:26px;display:flex;justify-content:center">${completa("recibido-formulario", 1300, "border-radius:18px;box-shadow:0 20px 60px rgba(0,0,0,.5)")}</div></div>`,
+  anim: (t) => [rise("#rb1", t + .1), rise("#rb2", t + .3), rise("#rb3", t + .8, 40, .7)].join("\n") }); }
+
 E.push(ataque("d1", "duplicado_D1", "D1", "El mismo CUFE no entra dos veces", "El mismo CUFE no entra dos veces.", 4.5));
 E.push(ataque("sp", "pago_sobreprecio", "SOBREPRECIO", "Pago retenido antes del giro",
   `Sobreprecio: pago retenido antes del giro.`, 5, mSobre ? { valor: `+${mSobre[3]} %`, pie: `${mSobre[1]} contra techo ${mSobre[2]}` } : undefined));
-E.push(ataque("r1", "pago_R1", "R1", "Quien recibe no paga", "Quien recibe, no paga.", 4));
 
-E.push({ id: "detenido", min: 5, fondo: "base",
+{ const r = H.retenido_resuelto.motivo as string; const g = H.pago_liberado.motivo as string;
+E.push({ id: "retenido", min: 8, fondo: "base",
+  voz: "El pago retenido sale solo con dos firmas distintas: propone Coordinación, firma Aprobación.",
+  html: `<div class="col" style="left:96px;top:110px;width:880px">
+      <span class="chip" id="rt1" style="background:${ROJO}">SOBREPRECIO · pago retenido</span>
+      <h1 class="titulo" id="rt2" style="margin-top:22px">Dos firmas liberan el giro</h1>
+      <p class="medio" id="rt3" style="margin-top:22px;color:#e9eef7">${esc(r)}</p>
+      <p class="medio verde" id="rt4" style="margin-top:22px">${esc(g.split(" · ")[0])}</p></div>
+    <div id="rt5" style="position:absolute;left:1100px;top:80px">${recorte("retenido-firma", 620, 260, 680, 560, 600, "border-radius:22px;box-shadow:0 20px 60px rgba(0,0,0,.6)")}</div>
+    <div id="rt6" style="position:absolute;left:1100px;top:590px">${aviso("pago_liberado", 600, "border-radius:16px;box-shadow:0 16px 50px rgba(0,0,0,.55)")}</div>`,
+  anim: (t) => [pop("#rt1", t + .1), rise("#rt2", t + .3), rise("#rt3", t + .8), rise("#rt5", t + 1.2, 40), rise("#rt4", t + 4.2), rise("#rt6", t + 4.4, 40)].join("\n") }); }
+
+E.push({ id: "detenido", min: 4.5, fondo: "base",
   voz: `Seis solicitudes detenidas, ${Math.round(montoDet / 1e6)} millones que no salieron.`.replace("Seis", ["Cero", "Una", "Dos", "Tres", "Cuatro", "Cinco", "Seis", "Siete", "Ocho", "Nueve", "Diez"][nDet] ?? String(nDet)),
   html: `<div class="col" style="left:96px;top:96px;width:1728px">
     <p class="kicker" id="de1">Lo que el sistema detuvo</p>
@@ -236,7 +240,7 @@ E.push({ id: "detenido", min: 5, fondo: "base",
   const ini1 = sqlLineas.findIndex((l) => l.startsWith("lib AS")); const sql = sqlLineas.slice(ini1, ini1 + 8).join("\n");
   const tabla = (lista: Fila[]) => ["AGUA", "SAL"].map((r) => { const f = fila(lista, r);
     return `<tr><td>${r}</td><td>${f.tope.toLocaleString("es-CO")}</td><td>${f.comprometido.toLocaleString("es-CO")}</td><td style="color:${colorEstado[f.estado]}">${f.estado}</td></tr>`; }).join("");
-E.push({ id: "clickhouse", min: 7, fondo: "base",
+E.push({ id: "clickhouse", min: 6, fondo: "base",
   voz: "ClickHouse guarda el libro completo: cuadre a cualquier fecha.",
   html: `<div class="col" style="left:96px;top:96px;width:1728px">
     <p class="kicker" id="ch1">ClickHouse en vivo · db/queries/02_cuadre_a_fecha.sql</p>
@@ -251,7 +255,7 @@ E.push({ id: "clickhouse", min: 7, fondo: "base",
   anim: (t) => [rise("#ch1", t + .1), rise("#ch2", t + .25), rise("#ch3", t + .6, 30), rise("#ch4", t + 1.6, 30), rise("#ch5", t + 3.4, 30)].join("\n") }); }
 
 { const js = JSON.stringify({ emergencia_id: H.api_cuadre.json.emergencia_id, total_vigente: H.api_cuadre.json.total_vigente, rubros: [{ rubro: apiRubro.rubro, tope: apiRubro.tope, comprometido: apiRubro.comprometido, disponible: apiRubro.disponible, estado: apiRubro.estado }, "…"] }, null, 2);
-E.push({ id: "publico", min: 5, fondo: "base",
+E.push({ id: "publico", min: 4, fondo: "base",
   voz: "Todo es público: API abierta y píldoras ciudadanas.",
   html: `<div class="col" style="left:96px;top:96px;width:1728px">
     <p class="kicker" id="pu1">Transparencia · sin login, sin datos personales</p>
@@ -262,8 +266,8 @@ E.push({ id: "publico", min: 5, fondo: "base",
         <p class="medio" style="margin-top:18px">Píldoras de video para la ciudadanía: el libro pone las cifras, una persona de Comunicaciones aprueba.</p></div></div></div>`,
   anim: (t) => [rise("#pu1", t + .1), rise("#pu2", t + .25), rise("#pu3", t + .6, 30), rise("#pu4", t + 1.8, 30)].join("\n") }); }
 
-E.push({ id: "cierre", min: 6, fondo: "azul",
-  voz: "Ningún peso sale sin pasar la compuerta. Siguiente paso: bloqueo distribuido, y DIAN y RUES reales.",
+E.push({ id: "cierre", min: 5, fondo: "azul",
+  voz: "Ningún peso sale sin pasar la compuerta. Siguiente: bloqueo distribuido y DIAN real.",
   html: `<div class="col" style="left:192px;top:280px;width:1536px;text-align:center">
     <h1 class="gigante" id="ci1" style="font-size:120px;line-height:1.08">Ningún peso sale sin pasar la compuerta.</h1>
     <p class="medio" id="ci2" style="margin-top:54px">Siguiente paso: bloqueo distribuido e integración real con DIAN y RUES.</p></div>`,

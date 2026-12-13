@@ -115,7 +115,7 @@ hechos.alb_antes = (await cuadre()).find((r) => r.rubro === "ALB");
 
 // ── 1. Asignación sana: 10 M a Albergue ───────────────────────────────────────────────────────────────────
 await volverCuadre();
-await asignar("ALB", "10000000");
+await asignar("ALB", "10000000", /Albergues Andinos/);
 hechos.asignacion_ok = await aviso();
 await foto("asignacion-ok-aviso");
 await volverCuadre();
@@ -172,14 +172,35 @@ await foto("recorte-total");
 const cola = p.getByText(/sobregir/i).first();
 await cola.scrollIntoViewIfNeeded().catch(() => {});
 
-// ── 6. Adición de 500 M: los rubros se reabren ───────────────────────────────────────────────────────────
+// ── 6. Adición inventada: un donante ANUNCIADO no reabre nada (ACTOR) ─────────────────────────────────────
 await volverCuadre();
 const formTotal = p.locator("form", { hasText: /Cambiar el total/ });
 await formTotal.getByText("Adicionar", { exact: true }).click();
 await asentar(500);
+await elegir(formTotal.getByRole("combobox").first(), /Donante anunciado/);
+await formTotal.getByRole("textbox").nth(0).fill("50000000");
+await formTotal.getByRole("textbox").nth(1).fill("Aporte anunciado, sin soporte");
+await deslizar();
+hechos.adicion_actor = await aviso();
+await foto("adicion-actor");
+
+// ── 6b. Adición real de 500 M de un actor VERIFICADO: sobre 200 M pide segunda firma y reabre los rubros ──
+await volverCuadre();
+await formTotal.getByText("Adicionar", { exact: true }).click();
+await asentar(500);
+await elegir(formTotal.getByRole("combobox").first(), /ONG Socorro/);
 await formTotal.getByRole("textbox").nth(0).fill("500000000");
 await formTotal.getByRole("textbox").nth(1).fill("Nuevo aporte del cooperante");
 await deslizar();
+const dlgAd = p.getByRole("dialog");
+await dlgAd.waitFor({ timeout: 8000 }).catch(async (e) => { await p.screenshot({ path: resolve(OUT, "error.png") }); throw e; });
+await asentar(1200);
+hechos.adicion_pide = (await dlgAd.innerText()).replace(/\s+/g, " ").trim();
+await elegir(dlgAd.getByRole("combobox"), /aprob1|Aprobador/i);
+await dlgAd.locator("input[type=password]").fill(PIN);
+await asentar(300);
+await foto("adicion-firmando");
+await dlgAd.getByRole("button", { name: /Firmar y registrar/ }).click();
 hechos.adicion = await aviso();
 await foto("adicion-aviso");
 await volverCuadre();
@@ -237,6 +258,66 @@ await p.goto(fact); await asentar(1200);
   hechos.duplicado_D1 = await aviso();
   await foto("duplicado-D1");
 }
+
+// Recibido como acción: receptor1 registra la constancia de FE-1100 (la que no se podía pagar)
+await entrar("receptor1", `/factura?e=${E}`);
+await p.goto(fact); await asentar(1200);
+await p.getByText("2 · Registrar recibido", { exact: true }).click();
+await asentar(500);
+{
+  const f = p.locator("form", { has: p.getByRole("button", { name: /Registrar constancia/ }) }).first();
+  await elegir(f.getByRole("combobox").first(), /FE-1100/);
+  await f.getByLabel(/Dónde se recibió/).fill("Bodega municipal de Quibdó");
+  await f.getByLabel(/Firma o referencia/).fill("Firma de quien entrega · acta 0045");
+  await asentar(300);
+  await foto("recibido-formulario", f);
+  await f.getByRole("button", { name: /Registrar constancia/ }).click();
+  // Al aceptarse, la factura sale de «pendientes de soporte» y el formulario se desmonta antes del aviso: la prueba es el libro y la tabla.
+  await p.getByText(/No hay facturas aceptadas pendientes de soporte/).waitFor({ timeout: 20_000 });
+  await asentar(800);
+  hechos.recibido_ok = (await ch(`SELECT motivo, usuario FROM eventos_libro WHERE emergencia_id = {e:String} AND tipo = 'RECIBIDO' AND factura_id LIKE '%fe1100' ORDER BY ts DESC LIMIT 1`, { e: E }))[0];
+  await foto("recibido-ok");
+  await p.getByRole("heading", { name: /Facturas de la emergencia/ }).evaluate((el) => el.scrollIntoView({ block: "start" }));
+  await asentar(500);
+  await foto("recibido-tabla");
+}
+
+// Pago retenido con salida: coord1 (REVISOR_COMPRAS en la escena, no cargó la factura) propone, aprob1 firma, se libera
+await entrar("coord1", `/factura?e=${E}`);
+await p.goto(fact); await asentar(1500);
+await p.locator("#retenidas").evaluate((el) => el.scrollIntoView({ block: "start" }));
+await asentar(400);
+{
+  const card = p.locator("section[aria-labelledby=retenidas] div.rounded-2xl", { hasText: /FE-1090/ }).first();
+  hechos.retenido_texto = (await card.innerText()).replace(/\s+/g, " ").trim();
+  await card.getByLabel(/Justificación/).fill("Cotización de emergencia adjunta; precio de flete incluido");
+  await asentar(300);
+  await foto("retenido-antes");
+  await card.getByRole("button", { name: /Resolver con dos firmas/ }).click();
+  const dlg = p.getByRole("dialog");
+  await dlg.waitFor({ timeout: 10_000 }).catch(async (e) => { await p.screenshot({ path: resolve(OUT, "error.png") }); throw e; });
+  await asentar(1000);
+  hechos.retenido_pide = (await dlg.innerText()).replace(/\s+/g, " ").trim();
+  await elegir(dlg.getByRole("combobox"), /Aprobador|aprob/i);
+  await dlg.locator("input[type=password]").fill(PIN);
+  await asentar(300);
+  await foto("retenido-firma");
+  await dlg.getByRole("button", { name: /^Firmar$/ }).click();
+  // Al resolverse, la tarjeta sale de «Pagos retenidos» y el formulario se desmonta antes del aviso: la prueba es el libro.
+  await p.locator("#retenidas").waitFor({ state: "detached", timeout: 20_000 });
+  await asentar(800);
+  hechos.retenido_resuelto = (await ch(`SELECT motivo, usuario FROM eventos_libro WHERE emergencia_id = {e:String} AND tipo = 'RESOLUCION' ORDER BY ts DESC LIMIT 1`, { e: E }))[0];
+  await p.evaluate(() => scrollTo(0, 0)); await asentar(300);
+  await foto("retenido-resuelto");
+}
+await entrar("pagador1", `/factura?e=${E}`);
+hechos.pago_liberado = await pagarFactura(/FE-1090/);
+await foto("pago-liberado");
+
+// ── 7b. Proveedores: validación con RUES y SECOP vía Croma ──────────────────────────────────────────────
+await entrar("compras1", `/proveedores?e=${E}`);
+await p.goto(`${BASE}/proveedores?e=${E}`); await asentar(1500);
+await foto("proveedores");
 
 // ── 8. Lo que el sistema detuvo ──────────────────────────────────────────────────────────────────────────
 await entrar("coord1", `/cuadre?e=${E}`);
