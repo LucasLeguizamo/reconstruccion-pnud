@@ -75,8 +75,9 @@ Un **libro de compromisos** donde ningún peso sale sin pasar por una compuerta:
 
 Video de 60–90 s del guion de [SPEC §6](docs/SPEC.md), grabado sobre la app real (nada es maqueta): bloqueo por cupo, recálculo, ataques detenidos antes del giro, cuadre a una fecha en ClickHouse y transparencia. Cada cifra en pantalla sale de la escena que crea `db/escena.sh`. Guion hablado de 3 minutos y preguntas del jurado en [docs/PITCH.md](docs/PITCH.md).
 
-- **Verlo:** RELEASE_URL
+- **Verlo:** [demo.mp4 (release demo-video-20261212)](https://github.com/LucasLeguizamo/reconstruccion-pnud/releases/download/demo-video-20261212/demo.mp4)
 - **Regenerarlo desde cero:** `ENV_FILE=/ruta/al/.env video/grabar.sh` (Node 22+, Google Chrome, ffmpeg; la narración usa `say` de macOS y con `SIN_VOZ=1` sale solo con subtítulos). El script crea una escena nueva, levanta la app en un puerto libre, ejecuta el guion con los usuarios demo (`capturar.ts`, Playwright), compone el video con HyperFrames (`componer.ts`) y lo deja en `video/out/demo.mp4` (ignorado por git). Las capturas y `hechos.json` quedan en `video/captura/`.
+- **Requisito:** la app debe poder atender las server actions del cuadre; en `main` a f7fed46 `web/lib/pildoras/render.ts` usa `import.meta.dirname`, que no existe dentro del bundle de Next y rompe asignar, recortar y firmar (ver el PR de corrección de render.ts). Sin ese fix `capturar.ts` falla en el primer clic.
 - **Si cambia la compuerta o la UI:** volver a correr `video/grabar.sh`; los textos y cifras se releen de la escena nueva. Si cambian los formularios, ajustar los selectores de `video/capturar.ts`.
 
 ## Mapa del repo
