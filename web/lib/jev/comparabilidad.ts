@@ -102,3 +102,15 @@ export async function evaluarComparabilidad(par: Par, deps: { preguntar?: typeof
     preguntas: VERSION_PREGUNTAS,
   };
 }
+
+// Descriptor para el arnés genérico (lib/jev/arnes.ts, scripts/evaluar-jev.ts --caso comparabilidad).
+export const caso = {
+  nombre: "comparabilidad",
+  version: VERSION_PREGUNTAS,
+  preguntas: PREGUNTAS,
+  opciones: ["COINCIDE", "DIFIERE", "INSUFICIENTE"],
+  estado: (c: Par) => estado(c),
+  componer: (a: Record<string, Pick<RespuestaChoice, "choice" | "probabilities">>, probMin?: number) => composicion(a as never, probMin),
+  permisiva: "CANDIDATO_COMPARABLE",
+  revision: "REQUIERE_REVISION",
+};

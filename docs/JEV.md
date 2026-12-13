@@ -151,6 +151,13 @@ Pruebas de integración necesarias: respuesta válida/parcial/malformada; key au
 
 Las metas numéricas de calidad quedan pendientes en PARAMETROS §15. Al cambiar modelo, preguntas, extractor o política repetir evaluación y comparar errores. Revertir al modo observación/revisión mediante configuración versionada, sin borrar evaluaciones ni alterar controles contables existentes.
 
+## Caso implementado: vinculación contrato ↔ emergencia (A19)
+
+`web/lib/jev/vinculacion.ts`. La regla A19 marca por palabras clave los 485 contratos de urgencia del DL 1420 cuyo objeto no nombra el sismo. Jev hace una sola pregunta Choice: ¿qué necesidad describe el objeto? Hay cuatro opciones: ATENCION_DESASTRE, OTRO_EVENTO, GENERICO_RIESGO o FUNCIONAMIENTO. El código la convierte en una prioridad de revisión: PRIORIDAD_ALTA, REVISAR_REGIMEN, REVISAR_ESTUDIOS_PREVIOS o CONEXIDAD_PLAUSIBLE. No cambia puntos ni hallazgos: ordena la cola del auditor.
+
+- **Arnés:** `pnpm jev:evaluar --caso vinculacion`. El corpus tiene 26 objetos públicos de SECOP y 3 sintéticos; las etiquetas las propuso desarrollo y faltan confirmarlas con auditores.
+- **Corrida sobre la población:** `pnpm jev:a19 [--presupuesto N]`. Hace una llamada por objeto distinto, con caché reanudable y tope duro de tokens.
+
 ## Extensiones después del piloto
 
 Evaluar vinculación de contratos a emergencias, correspondencia semántica entre factura y acta y cobertura de justificaciones, cada una con preguntas/corpus propios. Las cantidades y fechas se comparan en código. Que una justificación aborde una diferencia no demuestra que sea verdadera ni autoriza una excepción. No introducir estas extensiones en la ruta crítica del MVP antes de validar comparabilidad.
