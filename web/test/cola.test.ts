@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { cliente } from "../lib/ch.ts";
-import { leerEstado, registrar, registrarRechazoAccion, type Pedido } from "../lib/libro.ts";
+import { leerEstado, rechazoPorFirma, registrar, registrarRechazoAccion, type Pedido } from "../lib/libro.ts";
 import { pendienteDeResolver, sobregiro, tope } from "../lib/compuerta.ts";
 
 process.loadEnvFile(process.env.ENV_FILE ?? "../.env"); // ENV_FILE: worktrees sin .env propio
@@ -190,4 +190,120 @@ test("ciclo de pago en la cola: misma factura dos veces a la vez → una sola pa
   assert.deepEqual(inv.filter((r) => !r.ok), [], "13_integridad_libro en verde");
   const [rech] = await sql<{ n: string }>(`SELECT count() AS n FROM eventos_libro WHERE emergencia_id = '${F}' AND tipo = 'RECHAZO' AND factura_id != ''`);
   assert.equal(Number(rech.n), 1 + 5 + 1 + 1 + 1 + 1 + 4, "cada rechazo (D1, 5 I2, I3, R1, SOBREPRECIO, PROVEEDOR y 4 resoluciones) del ciclo queda en el libro colgado de su factura");
+});
+
+// ── Regla 5 en la segunda firma (ADR 0026, AGENTS.md regla 5) ───────────────────────────────────────────────────
+// Los ids de estas pruebas no repiten los de arriba: insert_deduplication_token es por tabla, no por emergencia.
+// Caso real de S10: el contrato CO1.PCCNTR.10044137 (CRITICO 85) y su corrida se copian de la base del demo
+// (FUENTE_DB, por defecto pnud) a la base temporal; el resto (emergencia, proveedor, pesos) es de la prueba.
+const FUENTE = process.env.FUENTE_DB ?? "pnud";
+if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(FUENTE)) throw new Error(`FUENTE_DB inválida: ${FUENTE}`);
+const S = "firma", NIT = "901655627", CONTRATO = "CO1.PCCNTR.10044137";
+const filasDe = async <T>(query: string) => (await c.query({ query, format: "JSONEachRow" })).json<T>();
+let preparada: Promise<void> | undefined;
+const prepararS10 = () => (preparada ??= (async () => {
+  const [corr] = await filasDe<{ id: string }>(`SELECT corrida_id AS id FROM ${FUENTE}.hallazgos_contrato WHERE id_contrato = '${CONTRATO}' ORDER BY ts DESC LIMIT 1`);
+  assert.ok(corr, `${FUENTE} no tiene la corrida de ${CONTRATO}`);
+  await c.command({ query: `INSERT INTO contratos_observados SELECT * FROM ${FUENTE}.contratos_observados FINAL WHERE id_contrato = '${CONTRATO}'` });
+  await c.command({ query: `INSERT INTO hallazgos_contrato SELECT * FROM ${FUENTE}.hallazgos_contrato WHERE id_contrato = '${CONTRATO}' AND corrida_id = '${corr.id}'` });
+  await c.command({ query: `INSERT INTO auditoria_corridas SELECT * FROM ${FUENTE}.auditoria_corridas WHERE corrida_id = '${corr.id}'` });
+  await c.command({ query: `INSERT INTO emergencias (id, nombre, declaratoria_ts, version) VALUES ('${S}', 'prueba', '2026-08-10 08:00:00', 1)` });
+  await c.command({ query: `INSERT INTO proveedores (emergencia_id, nit, razon_social, fecha_inscripcion, estado, vinculos, version) VALUES ('${S}', '${NIT}', 'ARQHOSP SAS', '2026-08-12', 'VALIDADO', [], 1)` });
+  await c.command({ query: `INSERT INTO eventos_libro (id, emergencia_id, rubro, tipo, ts, usuario, motivo, pesos) VALUES ('rep', '${S}', 'GLOBAL', 'REPROGRAMACION', '2026-08-10 09:00:00', 'u', 'inicial', map('AGUA', 200000, 'ALB', 250000, 'SAL', 200000, 'ALI', 200000, 'LOG', 100000, 'RES', 50000))` });
+  await actor(S);
+  const add = await registrar({ emergencia_id: S, tipo: "ADICION", id: "s10-add", monto: 1_000_000_000, usuario: "coord1", actor_id: "act-gob", aprobaciones: ["aprob1"], motivo: "CDP" }, c);
+  assert.ok(add.aceptado, add.motivo);
+})());
+// Asignación de 10 M en ALB (tope 250 M, máximo temprano 12,5 M) al contratista con historial CRITICO.
+const asigS10 = (id: string, extra: Partial<Extract<Pedido, { tipo: "ASIGNACION" }>> = {}): Pedido =>
+  ({ emergencia_id: S, tipo: "ASIGNACION", id, rubro: "ALB", monto: 10_000_000, proveedor_nit: NIT, usuario: "coord1", motivo: "carpas", ...extra });
+type Fila = { id: string; tipo: string; regla: string; motivo: string; monto: string; rubro: string; aprobaciones: string[]; detalle: string };
+const libroDe = (ids: string[]) => filasDe<Fila>(`SELECT id, toString(tipo) AS tipo, regla, motivo, monto, rubro, aprobaciones, detalle FROM eventos_libro
+  WHERE emergencia_id = '${S}' AND id IN (${ids.map((x) => `'${x}'`).join(", ")}) ORDER BY ts, id`);
+
+test("S10 sin firma: el intento queda como RECHAZO S10 con la regla y el número antes del modal; cancelar no borra nada", async () => {
+  await prepararS10();
+  const d = await rechazoPorFirma(asigS10("s10-sin"), c);
+  assert.ok(d && !d.aceptado);
+  assert.equal(d.regla, "S10", d.motivo);
+  // El coordinador cancela el modal: no hay segundo envío. El libro ya tiene el RECHAZO y el cuadre no se movió.
+  const [r] = await libroDe(["s10-sin"]);
+  assert.equal(r.tipo, "RECHAZO");
+  assert.equal(r.regla, "S10");
+  assert.match(r.motivo, new RegExp(`historial \\(S10\\): Dispara: historial: ${CONTRATO.replaceAll(".", "\\.")} CRITICO 85`));
+  assert.match(r.motivo, /exige 2 firmas distintas, hay 1/);
+  assert.equal(Number(r.monto), 10_000_000);
+  const [s10] = await filasDe<{ disparada: number; fuente: string; detalle: string }>(
+    `SELECT disparada, fuente, detalle FROM proveedor_senales WHERE emergencia_id = '${S}' AND evaluacion_id = 's10-sin' AND codigo = 'S10'`);
+  assert.equal(Number(s10.disparada), 1, "la señal S10 queda en proveedor_senales con el id del rechazo");
+  assert.equal(s10.fuente, "SECOP");
+  assert.doesNotMatch(s10.detalle, new RegExp(NIT), "sin NIT (ADR 0024)");
+  const [al] = await filasDe<{ valor: string; umbral: string }>(`SELECT valor, umbral FROM alertas FINAL WHERE emergencia_id = '${S}' AND entidad_id = 's10-sin' AND regla = 'S10'`);
+  assert.deepEqual([Number(al.valor), Number(al.umbral)], [85, 40], "la alerta lleva el score y el corte");
+  assert.equal((await leerEstado(c, S)).comprometido.ALB ?? 0, 0, "el rechazo no compromete cupo");
+  // Un pedido que no pide firma no deja RECHAZO: rechazoPorFirma devuelve null y el llamador registra como siempre.
+  assert.equal(await rechazoPorFirma(asigS10("s10-firmado-ya", { aprobaciones: ["aprob1"] }), c), null);
+  assert.deepEqual(await libroDe(["s10-firmado-ya"]), []);
+});
+
+test("S10 con firma: RECHAZO S10 y luego ASIGNACION firmada que lo referencia; una referencia ajena no se escribe", async () => {
+  await prepararS10();
+  const sin = await rechazoPorFirma(asigS10("s10-a"), c);
+  assert.equal(sin?.regla, "S10");
+  const ok = await registrar(asigS10("s10-a-firmada", { aprobaciones: ["aprob1"], reenvio_de: "s10-a" }), c);
+  assert.ok(ok.aceptado, ok.motivo);
+  const [rech, asig] = await libroDe(["s10-a", "s10-a-firmada"]);
+  assert.deepEqual([rech.tipo, rech.regla, asig.tipo, asig.aprobaciones], ["RECHAZO", "S10", "ASIGNACION", ["aprob1"]]);
+  assert.deepEqual(JSON.parse(asig.detalle), { reenvio_de: "s10-a", reenvio_regla: "S10" });
+  // La consulta del video (video/capturar.ts) encuentra el par.
+  const [par] = await filasDe<{ id: string; asignacion_id: string }>(`SELECT r.id AS id, a.id AS asignacion_id FROM eventos_libro AS r
+    INNER JOIN (SELECT id, JSONExtractString(detalle, 'reenvio_de') AS de FROM eventos_libro WHERE emergencia_id = '${S}' AND tipo = 'ASIGNACION' AND JSONHas(detalle, 'reenvio_de')) AS a ON a.de = r.id
+    WHERE r.emergencia_id = '${S}' AND r.tipo = 'RECHAZO' AND r.regla = 'S10' ORDER BY r.ts DESC LIMIT 1`);
+  assert.deepEqual(par, { id: "s10-a", asignacion_id: "s10-a-firmada" });
+  // Referencia que no es un RECHAZO de este usuario por esta operación: la asignación pasa, la referencia no queda.
+  const ajena = await registrar(asigS10("s10-b-firmada", { aprobaciones: ["aprob1"], reenvio_de: "s10-add" }), c);
+  assert.ok(ajena.aceptado, ajena.motivo);
+  assert.equal((await libroDe(["s10-b-firmada"]))[0].detalle, "");
+});
+
+test("tras el flujo de firma, las 4 invariantes del libro siguen en verde (13_integridad_libro, I5 con S10)", async (t) => {
+  await prepararS10();
+  // Lo que quedó en el libro de la prueba, para el reporte: cada RECHAZO y la asignación que lo resolvió.
+  for (const f of await filasDe<Record<string, unknown>>(`SELECT id, toString(tipo) AS tipo, regla, rubro, monto, aprobaciones, detalle,
+      substring(motivo, 1, 140) AS motivo FROM eventos_libro WHERE emergencia_id = '${S}' AND tipo IN ('RECHAZO', 'ASIGNACION') ORDER BY ts, id`))
+    t.diagnostic(JSON.stringify(f));
+  const e = await leerEstado(c, S);
+  for (const rubro of Object.keys(e.pesos)) assert.ok((e.comprometido[rubro] ?? 0) <= tope(e, rubro), `I1 comprometido ≤ tope en ${rubro}`);
+  for (const [id, a] of Object.entries(e.asignaciones)) {
+    assert.ok(a.causado <= a.monto, `I2 causado ≤ comprometido en ${id}`);
+    assert.ok(a.pagado <= a.causado, `I3 pagado ≤ causado en ${id}`);
+  }
+  for (const [id, f] of Object.entries(e.facturas)) assert.equal(e.asignaciones[f.asignacion_id]?.proveedor_nit, f.nit, `I4 en ${id}`);
+  const q13 = readFileSync("../db/queries/13_integridad_libro.sql", "utf8");
+  const inv = await (await c.query({ query: q13, query_params: { emergencia_id: S }, format: "JSONEachRow" })).json<{ invariante: string; ok: number; entidad: string }>();
+  assert.ok(inv.length > 0);
+  assert.deepEqual(inv.filter((r) => !r.ok), [], "13_integridad_libro en verde: ninguna ASIGNACION con S10 disparada sin sus dos firmas");
+});
+
+// ── Concurrencia (ADR 0027): dos asignaciones a la vez contra el mismo rubro, dentro de un proceso ────────────────
+test("dos asignaciones simultáneas por el último disponible del rubro: pasa una, la otra es RECHAZO CUPO y el tope se sostiene", async () => {
+  const D = "par";
+  await c.command({ query: `INSERT INTO emergencias (id, nombre, declaratoria_ts, version) VALUES ('${D}', 'prueba', '2026-08-10 08:00:00', 1)` });
+  await c.command({ query: `INSERT INTO proveedores (emergencia_id, nit, razon_social, fecha_inscripcion, estado, vinculos, version) VALUES ('${D}', '900', 'P', '2026-08-12', 'VALIDADO', [], 1)` });
+  await c.command({ query: `INSERT INTO eventos_libro (id, emergencia_id, rubro, tipo, ts, usuario, motivo, pesos) VALUES ('rep', '${D}', 'GLOBAL', 'REPROGRAMACION', '2026-08-10 09:00:00', 'u', 'inicial', map('AGUA', 200000, 'ALB', 250000, 'SAL', 200000, 'ALI', 200000, 'LOG', 100000, 'RES', 50000))` });
+  await actor(D);
+  assert.ok((await registrar({ emergencia_id: D, tipo: "ADICION", id: "par-add", monto: 1_000_000_000, usuario: "u", actor_id: "act-gob", aprobaciones: ["aprob1"], motivo: "CDP" }, c)).aceptado);
+  // AGUA: tope 200 M. 19 × 10 M en serie dejan 10 M de disponible; las dos siguientes caben solas, no juntas.
+  for (let i = 0; i < 19; i++)
+    assert.ok((await registrar({ emergencia_id: D, tipo: "ASIGNACION", id: `par-${i}`, rubro: "AGUA", monto: 10_000_000, proveedor_nit: "900", usuario: "u1", aprobaciones: ["aprob1"], motivo: "carrotanques" }, c)).aceptado);
+  const antes = await leerEstado(c, D);
+  assert.equal(tope(antes, "AGUA") - antes.comprometido.AGUA, 10_000_000);
+  const par = (id: string): Pedido => ({ emergencia_id: D, tipo: "ASIGNACION", id, rubro: "AGUA", monto: 10_000_000, proveedor_nit: "900", usuario: "u1", aprobaciones: ["aprob1"], motivo: "carrotanques" });
+  const [x, y] = await Promise.all([registrar(par("par-x"), c), registrar(par("par-y"), c)]);
+  assert.deepEqual([x.aceptado, y.aceptado].sort(), [false, true], "pasa exactamente una");
+  assert.equal((x.aceptado ? y : x).regla, "CUPO");
+  const e = await leerEstado(c, D);
+  assert.equal(e.comprometido.AGUA, tope(e, "AGUA"), "comprometido = tope, nunca más");
+  const [rech] = await filasDe<{ n: string }>(`SELECT count() AS n FROM eventos_libro WHERE emergencia_id = '${D}' AND tipo = 'RECHAZO' AND id IN ('par-x', 'par-y')`);
+  assert.equal(Number(rech.n), 1, "la perdedora queda en el libro como RECHAZO");
 });

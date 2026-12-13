@@ -2,15 +2,31 @@
 // ClickHouse no tiene transacciones: leer disponible e insertar en dos pasos solo es seguro si nadie más asigna en
 // medio, así que todo pasa por una cola por emergencia dentro de este proceso.
 // ponytail: cola en memoria, vale para UN proceso Node (SPEC §5). Con varias instancias hace falta un lock
-// distribuido (ClickHouse Keeper o un Postgres pequeño como dueño del cupo).
+// distribuido (ClickHouse Keeper o un Postgres pequeño como dueño del cupo). ADR 0027: la instancia única se exige
+// (instanciaUnica() falla cerrado en serverless o en un worker de cluster) y deja escrito el camino de subida.
+import cluster from "node:cluster";
 import type { ClickHouseClient } from "@clickhouse/client";
 import { cliente } from "./ch.ts";
-import { evaluar, montoDe, rangoNivel, rubroDe, NIVELES_AUDITORIA, type Actor, type Alerta, type AlertaGuardada, type Asignacion, type ContratoHistorial, type Decision, type Estado, type Evento, type Factura, type Historial, type Linea, type Prm, type Proveedor, type SenalCapacidad, type SenalHistorial, type Solicitud } from "./compuerta.ts";
+import { evaluar, montoDe, pideFirma, rangoNivel, rubroDe, NIVELES_AUDITORIA, type Actor, type Alerta, type AlertaGuardada, type Asignacion, type ContratoHistorial, type Decision, type Estado, type Evento, type Factura, type Historial, type Linea, type Prm, type Proveedor, type SenalCapacidad, type SenalHistorial, type Solicitud } from "./compuerta.ts";
 import { RUES, patrimonioDeRues, type Rues } from "./croma/senales.ts";
 
 const colas = new Map<string, Promise<unknown>>();
 
+// Instancia única (ADR 0027): la cola en memoria solo excluye dentro de este proceso. En un entorno que levanta varias
+// instancias por diseño (funciones de Vercel o Lambda, workers de node:cluster o PM2 en modo cluster) dos turnos
+// podrían leer el mismo disponible, así que la compuerta no escribe: falla cerrado con el motivo. Devuelve null si
+// el proceso puede ser el único escritor; la garantía de que haya uno solo es del despliegue (`next start`, una réplica).
+export function instanciaUnica(env: Record<string, string | undefined> = process.env, worker = cluster.isWorker): string | null {
+  if (env.VERCEL) return "la compuerta no escribe desde funciones de Vercel: cada invocación es otra instancia y la cola en memoria no las excluye (ADR 0027)";
+  if (env.AWS_LAMBDA_FUNCTION_NAME) return "la compuerta no escribe desde AWS Lambda: varias instancias, la cola en memoria no las excluye (ADR 0027)";
+  if (worker || env.NODE_APP_INSTANCE !== undefined)
+    return "la compuerta no escribe desde un worker de cluster: un solo proceso Node es el escritor del libro (ADR 0027)";
+  return null;
+}
+
 export function enCola<T>(emergencia: string, fn: () => Promise<T>): Promise<T> {
+  const no = instanciaUnica();
+  if (no) return Promise.reject(new Error(no));
   const previa = colas.get(emergencia) ?? Promise.resolve();
   const turno = previa.then(fn, fn);
   colas.set(emergencia, turno.catch(() => undefined));
@@ -173,7 +189,9 @@ async function leerPatrimonio(c: ClickHouseClient, nit: string) {
   try { return patrimonioDeRues(JSON.parse(r[0].response_json) as Rues, r[0].as_of); } catch { return null; }
 }
 
-export type Pedido = Solicitud & { emergencia_id: string; proveedor_nit?: string };
+// reenvio_de: id del RECHAZO por falta de firma que este pedido firmado reenvía (lo manda la UI desde el modal).
+// registrar() lo verifica contra el libro antes de escribirlo en el `detalle` del evento: no se confía en el cliente.
+export type Pedido = Solicitud & { emergencia_id: string; proveedor_nit?: string; reenvio_de?: string };
 
 // Precio techo vigente hoy por ítem (PARAMETROS §4 referencia 3). Ítem fuera del catálogo activo: en_catalogo false
 // (la compuerta rechaza la factura, CATALOGO). Sin techo vigente: null (SIN_REFERENCIA, retiene el pago).
@@ -281,16 +299,23 @@ const ahora = () => new Date().toISOString().replace("T", " ").replace("Z", "");
 // un reintento no duplica ni la operación ni el cuadre. Los rechazos también quedan en el libro.
 export function registrar(pedido: Pedido, c: ClickHouseClient = cliente()): Promise<Decision & { repetido?: boolean }> {
   return enCola(pedido.emergencia_id, async () => {
-    const previo = await filas<{ tipo: string; regla: string; motivo: string }>(c,
-      `SELECT toString(tipo) AS tipo, regla, motivo FROM eventos_libro WHERE emergencia_id = {e:String} AND id = {id:String}`,
-      { e: pedido.emergencia_id, id: pedido.id });
+    // Una sola lectura para el id propio (idempotencia) y el RECHAZO que este pedido reenvía firmado, si lo hay.
+    const previos = await filas<{ id: string; tipo: string; regla: string; motivo: string; usuario: string; tipo_intentado: string }>(c,
+      `SELECT id, toString(tipo) AS tipo, regla, motivo, usuario, tipo_intentado FROM eventos_libro
+       WHERE emergencia_id = {e:String} AND id IN ({id:String}, {ref:String})`,
+      { e: pedido.emergencia_id, id: pedido.id, ref: pedido.reenvio_de ?? pedido.id });
+    const previo = previos.filter((x) => x.id === pedido.id);
     if (previo.length) // fuera de la ventana de deduplicación también: se consulta el id antes de reenviar (SCHEMA.md)
       return { aceptado: previo[0].tipo !== "RECHAZO", regla: previo[0].regla, motivo: previo[0].motivo, eventos: [], repetido: true };
+    // La referencia solo se escribe si apunta a un RECHAZO del mismo usuario por la misma operación.
+    const ref = previos.find((x) => x.id === pedido.reenvio_de && x.id !== pedido.id && x.tipo === "RECHAZO"
+      && x.usuario === pedido.usuario && x.tipo_intentado === pedido.tipo);
 
     const ts = ahora();
     await guardarSoporte(c, pedido, ts);
     const estado = await leerEstado(c, pedido.emergencia_id);
     const d = evaluar(estado, await completar(c, pedido, estado));
+    if (ref) d.eventos = d.eventos.map((v) => (v.id === pedido.id ? conReenvio(v, ref) : v));
     await c.insert({
       table: "eventos_libro",
       format: "JSONEachRow",
@@ -301,6 +326,31 @@ export function registrar(pedido: Pedido, c: ClickHouseClient = cliente()): Prom
     await guardarSenales(c, pedido.emergencia_id, pedido.id, d.senales, ts, d.historial);
     return d;
   });
+}
+
+// El evento principal de un reenvío firmado lleva en `detalle` el RECHAZO que reenvía (y su regla), sin tocar lo que
+// ya traía: REPROGRAMACION guarda ahí pesos_base y RESOLUCION la alerta. eventos_libro no tiene columna de referencia.
+function conReenvio(v: Evento, ref: { id: string; regla: string }): Evento {
+  let d: Record<string, unknown> = {};
+  if (v.detalle) {
+    try {
+      const x: unknown = JSON.parse(v.detalle);
+      d = x && typeof x === "object" && !Array.isArray(x) ? (x as Record<string, unknown>) : { previo: x };
+    } catch { d = { previo: v.detalle }; }
+  }
+  return { ...v, detalle: JSON.stringify({ ...d, reenvio_de: ref.id, reenvio_regla: ref.regla }) };
+}
+
+// Pedido sin aprobador (regla 5 de AGENTS.md): si la compuerta va a exigir otra firma (FIRMAS, D5, S9, S10), el intento
+// se registra YA como RECHAZO, con la regla, el motivo y los números, sus alertas y, al asignar, las señales S9/S10 en
+// proveedor_senales. Recién entonces la UI abre el modal; si el coordinador cancela, el rechazo ya está en el libro. El
+// reenvío firmado es otro pedido (otro id) con reenvio_de = el id de este. Devuelve null si no hace falta firma: el
+// llamador registra como siempre. simular() evita escribir un RECHAZO por cada pedido normal; la decisión que cuenta
+// es la de registrar(), que vuelve a evaluar dentro de la cola (si el estado cambió en medio, devuelve lo que decidió).
+export async function rechazoPorFirma(pedido: Pedido, c: ClickHouseClient = cliente()): Promise<(Decision & { repetido?: boolean }) | null> {
+  const s = await simular(pedido, c);
+  if (s.aceptado || !pideFirma(s.regla)) return null;
+  return registrar(pedido, c);
 }
 
 // Evalúa sin registrar, fuera de la cola: solo sirve para que la UI sepa si debe pedir la segunda firma antes de

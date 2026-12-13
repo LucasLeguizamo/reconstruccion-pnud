@@ -216,7 +216,7 @@ Test de propiedades: secuencias aleatorias de eventos → después de cada uno, 
 | Inscripción abierta | siempre; la tardía con monto máximo menor |
 | Ley 1581 | datos personales (rep. legal, quien recibe) en tabla separada, visibles solo con rol; el tablero público agrega y no muestra personas |
 
-**Riesgo conocido**: la cola en memoria vale para un proceso. Producción: lock distribuido (ClickHouse Keeper o un Postgres pequeño como dueño del cupo). Se dice en el pitch como siguiente paso.
+**Riesgo conocido**: la cola en memoria vale para un proceso. La compuerta lo exige: no escribe desde funciones serverless ni desde un worker de cluster ([ADR 0027](adr/0027-instancia-unica-de-la-compuerta.md)). Producción: relectura con consistencia fuerte y reverso compensatorio, o lock distribuido (ClickHouse Keeper o un Postgres pequeño como dueño del cupo). Se dice en el pitch como siguiente paso.
 
 ---
 
