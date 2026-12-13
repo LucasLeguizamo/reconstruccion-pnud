@@ -84,7 +84,8 @@ test("verificador: el proveedor del contrato y las acusaciones no pasan; el text
 test("voz y plantilla: guion sin dígitos; tiquete y nota del código; ficha «La señal»", () => {
   const { datos } = datosDeSecop(alerta());
   const g = guionNarrado(datos, texto);
-  assert.match(g, /mil doscientos cincuenta millones de pesos en un contrato muy por encima/);
+  assert.match(g, /mil doscientos cincuenta millones de pesos en un contrato muy por encima/i);
+  assert.match(g, /SECOP dos/, "la voz dice de dónde sale el dato");
   const html = htmlPapel(datos, texto);
   assert.match(html, /Lupa a SECOP/);
   assert.match(html, /<dt>Entidad<\/dt><span class="puntos"><\/span><dd>Municipio de Ejemplo/);

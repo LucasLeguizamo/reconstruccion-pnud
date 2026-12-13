@@ -21,11 +21,13 @@ export const VOZ = {
   modelo: "eleven_multilingual_v2",
   voz_respaldo: "JBFqnCBsd6RMkjVDRZzb",
   formato: "mp3_44100_128",
-  estabilidad: 0.6,
-  similitud: 0.75,
-  velocidad: 1.0,
-  max_caracteres_guion: 450, // ≈ 25-30 s de voz; más largo = sin voz y con aviso
-  margen_final_s: 1, // el video dura lo que la voz + este margen
+  estabilidad: 0.45, // más baja = entonación más viva (por debajo de ≈ 0,35 empieza a sonar inestable)
+  similitud: 0.8,
+  estilo: 0.2, // exageración del estilo de la voz: un poco, para que no suene a lectura plana
+  velocidad: 1.2, // ritmo de video corto (1,2 es el máximo de ElevenLabs)
+  refuerzo_locutor: true, // use_speaker_boost: más parecido a la voz original
+  max_caracteres_guion: 340, // ≈ 15-18 s de voz a velocidad 1,2; más largo = sin voz y con aviso
+  margen_final_s: 0.5, // el video dura lo que la voz + este margen
   duracion_max_s: 30,
   tope_ms: 60_000, // espera máxima de la llamada a ElevenLabs
 } as const;
@@ -33,11 +35,11 @@ export const VOZ = {
 // Plantilla «periódico de papel» (plantilla-papel.ts): cuatro escenas que siguen el guion (hook, cifra, regla, cierre),
 // cabezote fijo y subtítulos palabra por palabra cuando hay voz. Copia de docs/PARAMETROS.md §19.
 export const PAPEL = {
-  duracion_muda_s: 16, // sin voz: duración total…
-  inicios_mudos_s: [0, 3.5, 8, 12], // …y cuándo entra cada escena
-  duracion_min_con_voz_s: 10, // con voz: lo que dure la voz + VOZ.margen_final_s, entre este mínimo y VOZ.duracion_max_s
-  adelanto_escena_s: 0.15, // la escena entra un poco antes de que la voz empiece su parte
-  palabras_por_subtitulo: 4, // palabras por bloque de subtítulo (también corta en puntuación)
+  duracion_muda_s: 11, // sin voz: duración total…
+  inicios_mudos_s: [0, 2.2, 5.2, 8.2], // …y cuándo entra cada escena
+  duracion_min_con_voz_s: 8, // con voz: lo que dure la voz + VOZ.margen_final_s, entre este mínimo y VOZ.duracion_max_s
+  adelanto_escena_s: 0.1, // la escena entra un poco antes de que la voz empiece su parte
+  palabras_por_subtitulo: 3, // palabras por bloque de subtítulo (también corta en puntuación)
   cabezote: "Boletín del gasto",
   edicion: "Edición ciudadana",
 } as const;
@@ -53,6 +55,13 @@ export const PILDORA_SECOP = {
 
 // Vigía (ADR 0009, «El vigía»): cada ronda busca hechos nuevos sin píldora y las genera como BORRADOR. Copia de PARAMETROS §19.
 // Cada píldora gasta una llamada a Claude (y a ElevenLabs si hay voz): por eso hay topes por ronda.
+// Música y efectos (ADR 0009). Volúmenes de 0 a 1 en la mezcla del MP4; con voz, la música baja para no taparla.
+export const SONIDO = {
+  musica_con_voz: 0.12,
+  musica_sin_voz: 0.35,
+  efectos: 0.6,
+} as const;
+
 export const VIGIA = {
   cada_min: 15, // cada cuánto corre una ronda con --cada
   max_por_ronda: 5, // píldoras generadas por ronda, en total

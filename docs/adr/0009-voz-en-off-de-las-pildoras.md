@@ -67,6 +67,11 @@ Las píldoras del libro hablan de la emergencia simulada. Para informar sobre co
 - **Una señal no es una prueba.** El sello dice «Para revisar», el cierre lleva una nota fija del código («Una señal no es una prueba: es una razón para revisar el expediente en SECOP»), el prompt exige cautela, y `verificar.ts` rechaza en **todas** las píldoras las palabras de acusación (fraude, robo, corrupción, sobrecosto, irregularidad, ilegal…).
 - Las genera el script (`scripts/pildoras.ts secop …`) y pasan por la misma cola de aprobación de `COMUNICACIONES`. El vigía (generar solas las señales nuevas) es el paso siguiente.
 
+### Música y efectos: sintetizados, sin licencias
+
+- La base musical (100 BPM, do – la menor – fa – sol) y los efectos (papel al entrar cada escena, rotulador en el resaltado, golpe del sello, campanita al aparecer la cifra) se **sintetizan en código** con `web/scripts/sonidos.ts`. No hay muestras de terceros: nada que licenciar ni atribuir, y el mismo script da siempre los mismos archivos (`web/lib/pildoras/sonidos/*.mp3`, unos 550 KB).
+- Viajan como adjuntos del render, igual que la voz, y cada efecto cae en el instante de su animación. Con voz, la música baja (`SONIDO` en PARAMETROS). Si faltan los archivos, la píldora sale sin sonido: el sonido, como la voz, mejora la píldora y nunca la bloquea.
+
 ### El vigía: las píldoras se generan solas, la publicación no
 
 `web/scripts/vigia.ts` corre rondas, cada `cada_min` minutos con `--cada` o una sola para cron. En cada ronda busca hechos sin píldora y los genera con el mismo `generar()`. Las píldoras quedan **BORRADOR**: publicar sigue siendo una decisión de `COMUNICACIONES` (ADR 0004).
@@ -110,3 +115,12 @@ Las píldoras del libro hablan de la emergencia simulada. Para informar sobre co
 **Riesgos**
 - Divulgar que la voz es sintética: el sello del video y la página `/pildoras` deberían decirlo (pendiente de copy con COMUNICACIONES).
 - Términos de uso del proveedor para contenido de entidades públicas: revisar antes de producción.
+
+## Explicador: para quien no sabe del tema
+
+Cada píldora suma una capa de explicación hecha por el código (`lib/pildoras/explicador.ts`), sin Claude y sin cifras nuevas:
+- **Así funciona** (escena 3): tres pasos con iconos SVG propios, según el tipo de hecho (pidió → se revisó → se frenó).
+- **¿Qué es…?** (escena 4): la palabra difícil de la píldora explicada en una frase (por regla; si no, por tipo).
+- **Comparación visual** (escena 2) cuando los datos la permiten: C4 barras «típico vs. este contrato», C2 «de cada 100 pesos»,
+  C5 «pactado vs. cobrado de más», C1 una ficha por contrato seguido. Las barras salen de las cifras ya verificadas.
+- Barra de progreso arriba, tipo historia, para que se sepa cuánto falta.

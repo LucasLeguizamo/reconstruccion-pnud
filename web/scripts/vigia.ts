@@ -9,7 +9,11 @@
 //                                        public/pildoras/vigia-demo/ y un index.html con el «feed» resultante
 //   node scripts/vigia.ts --prueba [base] una ronda con los hechos REALES de la app que escribe en otra base (por defecto
 //                                        pnud_prueba): un formato de cada tipo, HTML en public/pildoras/prueba/. Con
-//                                        ANTHROPIC_API_KEY redacta Claude; sin ella, textos fijos (scripts/vigia-prueba.ts)
+//                                        ANTHROPIC_API_KEY redacta Claude; sin ella, textos fijos (scripts/vigia-prueba.ts).
+//                                        Con --mp4 graba además cada borrador como MP4 (necesita FFmpeg y Chrome);
+//                                        con --regrabar vuelve a grabar también los que ya tenían MP4; --max N limita
+//                                        cuántos (con ELEVENLABS_API_KEY cada uno se narra y gasta créditos);
+//                                        --solo-grabar no genera píldoras nuevas, solo graba las que hay
 // Lee ../.env o $ENV_FILE. Sin ANTHROPIC_API_KEY solo funcionan --seco, --demo y --prueba.
 import { resolve } from "node:path";
 
@@ -29,13 +33,14 @@ if (args.includes("--demo")) {
 const ip = args.indexOf("--prueba");
 if (ip >= 0) {
   const db = args[ip + 1] && !args[ip + 1].startsWith("--") ? args[ip + 1] : "pnud_prueba";
+  if (args.includes("--mp4")) console.log("Con --mp4: cada borrador sin video se graba como MP4 (≈ medio minuto cada uno).");
   const { prueba, redactorFijo } = await import("./vigia-prueba.ts");
   const { redactorClaude } = await import("../lib/pildoras/claude.ts");
   const { locutorDesdeEntorno } = await import("../lib/pildoras/voz.ts");
   const redactor = process.env.ANTHROPIC_API_KEY ? redactorClaude() : redactorFijo;
   console.log(`Prueba: lee los hechos de ${process.env.PNUD_DB ?? "pnud"}, escribe las píldoras en ${db} · textos: ${redactor.modelo}`);
   try {
-    console.log(informeTexto(await prueba(db, redactor, { locutor: locutorDesdeEntorno() }), ahora()).replace("/pildoras/cola", `/pildoras/cola con PNUD_DB=${db}`));
+    console.log(informeTexto(await prueba(db, redactor, { locutor: locutorDesdeEntorno() }, { mp4: args.includes("--mp4"), regrabar: args.includes("--regrabar"), max: args.includes("--max") ? Number(args[args.indexOf("--max") + 1]) : undefined, soloGrabar: args.includes("--solo-grabar") }), ahora()).replace("/pildoras/cola", `/pildoras/cola con PNUD_DB=${db}`));
     console.log("  HTML en web/public/pildoras/prueba/");
   } catch (err) { console.error(`La prueba falló: ${(err as Error).message}`); process.exit(1); }
   process.exit(0);

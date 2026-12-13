@@ -8,10 +8,12 @@ import { fuentePublica } from "./fuente.ts";
 import type { Deps } from "./generar.ts";
 import { renderizarMp4 } from "./render.ts";
 import { locutorDesdeEntorno } from "./voz.ts";
+import { adjuntosSonido } from "./sonido.ts";
 import { enCola } from "../libro.ts";
 
 export const depsReales = (): Deps => ({
   fuente: fuentePublica, redactor: redactorClaude(), renderizar: renderizarMp4, insertar: insertarEstado, locutor: locutorDesdeEntorno(),
+  sonidos: adjuntosSonido(),
 });
 
 export type Veredicto = { ok: true; pildora: Pildora } | { ok: false; regla: string; motivo: string; pildora?: Pildora };

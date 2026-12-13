@@ -63,8 +63,9 @@ test("voz: el hook abre el guion con la cifra en palabras; sin hook, el titular"
   const con = { ...datos, ...elegirHook(["{CIFRA} que casi salen sin control"], datos, permitidoDe(datos)) };
   assert.equal(hookHablado(con), "Treinta millones de pesos que casi salen sin control");
   assert.equal(partesGuion(con, texto)[0], "Treinta millones de pesos que casi salen sin control.");
-  assert.equal(partesGuion(con, texto)[1], "Que no salieron.", "el hook ya dijo la cifra: la escena 2 no la repite");
-  assert.match(partesGuion(datos, texto)[1], /^treinta millones de pesos que no salieron/);
+  assert.doesNotMatch(partesGuion(con, texto)[1], /treinta|que no salieron/i, "el hook ya dijo la cifra: la escena 2 da la fuente y no la repite");
+  assert.match(partesGuion(con, texto)[1], /^Quedó registrado en el libro público/);
+  assert.match(partesGuion(datos, texto)[1], /Treinta millones de pesos que no salieron\.$/);
   assert.equal(partesGuion(datos, texto)[0], `${texto.titular}.`);
 });
 

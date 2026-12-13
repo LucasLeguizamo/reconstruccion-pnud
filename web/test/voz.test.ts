@@ -61,13 +61,33 @@ test("guion: la cifra del libro se dice en palabras y con su etiqueta, para cada
   assert.equal(cifraHablada(resumen.datos), "un intento detenido");
 });
 
-test("guion: titular, cifra, regla y frase; sin dígitos, sin fecha, sin código de regla", () => {
+test("guion: titular, fuente y cifra, regla y frase; fecha en palabras, sin dígitos ni código de regla", async () => {
   const { datos } = datosDeEvento("e", ev({}));
   const g = guionNarrado(datos, limpio);
-  assert.equal(g, "Se detuvo una compra sin cupo. treinta millones de pesos que no salieron. " +
+  assert.equal(g, "Se detuvo una compra sin cupo. " +
+    "Quedó registrado en el libro público de la emergencia el doce de agosto, en el rubro de agua y saneamiento. Treinta millones de pesos que no salieron. " +
     "Ningún rubro puede gastar más de lo que tiene asignado. Este dinero no salió porque el rubro ya había llegado a su límite.");
   assert.ok(!/\d/.test(g));
   assert.ok(!g.includes("CUPO") && !g.includes(datos.fecha));
+  // Si con la fuente se pasa del máximo, la fuente es lo primero que sale (la regla y la frase se quedan).
+  const { partesGuion } = await import("../lib/pildoras/guion.ts");
+  const holgura = VOZ.max_caracteres_guion - partesGuion(datos, limpio, "ninguno").join(" ").length - 5;
+  const largo = { ...limpio, frase: limpio.frase + " " + "a".repeat(holgura) };
+  assert.ok(!guionNarrado(datos, largo).includes("libro público"));
+  const medio = { ...limpio, frase: limpio.frase + " " + "a".repeat(holgura - 45) };
+  assert.match(guionNarrado(datos, medio), /Está en el libro público de la emergencia\./);
+});
+
+test("contexto: fecha en palabras y fuente según el tipo de píldora", async () => {
+  const { contextoHablado, fechaHablada } = await import("../lib/pildoras/guion.ts");
+  assert.equal(fechaHablada("2026-12-01"), "el primero de diciembre");
+  assert.equal(fechaHablada("15 de octubre de 2025", true), "el quince de octubre de dos mil veinticinco");
+  assert.equal(fechaHablada("sin fecha"), "");
+  const { datos } = datosDeEvento("e", ev({}));
+  const secop = { ...datos, tipo: "SECOP" as const, filas: [["Lugar", "Neiva, Huila"], ["Firmado", "28 de junio de 2023"]] as [string, string][] };
+  assert.equal(contextoHablado(secop), "Lo publica SECOP dos, el portal de compras del Estado: es un contrato de urgencia firmado en Neiva, Huila el veintiocho de junio de dos mil veintitrés");
+  assert.match(contextoHablado({ ...datos, tipo: "PANORAMA" }), /^Son datos abiertos de SECOP dos/);
+  assert.match(contextoHablado({ ...datos, rubro: "GLOBAL" }), /en el presupuesto total$/);
 });
 
 test("guion: si el texto trae dígitos o se pasa de largo, lanza (generar() lo convierte en píldora muda)", () => {
@@ -113,8 +133,8 @@ test("plantilla: sin voz dura lo de siempre; con voz, lo que la voz más el marg
   const { datos } = datosDeEvento("e", ev({}));
   assert.ok(!htmlPildora(datos, limpio).includes("<audio"));
   const html = htmlPildora(datos, limpio, { src: "./assets/voz.mp3", duracion_s: 14.2 });
-  assert.match(html, /<audio id="voz" src="\.\/assets\/voz\.mp3" data-start="0" data-duration="16"/);
-  assert.match(html, /data-composition-id="main" data-start="0" data-duration="16"/);
+  assert.match(html, /<audio id="voz" src="\.\/assets\/voz\.mp3" data-start="0" data-duration="15"/);
+  assert.match(html, /data-composition-id="main" data-start="0" data-duration="15"/);
 });
 
 // ── generar() con locutor falso ─────────────────────────────────────────────────────────────────────────
@@ -142,7 +162,7 @@ test("generar: con locutor, el MP4 lleva la voz y el modelo lo registra", async 
   const f = falsos({ modelo: "eleven-falso", voz: "v", narrar: async () => ({ mp3: new Uint8Array([1, 2, 3]), duracion_s: 12 }) });
   const r = await generar(pedido, f.deps);
   assert.ok(r.ok && r.voz && !r.aviso);
-  assert.ok(f.guiones[0].includes("treinta millones de pesos"));
+  assert.match(f.guiones[0], /treinta millones de pesos/i);
   assert.deepEqual(f.renders[0].adjuntos?.map((a) => a.nombre), ["voz.mp3"]);
   assert.match(f.renders[0].html, /<audio id="voz"/);
   assert.equal(f.filas[0].modelo, "claude-falso + eleven-falso");

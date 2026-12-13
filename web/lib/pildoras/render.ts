@@ -6,7 +6,7 @@
 import { execFile } from "node:child_process";
 import { copyFile, mkdir, mkdtemp, rm, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import { promisify } from "node:util";
 
 const ejecutar = promisify(execFile);
@@ -23,6 +23,12 @@ export type Renderizador = (html: string, id: string, adjuntos?: Adjunto[]) => P
 
 export const renderizarMp4: Renderizador = async (html, id, adjuntos = []) => {
   if (!/^[\w-]{1,80}$/.test(id)) throw new Error(`id de píldora inválido: ${id}`);
+  await mp4DesdeHtml(html, join(DIR_MP4, `${id}.mp4`), adjuntos);
+  return `${PREFIJO}/${id}.mp4`;
+};
+
+/** Graba la página de una píldora como MP4 en `destino` (ruta absoluta). Lo usan renderizarMp4 y el modo --prueba. */
+export async function mp4DesdeHtml(html: string, destino: string, adjuntos: Adjunto[] = []) {
   const dir = await mkdtemp(join(tmpdir(), "pildora-"));
   try {
     await writeFile(join(dir, "index.html"), html);
@@ -33,12 +39,14 @@ export const renderizarMp4: Renderizador = async (html, id, adjuntos = []) => {
     }
     await writeFile(join(dir, "hyperframes.json"), JSON.stringify({ paths: { assets: "assets" } }));
     const salida = join(dir, "salida.mp4");
-    await ejecutar("npx", ["--yes", HYPERFRAMES, "render", "--quality", "looks", "-o", salida], { cwd: dir, timeout: TOPE_MS, maxBuffer: 16 * 1024 * 1024 });
+    // Windows: npx es npx.cmd y Node solo lo lanza con shell (los argumentos son fijos y la ruta es un temporal propio).
+    const win = process.platform === "win32";
+    await ejecutar(win ? "npx.cmd" : "npx", ["--yes", HYPERFRAMES, "render", "--quality", "looks", "-o", win ? `"${salida}"` : salida],
+      { cwd: dir, timeout: TOPE_MS, maxBuffer: 16 * 1024 * 1024, shell: win });
     if (!(await stat(salida)).size) throw new Error("HyperFrames produjo un MP4 vacío");
-    await mkdir(DIR_MP4, { recursive: true });
-    await copyFile(salida, join(DIR_MP4, `${id}.mp4`));
-    return `${PREFIJO}/${id}.mp4`;
+    await mkdir(dirname(destino), { recursive: true });
+    await copyFile(salida, destino);
   } finally {
-    await rm(dir, { recursive: true, force: true });
+    await rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 500 }).catch(() => {}); // Windows: Chrome puede tardar en soltar la carpeta
   }
-};
+}

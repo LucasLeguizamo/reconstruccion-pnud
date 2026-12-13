@@ -5,12 +5,13 @@
 // Las cifras vienen de `Datos` y entran directo; el texto de Claude entra escapado y ya verificado (ADR 0004).
 // Con voz (ADR 0009): las escenas cambian cuando la voz empieza cada parte y hay subtítulos palabra por palabra.
 // Todo el contenido queda dentro de la franja que no tapan las apps (168–1330 px de alto).
-import { PAPEL, PILDORA } from "./config.ts";
+import { PAPEL, PILDORA, SONIDO } from "./config.ts";
 import { RUBRO_CLARO, type Datos } from "./hechos.ts";
-import { partesGuion } from "./guion.ts";
+import { partesNarradas } from "./guion.ts";
 import { bloquesDe, duracionPapel, iniciosEscenas, palabrasDe } from "./escenas.ts";
 import type { TextoClaude } from "./verificar.ts";
 import type { Tiempos } from "./voz.ts";
+import { comparacionDe, glosaDe, ICONOS, pasosDe } from "./explicador.ts";
 
 export type VozPapel = { src: string; duracion_s: number; tiempos?: Tiempos };
 
@@ -69,13 +70,30 @@ export const tamCifraPapel = (cifra: string) => Math.min(190, Math.floor(840 / (
 // Tamaño del titular grande según su largo: corto y enorme para que pegue; largo, más chico para que quepa.
 export const tamTitular = (s: string) => (s.length <= 36 ? 104 : s.length <= 52 ? 90 : 78);
 
+// Cada efecto cae en el instante de su animación (ver la línea de tiempo de htmlPapel).
+function pistasSonido(inicios: number[], D: number, conVoz: boolean): string {
+  const [s1, s2] = inicios;
+  const r = (n: number) => Math.round(n * 100) / 100;
+  const pista = (id: string, archivo: string, inicio: number, dur: number, vol: number) =>
+    inicio < D ? `<audio id="${id}" src="./assets/${archivo}.mp3" data-start="${r(inicio)}" data-duration="${r(Math.min(dur, D - inicio))}" data-volume="${vol}"></audio>` : "";
+  const e = SONIDO.efectos;
+  return [
+    pista("musica", "musica", 0, D, conVoz ? SONIDO.musica_con_voz : SONIDO.musica_sin_voz),
+    ...inicios.map((s, i) => pista(`papel${i + 1}`, "papel", s, 0.3, e)),
+    pista("rotulador", "rotulador", s1 + 0.22, 0.5, e),
+    pista("sello", "sello", s1 + 0.7, 0.5, e),
+    pista("ding", "ding", s2 + 0.17, 1.2, e),
+  ].join("\n  ");
+}
+
 /** Duración del video con esta plantilla (con o sin voz). */
 export const duracionVideoPapel = (voz?: VozPapel) => duracionPapel(voz?.duracion_s);
 
-export function htmlPapel(d: Datos, t: TextoClaude, voz?: VozPapel): string {
+/** `sonido`: si se mezclan música y efectos (sus MP3 van como adjuntos en ./assets/, ver sonido.ts). */
+export function htmlPapel(d: Datos, t: TextoClaude, voz?: VozPapel, sonido = false): string {
   const { ancho: W, alto: H } = PILDORA;
   const D = duracionPapel(voz?.duracion_s);
-  const partes = voz ? partesGuion(d, t) : ["", "", "", ""];
+  const partes = voz ? partesNarradas(d, t) : ["", "", "", ""];
   const inicios = iniciosEscenas(partes, voz?.tiempos, voz?.duracion_s);
   const bloques = voz?.tiempos ? bloquesDe(palabrasDe(voz.tiempos)) : [];
   const rubro = d.rubro ? (d.rubro === "GLOBAL" ? "todo el presupuesto" : RUBRO_CLARO[d.rubro] ?? d.rubro.toLowerCase()) : "";
@@ -90,7 +108,17 @@ export function htmlPapel(d: Datos, t: TextoClaude, voz?: VozPapel): string {
     ["Estado", SELLO[d.tipo]], d.nombre_regla && d.tipo !== "RESUMEN" ? ["Regla", d.nombre_regla] : null,
     rubro ? ["Rubro", rubro] : null, ["Fecha", fecha],
   ].filter((f): f is [string, string] => !!f))
-    .map(([k, v], i) => `<div><dt>${esc(k)}</dt><span class="puntos"></span><dd${i === 0 ? ' class="rojo"' : ""}>${esc(v)}</dd></div>`).join("");
+    .map(([k, v], i) => `<div><dt>${esc(k)}</dt><span class="puntos"></span><dd${i === 0 ? ' class="rojo"' : ""}>${esc(v)}</dd></div>`);
+  // Explicador: tres pasos, palabra clave y comparación visual (explicador.ts), todo del código.
+  const svg = (k: string) => `<svg viewBox="0 0 100 100" width="100%" height="100%">${ICONOS[k] ?? ICONOS.billete}</svg>`;
+  const pasos = pasosDe(d).map((p, i) => `<li class="paso"><span class="num">${i + 1}</span><div class="ico">${svg(p.icono)}</div><p>${esc(p.texto)}</p></li>`).join("");
+  const glosa = glosaDe(d);
+  const comp = comparacionDe(d);
+  const comparar = !comp ? "" : `<div class="comparar"><p class="ctitulo">${esc(comp.titulo)}</p>${
+    comp.barras ? comp.barras.map((b) => `<div class="barra"><div class="bfila"><span>${esc(b.texto)}</span><b>${esc(b.valor)}</b></div><div class="riel"><i class="${b.tono}" style="width:${Math.round(b.ancho * 10) / 10}%"></i></div></div>`).join("")
+    : comp.fichas ? `<div class="fichas">${Array.from({ length: comp.fichas.n }, () => `<span class="mini">${svg("contrato")}</span>`).join("")}</div><p class="fpie"><b>${comp.fichas.n}</b> ${esc(comp.fichas.texto)}</p>` : ""
+  }</div>`;
+  const filasVisibles = comp ? (d.filas ? 3 : 4) : 99; // con gráfica, el recibo muestra solo las primeras filas
   const subs = bloques
     .map((b, i) => `<p class="bloque" id="sb${i}">${b.palabras.map((p, j) => `<span id="sb${i}w${j}">${esc(p.texto)}</span>`).join(" ")}</p>`)
     .join("");
@@ -99,21 +127,28 @@ export function htmlPapel(d: Datos, t: TextoClaude, voz?: VozPapel): string {
   const fin = (i: number) => (i + 1 < inicios.length ? inicios[i + 1] : D);
   const js: string[] = [];
   inicios.forEach((s, i) => {
-    js.push(`tl.fromTo("#e${i + 1}", { opacity: 0, y: 90, rotation: ${i % 2 ? 2.5 : -2.5} }, { opacity: 1, y: 0, rotation: 0, duration: 0.5, ease: "back.out(1.5)" }, ${s});`);
-    if (i + 1 < inicios.length) js.push(`tl.to("#e${i + 1}", { opacity: 0, y: -70, duration: 0.3, ease: "power2.in" }, ${Math.max(s + 0.6, fin(i) - 0.3)});`);
+    js.push(`tl.fromTo("#e${i + 1}", { opacity: 0, y: 90, rotation: ${i % 2 ? 2.5 : -2.5} }, { opacity: 1, y: 0, rotation: 0, duration: 0.3, ease: "back.out(1.7)" }, ${s});`);
+    if (i + 1 < inicios.length) js.push(`tl.to("#e${i + 1}", { opacity: 0, y: -70, duration: 0.18, ease: "power2.in" }, ${Math.max(s + 0.4, fin(i) - 0.18)});`);
   });
   const [s1, s2, s3, s4] = inicios;
   js.push(
-    `tl.fromTo("#e1 .marcador", { backgroundSize: "0% 100%" }, { backgroundSize: "100% 100%", duration: 0.8, ease: "power2.out" }, ${s1 + 0.4});`,
-    `tl.fromTo("#e1 .bajada", { opacity: 0, y: 16 }, { opacity: 1, y: 0, duration: 0.4 }, ${s1 + 1.4});`,
-    `tl.fromTo("#e1 .sello", { opacity: 0, scale: 2.6 }, { opacity: 0.92, scale: 1, duration: 0.25, ease: "power4.in" }, ${s1 + 1.1});`,
-    `tl.fromTo("#e1 .icono", { opacity: 0, scale: 0.4, rotation: -20 }, { opacity: 1, scale: 1, rotation: 8, duration: 0.5, ease: "back.out(2)" }, ${s1 + 0.6});`,
-    `tl.fromTo("#e2 .cifra", { opacity: 0, scale: 0.8 }, { opacity: 1, scale: 1, duration: 0.5, ease: "back.out(1.8)" }, ${s2 + 0.3});`,
-    `tl.fromTo("#e2 .filas > div", { opacity: 0, x: -30 }, { opacity: 1, x: 0, duration: 0.25, stagger: 0.12 }, ${s2 + 0.8});`,
-    `tl.fromTo("#e2 .icono", { opacity: 0, x: 120, rotation: 30 }, { opacity: 1, x: 0, rotation: -10, duration: 0.5, ease: "back.out(1.6)" }, ${s2 + 0.6});`,
-    `tl.fromTo("#e3 .subrayado path", { strokeDashoffset: 900 }, { strokeDashoffset: 0, duration: 0.7, ease: "power2.out" }, ${s3 + 0.7});`,
-    `tl.fromTo("#e4 .insignia", { opacity: 0, scale: 0.6, rotation: -14 }, { opacity: 1, scale: 1, rotation: -6, duration: 0.4, ease: "back.out(2)" }, ${s4 + 0.9});`,
+    `tl.fromTo("#e1 .marcador", { backgroundSize: "0% 100%" }, { backgroundSize: "100% 100%", duration: 0.44, ease: "power2.out" }, ${s1 + 0.22});`,
+    `tl.fromTo("#e1 .bajada", { opacity: 0, y: 16 }, { opacity: 1, y: 0, duration: 0.22 }, ${s1 + 0.77});`,
+    `tl.fromTo("#e1 .sello", { opacity: 0, scale: 2.6 }, { opacity: 0.92, scale: 1, duration: 0.14, ease: "power4.in" }, ${s1 + 0.61});`,
+    `tl.fromTo("#e1 .icono", { opacity: 0, scale: 0.4, rotation: -20 }, { opacity: 1, scale: 1, rotation: 8, duration: 0.28, ease: "back.out(2)" }, ${s1 + 0.33});`,
+    `tl.fromTo("#e2 .cifra", { opacity: 0, scale: 0.8 }, { opacity: 1, scale: 1, duration: 0.28, ease: "back.out(1.8)" }, ${s2 + 0.17});`,
+    `tl.fromTo("#e2 .filas > div", { opacity: 0, x: -30 }, { opacity: 1, x: 0, duration: 0.14, stagger: 0.07 }, ${s2 + 0.44});`,
+    `tl.fromTo("#e2 .icono", { opacity: 0, x: 120, rotation: 30 }, { opacity: 1, x: 0, rotation: -10, duration: 0.28, ease: "back.out(1.6)" }, ${s2 + 0.33});`,
+    `tl.fromTo("#e3 .subrayado path", { strokeDashoffset: 900 }, { strokeDashoffset: 0, duration: 0.39, ease: "power2.out" }, ${s3 + 0.39});`,
+    `tl.fromTo("#e4 .insignia", { opacity: 0, scale: 0.6, rotation: -14 }, { opacity: 1, scale: 1, rotation: -6, duration: 0.22, ease: "back.out(2)" }, ${s4 + 0.5});`,
     `tl.fromTo("#rayos", { rotation: 0 }, { rotation: 14, duration: ${D}, ease: "none" }, 0);`,
+    `tl.fromTo("#e2 .riel i", { scaleX: 0 }, { scaleX: 1, duration: 0.39, stagger: 0.19, ease: "power3.out" }, ${s2 + 0.5});`,
+    `tl.fromTo("#e2 .mini", { opacity: 0, y: 30, scale: 0.6 }, { opacity: 1, y: 0, scale: 1, duration: 0.17, stagger: 0.1, ease: "back.out(2)" }, ${s2 + 0.5});`,
+    `tl.fromTo("#e3 .seccion.azul", { opacity: 0, x: -40 }, { opacity: 1, x: 0, duration: 0.17 }, ${s3 + 0.5});`,
+    `tl.fromTo("#e3 .paso", { opacity: 0, y: 50, scale: 0.85 }, { opacity: 1, y: 0, scale: 1, duration: 0.22, stagger: 0.25, ease: "back.out(1.7)" }, ${s3 + 0.61});`,
+    `tl.fromTo("#e4 .glosa", { opacity: 0, x: 60 }, { opacity: 1, x: 0, duration: 0.25, ease: "power2.out" }, ${s4 + 0.77});`,
+    ...inicios.map((s, i) => `tl.fromTo("#e${i + 1} .sombra", { scale: 1 }, { scale: 1.045, duration: ${Math.max(0.3, fin(i) - s)}, ease: "none" }, ${s});`),
+    ...inicios.map((s, i) => `tl.fromTo("#pg${i + 1}", { width: "0%" }, { width: "100%", duration: ${Math.max(0.1, fin(i) - s)}, ease: "none" }, ${s});`),
   );
   bloques.forEach((b, i) => {
     js.push(`tl.set("#sb${i}", { opacity: 1 }, ${b.inicio}); tl.set("#sb${i}", { opacity: 0 }, ${b.fin});`);
@@ -147,7 +182,7 @@ export function htmlPapel(d: Datos, t: TextoClaude, voz?: VozPapel): string {
   #cabezote p { font-family: "Special Elite", monospace; font-size: 27px; display: flex; justify-content: space-between;
     border-top: 1px solid var(--tinta); margin-top: 10px; padding-top: 8px; }
 
-  .escena { position: absolute; top: 400px; left: 64px; right: 64px; height: 740px; opacity: 0;
+  .escena { position: absolute; top: 390px; left: 64px; right: 64px; height: 1010px; opacity: 0;
     display: flex; flex-direction: column; justify-content: safe center; }
   .escena > .seccion { align-self: flex-start; }
   .sombra { filter: drop-shadow(10px 12px 0 rgba(0,0,0,.22)); }
@@ -193,15 +228,15 @@ export function htmlPapel(d: Datos, t: TextoClaude, voz?: VozPapel): string {
     repeating-linear-gradient(transparent 0 78px, rgba(31,78,140,.28) 78px 80px); padding: 40px 46px 60px 120px; transform: rotate(1.2deg); }
   .ficha h3 { font-family: Inter, sans-serif; font-weight: 900; font-size: 34px; letter-spacing: .12em; text-transform: uppercase; }
   .ficha h3 span { font-family: "Special Elite", monospace; letter-spacing: 0; text-transform: none; font-weight: 400; margin-left: 12px; color: var(--rojo); }
-  .ficha { min-height: 560px; }
-  .ficha p { font-family: "Special Elite", monospace; font-size: 62px; line-height: 80px; margin-top: 34px; }
+  .ficha { min-height: 0; }
+  .ficha p { font-family: "Special Elite", monospace; font-size: 54px; line-height: 80px; margin-top: 26px; }
   .subrayado { display: block; margin-top: 10px; }
   .subrayado path { stroke: var(--rojo); stroke-width: 9; fill: none; stroke-linecap: round; stroke-dasharray: 900; }
 
   /* Escena 4: cierre tipo recorte de periódico */
   .columna { background: #fbf7ee; padding: 60px 50px 64px; }
   .columna .nota { font-size: 34px; font-style: italic; margin-top: 26px; padding: 14px 18px; background: #f3e3a0; border-left: 8px solid var(--rojo); }
-  .columna .frase { font-size: 68px; line-height: 1.18; font-weight: 700; }
+  .columna .frase { font-size: 58px; line-height: 1.18; font-weight: 700; }
   .columna .frase::first-letter { float: left; font-size: 150px; line-height: .8; font-weight: 900; margin: 8px 14px 0 0; color: var(--rojo); }
   .fuente { font-family: "Special Elite", monospace; font-size: 28px; margin-top: 34px; border-top: 2px solid var(--tinta); padding-top: 14px; }
   .insignia { align-self: flex-end; margin: -30px 20px 0 0; position: relative; background: var(--azul); color: #fff; font-family: Inter, sans-serif;
@@ -209,8 +244,35 @@ export function htmlPapel(d: Datos, t: TextoClaude, voz?: VozPapel): string {
     box-shadow: 8px 10px 0 rgba(0,0,0,.25); transform: rotate(-6deg); opacity: 0; text-align: center; line-height: 1.15; font-size: 40px; }
   .insignia small { display: block; font-size: 22px; letter-spacing: .04em; font-weight: 800; text-transform: none; }
 
+  /* Barra de progreso tipo historia */
+  #progreso { position: absolute; top: 120px; left: 70px; right: 70px; display: flex; gap: 12px; }
+  #progreso span { flex: 1; height: 12px; border-radius: 6px; background: rgba(22,20,18,.18); overflow: hidden; }
+  #progreso i { display: block; height: 100%; width: 0%; background: var(--tinta); }
+
+  /* Explicador: comparación, pasos y palabra clave */
+  .comparar { margin-top: 26px; padding: 22px 24px; background: #f6efe0; border: 3px solid var(--tinta); border-radius: 8px; }
+  .ctitulo { font-family: Inter, sans-serif; font-weight: 900; font-size: 28px; letter-spacing: .08em; text-transform: uppercase; margin-bottom: 12px; }
+  .barra { margin-top: 12px; }
+  .bfila { display: flex; justify-content: space-between; font-family: Inter, sans-serif; font-weight: 800; font-size: 30px; margin-bottom: 6px; }
+  .riel { height: 38px; background: rgba(22,20,18,.08); border-radius: 6px; overflow: hidden; }
+  .riel i { display: block; height: 100%; border-radius: 6px; transform-origin: left center; }
+  .riel .gris { background: #8d8679; } .riel .rojo { background: var(--rojo); } .riel .azul { background: var(--azul); }
+  .fichas { display: flex; gap: 14px; flex-wrap: wrap; }
+  .mini { width: 96px; height: 96px; display: inline-block; }
+  .fpie { font-family: Inter, sans-serif; font-weight: 800; font-size: 32px; margin-top: 8px; } .fpie b { color: var(--rojo); font-size: 44px; }
+  .seccion.azul { background: var(--azul); margin-top: 34px; margin-bottom: 18px; transform: rotate(1.5deg); }
+  .pasos { list-style: none; display: flex; gap: 18px; }
+  .paso { flex: 1; background: #fffdf8; border: 3px solid var(--tinta); border-radius: 10px; padding: 20px 16px 22px; position: relative;
+    box-shadow: 7px 8px 0 rgba(0,0,0,.2); text-align: center; }
+  .paso .num { position: absolute; top: -22px; left: -14px; width: 54px; height: 54px; border-radius: 50%; background: var(--rojo); color: #fff;
+    font-family: Inter, sans-serif; font-weight: 900; font-size: 32px; display: flex; align-items: center; justify-content: center; border: 4px solid #fff; }
+  .paso .ico { width: 120px; height: 120px; margin: 0 auto 12px; }
+  .paso p { font-family: Inter, sans-serif; font-weight: 800; font-size: 31px; line-height: 1.15; }
+  .glosa { margin-top: 28px; padding: 20px 24px; background: #dfeaf6; border-left: 10px solid var(--azul); }
+  .glosa p { font-size: 36px; line-height: 1.25; } .glosa .gq { font-family: Inter, sans-serif; font-weight: 900; font-size: 32px; color: var(--azul); margin-bottom: 6px; }
+
   /* Subtítulos (solo con voz) */
-  #subs { position: absolute; top: 1160px; left: 60px; right: 60px; height: 160px; }
+  #subs { position: absolute; top: 1470px; left: 60px; right: 60px; height: 160px; }
   .bloque { position: absolute; inset: 0; display: flex; flex-wrap: wrap; justify-content: center; align-content: center; gap: 0 18px;
     font-family: Inter, sans-serif; font-weight: 900; font-size: 70px; line-height: 1.1; color: #fff; text-align: center; opacity: 0;
     -webkit-text-stroke: 12px var(--tinta); paint-order: stroke fill; }
@@ -219,6 +281,7 @@ export function htmlPapel(d: Datos, t: TextoClaude, voz?: VozPapel): string {
 <body>
 <div id="root" data-composition-id="main" data-start="0" data-duration="${D}" data-width="${W}" data-height="${H}">
   ${clip("c-rayos", `<div id="rayos"></div>`)}
+  ${clip("c-progreso", `<div id="progreso">${inicios.map((_, i) => `<span><i id="pg${i + 1}"></i></span>`).join("")}</div>`)}
   ${clip("c-cabezote", `<header id="cabezote"><h2>${esc(PAPEL.cabezote)}</h2><p><span>${esc(PAPEL.edicion)}</span><span>${esc(fecha)}</span></p></header>`)}
   ${clip("c-e1", `<section class="escena" id="e1">
     <p class="seccion">${esc(SECCION[d.tipo])}</p>
@@ -227,11 +290,11 @@ export function htmlPapel(d: Datos, t: TextoClaude, voz?: VozPapel): string {
   </section>`)}
   ${clip("c-e2", `<section class="escena" id="e2">
     <div class="sombra"><div class="recibo" style="clip-path:${ZIGZAG}">
-      <p class="maquina">— La cifra —</p>
+      <p class="maquina">— La cifra · ${d.tipo === "SECOP" || d.tipo === "PANORAMA" ? "según SECOP II" : "según el libro público"} —</p>
       <p class="cifra" style="font-size:${tamCifraPapel(d.cifra)}px">${esc(d.cifra)}</p>
       <p class="etiqueta maquina">${esc(d.etiqueta_cifra)}</p>
-      ${lineas}
-      <dl class="filas">${filas}</dl>
+      ${comp ? comparar : lineas}
+      <dl class="filas">${filas.slice(0, filasVisibles).join("")}</dl>
     </div></div>
     ${icono(d.rubro, "icono")}
   </section>`)}
@@ -241,10 +304,13 @@ export function htmlPapel(d: Datos, t: TextoClaude, voz?: VozPapel): string {
       <p>${esc(t.regla_en_claro)}</p>
       <svg class="subrayado" width="640" height="40" viewBox="0 0 640 40"><path d="M6 26 C120 6 220 34 330 18 S520 8 634 24" /></svg>
     </div></div>
+    <p class="seccion azul">Así funciona</p>
+    <ol class="pasos">${pasos}</ol>
   </section>`)}
   ${clip("c-e4", `<section class="escena" id="e4">
     <div class="sombra"><div class="columna" style="clip-path:${rasgado(4, 5)}">
       <p class="frase">${esc(t.frase)}</p>
+      <div class="glosa"><p class="gq">¿Qué es «${esc(glosa.palabra)}»?</p><p>${esc(glosa.significa)}</p></div>
       ${d.nota ? `<p class="nota">${esc(d.nota)}</p>` : ""}
       <p class="fuente">Fuente: ${d.pie_fuente ? esc(d.pie_fuente) : `libro público de la emergencia · ${esc(PILDORA.sello)}`}</p>
     </div></div>
@@ -252,6 +318,7 @@ export function htmlPapel(d: Datos, t: TextoClaude, voz?: VozPapel): string {
   </section>`)}
   ${bloques.length ? clip("c-subs", `<div id="subs">${subs}</div>`) : ""}
   ${voz ? `<audio id="voz" src="${esc(voz.src)}" data-start="0" data-duration="${D}" data-volume="1"></audio>` : ""}
+  ${sonido ? pistasSonido(inicios, D, !!voz) : ""}
 </div>
 <script>
   window.__timelines = window.__timelines || {};
