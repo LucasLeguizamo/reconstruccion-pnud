@@ -1,5 +1,5 @@
 # GovTech Hackathon 2026
-
+# Control Previo
 ![Evento](https://img.shields.io/badge/Evento-GovTech%20Hackathon%202026-4F46E5) ![Lenguaje](https://img.shields.io/badge/Lenguaje-TypeScript-0D9488) ![Rama](https://img.shields.io/badge/Rama-main-1E293B)
 
 > Hackathon presencial de 24 horas para resolver retos públicos críticos de Colombia con soluciones tecnológicas verificables.
