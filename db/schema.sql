@@ -105,6 +105,26 @@ ALTER TABLE eventos_libro MODIFY COLUMN tipo Enum8('ADICION' = 1, 'REDUCCION' = 
     'LIBERACION' = 5, 'FACTURA' = 6, 'RECIBIDO' = 7, 'PAGO' = 8, 'RECHAZO' = 9, 'DESBLOQUEO' = 10, 'SOBREGIRO' = 11, 'RESOLUCION' = 12);
 
 -- -----------------------------------------------------------------------------
+-- compuerta_turnos (ADR 0031): turno por clave (emergencia, PQR, pildora) que excluye entre instancias.
+-- Append-only: pedir y soltar son filas nuevas (PIDE con vencimiento del reloj del servidor, SUELTA); un turno esta
+-- vivo si tiene PIDE sin vencer y ninguna SUELTA. Lo escribe y lee web/lib/turno.ts con insert sincrono y
+-- select_sequential_consistency = 1. TTL en vez de DELETE (insert-mutation-avoid-delete); ORDER BY por la clave que
+-- filtra cada lectura (schema-pk-filter-on-orderby); sin particion (schema-partition-start-without).
+-- -----------------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS compuerta_turnos
+(
+    clave           String,
+    token           String,
+    tipo            Enum8('PIDE' = 1, 'SUELTA' = 2),
+    vence           DateTime64(3, 'UTC'),
+    ts              DateTime64(3, 'UTC') DEFAULT now64(3),
+    instancia       String DEFAULT ''                -- host:pid, para diagnostico
+)
+ENGINE = MergeTree
+ORDER BY (clave, token, ts)
+TTL toDateTime(ts) + INTERVAL 1 DAY;
+
+-- -----------------------------------------------------------------------------
 -- cuadre_rubro + mv_cuadre_rubro
 -- SummingMergeTree por (emergencia_id, rubro): cada insert en el libro aporta
 -- deltas y los merges los suman. El tablero lee UNA fila por rubro, pero siempre

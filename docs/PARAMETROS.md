@@ -83,6 +83,25 @@ Evento `ADICION(monto)` o `REDUCCION(monto)` sobre la emergencia:
 | `aprobaciones_reserva` | 2 |
 | `aprobaciones_sobregiro` | 2 (firmas para aceptar un sobregiro sin moverlo ni liberarlo) |
 
+### Concurrencia de la compuerta
+
+Decisión en [ADR 0031](adr/0031-compuerta-en-varias-instancias.md).
+
+La compuerta escribe desde cualquier instancia: funciones de Vercel, varios `next start` o dos despliegues vivos a la vez. Cada clave tiene un turno en ClickHouse (`compuerta_turnos`): una emergencia, `parametros:<e>`, `pqr:<id>` o `pildora:<id>`.
+
+- **Turno con plazo.** El que lo tiene no escribe el libro si le quedan menos del margen.
+- **Defensa en profundidad.** Después de escribir una `ASIGNACION` aceptada, la compuerta relee el rubro. Si quedó por encima del tope, revierte la asignación entera con una `LIBERACION` y un `RECHAZO`, los dos con regla `CONCURRENCIA`. Ninguna regla de gasto cambia.
+- **Turno que no llega en la espera máxima.** Queda un `RECHAZO` `TURNO`. El pedido no se evaluó y se puede reenviar.
+
+Son configuración técnica, no filas de `parametros`: el turno se toma antes de poder leer el libro. Viven en `web/lib/turno.ts` (`TURNO`).
+
+| Parámetro | Valor | Uso |
+|---|---|---|
+| `compuerta_turno_ms` | 30000 | plazo del turno; si la instancia muere, vence solo |
+| `compuerta_turno_margen_ms` | 5000 | con menos plazo que esto, la compuerta no escribe (`TurnoVencido`) |
+| `compuerta_espera_max_ms` | 45000 | espera máxima por el turno antes del `RECHAZO` `TURNO`; mayor que el plazo, para que un turno abandonado no rechace a nadie |
+| `compuerta_reintento_min_ms` / `compuerta_reintento_max_ms` | 25 / 400 | espera entre intentos, exponencial con azar |
+
 ## 3. Factura repetida
 
 | Regla | Nivel | Criterio |

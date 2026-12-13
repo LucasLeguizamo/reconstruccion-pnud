@@ -585,6 +585,33 @@ function aceptarSobregiro(e: Estado, s: Extract<Solicitud, { tipo: "ACEPTAR_SOBR
   };
 }
 
+// Defensa en profundidad entre instancias (ADR 0031, PARAMETROS §2 «Concurrencia de la compuerta»). El turno de
+// libro.ts ya excluye; esto cubre lo que el turno no puede: una instancia que escribió con el turno vencido. `e` es el
+// estado releído DESPUÉS de escribir la ASIGNACION `v` (con lectura fuerte: incluye todo lo confirmado antes). Si el
+// rubro quedó por encima del tope, la asignación se revierte entera con eventos nuevos (append-only): LIBERACION regla
+// CONCURRENCIA y RECHAZO CONCURRENCIA, para que el jurado vea lo bloqueado. Cada instancia revierte solo la suya y
+// solo si ve el exceso: la última en confirmar lo ve siempre, así que el tope se recupera; si dos lo ven, se revierten
+// las dos (se pierde una asignación válida, nunca un peso de más). Devuelve null si no hay nada que revertir.
+// No es el sobregiro de una reducción: con el turno, una REDUCCION no puede caer entre evaluar y escribir, y un rubro
+// ya SOBREGIRADO no acepta asignaciones (CUPO).
+export function reversoPorConcurrencia(e: Estado, v: Evento): Decision | null {
+  if (v.tipo !== "ASIGNACION") return null;
+  const t = tope(e, v.rubro);
+  const comp = e.comprometido[v.rubro] ?? 0;
+  if (comp <= t || !(e.asignaciones[v.id]?.monto > 0)) return null;
+  const motivo = `otra escritura comprometió ${v.rubro} al mismo tiempo: tras registrar ${cop(v.monto)} el comprometido quedó en ` +
+    `${cop(comp)} de un tope de ${cop(t)} (+${cop(comp - t)}); la asignación ${v.id} se revierte completa (CONCURRENCIA, ADR 0031)`;
+  const base = { rubro: v.rubro, monto: e.asignaciones[v.id].monto, usuario: v.usuario, motivo, regla: "CONCURRENCIA",
+    asignacion_id: v.id, proveedor_nit: v.proveedor_nit, actor_id: v.actor_id };
+  return {
+    aceptado: false, regla: "CONCURRENCIA", motivo,
+    eventos: [
+      { ...base, id: `${v.id}:reverso`, tipo: "LIBERACION" },
+      { ...base, id: `${v.id}:concurrencia`, tipo: "RECHAZO", tipo_intentado: "ASIGNACION", aprobaciones: v.aprobaciones ?? [] },
+    ],
+  };
+}
+
 // Aplica los eventos aceptados al estado en memoria (lo usan los tests; el estado real se relee del libro).
 export function aplicar(e: Estado, eventos: Evento[]): Estado {
   const n: Estado = { ...e, pesos: { ...e.pesos }, pesos_base: { ...e.pesos_base }, comprometido: { ...e.comprometido },

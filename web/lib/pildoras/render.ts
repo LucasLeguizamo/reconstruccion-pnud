@@ -6,7 +6,7 @@
 import { execFile } from "node:child_process";
 import { copyFile, mkdir, mkdtemp, rm, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import { join } from "node:path";
 import { promisify } from "node:util";
 
 const ejecutar = promisify(execFile);
@@ -19,7 +19,14 @@ const TOPE_MS = 5 * 60_000;
 
 export type Renderizador = (html: string, id: string) => Promise<string>;
 
+// En una función de Vercel no hay Chrome ni `pnpm dlx`, y el disco (salvo /tmp) es de solo lectura y no persiste:
+// el render no puede correr ahí. Se avisa ANTES de gastar la llamada a Claude. Devuelve null si se puede renderizar.
+export const renderNoDisponible = (env: Record<string, string | undefined> = process.env): string | null =>
+  env.VERCEL ? "en Vercel no se renderizan MP4 (sin Chrome ni disco persistente): generá la píldora con `pnpm pildoras` en un equipo con disco y subí el MP4 (ADR 0031)" : null;
+
 export const renderizarMp4: Renderizador = async (html, id) => {
+  const no = renderNoDisponible();
+  if (no) throw new Error(no);
   if (!/^[\w-]{1,80}$/.test(id)) throw new Error(`id de píldora inválido: ${id}`);
   const dir = await mkdtemp(join(tmpdir(), "pildora-"));
   try {
