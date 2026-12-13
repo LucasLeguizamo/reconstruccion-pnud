@@ -152,6 +152,33 @@ await dialogo.getByRole("button", { name: /Firmar y asignar/ }).click();
 hechos.segunda_firma_ok = await aviso();
 await foto("segunda-firma-aprobada");
 
+// ── 4b. Del histórico a la compuerta (S10, ADR 0026): ARQHOSP SAS, contratista real de SECOP con un contrato CRITICO ──
+await volverCuadre();
+await asignar("ALB", "10000000", /ARQHOSP/);
+const dlgS10 = p.getByRole("dialog");
+await dlgS10.waitFor({ timeout: 15_000 }).catch(async (e) => { await p.screenshot({ path: resolve(OUT, "error.png") }); throw e; });
+await asentar(1200);
+hechos.s10_pide = (await dlgS10.innerText()).replace(/\s+/g, " ").trim();
+await foto("s10-pide");
+await elegir(dlgS10.getByRole("combobox"), /Aprobador|aprob/i);
+await dlgS10.locator("input[type=password]").fill(PIN);
+await asentar(300);
+await foto("s10-firmando");
+await dlgS10.getByRole("button", { name: /Firmar y asignar/ }).click();
+hechos.s10_ok = await aviso();
+await foto("s10-aprobada");
+hechos.s10_rechazo = (await ch(`SELECT regla, motivo FROM eventos_libro WHERE emergencia_id = {e:String} AND tipo = 'RECHAZO' AND regla = 'S10' ORDER BY ts DESC LIMIT 1`, { e: E }))[0];
+hechos.s10_gate = (await ch(readFileSync(resolve(import.meta.dirname, "../db/queries/45_gate_historial.sql"), "utf8").replace(/;\s*$/, ""), { emergencia_id: E }))[0];
+await p.goto(`${BASE}/auditoria`); await asentar(1800);
+{
+  const t = p.getByText("Del histórico a la compuerta (S10)").first();
+  await t.waitFor();
+  await t.evaluate((el) => el.scrollIntoView({ block: "start" }));
+  await p.evaluate(() => scrollBy(0, -24));
+  await asentar(500);
+  await foto("s10-auditoria");
+}
+
 // ── 5. Recorte de 400 M: los topes se recalculan, nada se cancela ─────────────────────────────────────────
 await volverCuadre();
 hechos.cuadre_antes_recorte = await cuadre();
@@ -160,6 +187,16 @@ await asentar(1100);
 await p.locator("form", { hasText: /Cambiar el total/ }).getByRole("textbox").nth(1).fill("El cooperante retira su compromiso");
 await foto("recorte-antes");
 await deslizar();
+// Consumir la reserva exige segunda firma (PARAMETROS §2): aprob1 firma en el diálogo.
+const dlgRe = p.getByRole("dialog");
+await dlgRe.waitFor({ timeout: 8000 }).catch(async (e) => { await p.screenshot({ path: resolve(OUT, "error.png") }); throw e; });
+await asentar(1200);
+hechos.recorte_pide = (await dlgRe.innerText()).replace(/\s+/g, " ").trim();
+await foto("recorte-pide-firma");
+await elegir(dlgRe.getByRole("combobox"), /Aprobador|aprob/i);
+await dlgRe.locator("input[type=password]").fill(PIN);
+await asentar(300);
+await dlgRe.getByRole("button", { name: /Firmar y registrar/ }).click();
 hechos.recorte = await aviso();
 await foto("recorte-aviso");
 await volverCuadre();

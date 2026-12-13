@@ -164,6 +164,22 @@ E.push({ id: "cupo", min: 5.5, fondo: "rojo",
     `tl.fromTo("#cp2",{x:-14},{x:0,duration:.5,ease:"elastic.out(1,.25)"},${(t + .5).toFixed(2)});`,
     rise("#cp3", t + 1.1), rise("#cp4", t + 2.0), rise("#cp5", t + 3.0, 40)].join("\n") }); }
 
+{ const pide = H.s10_pide as string, g = H.s10_gate as { contratistas_s10: number; contratistas_crisis: number };
+  const hist = pide.match(/historial: CO1\.PCCNTR\.\d+ [A-Z_]+ \d+(?: \([A-Z0-9, ]+\))?/)?.[0];
+  if (!hist) throw new Error(`S10: el diálogo no trae el motivo de historial: ${pide}`);
+E.push({ id: "historial", min: 9, fondo: "base",
+  voz: "El historial cuenta: un contrato crítico en SECOP pide segunda firma. Razón para revisar.",
+  html: `<div class="col" style="left:96px;top:96px;width:1728px">
+    <span class="chip" id="hi1" style="background:${NARANJA};color:#111">Segunda firma · S10 historial</span>
+    <h1 class="titulo" id="hi2" style="margin-top:20px">Del histórico a la compuerta</h1>
+    <p class="medio" id="hi3" style="margin-top:18px;color:#e9eef7">${esc(hist)}</p>
+    <div id="hi4" style="margin-top:28px;display:flex;justify-content:center;position:relative;height:560px">
+      <div id="hi5" style="position:absolute;left:30px;top:0">${recorte("s10-pide", 610, 235, 700, 610, 580, "border-radius:18px;box-shadow:0 20px 60px rgba(0,0,0,.5)")}</div>
+      <div id="hi6" style="position:absolute;left:640px;top:0">${recorte("s10-auditoria", 36, 24, 1740, 560, 1150, "border-radius:18px;box-shadow:0 20px 60px rgba(0,0,0,.5)")}</div></div>
+    <p class="cifra" id="hi7" style="position:absolute;right:0;top:0;text-align:right"><span class="naranja" id="hi8">0</span> de ${esc(g.contratistas_crisis)}</p></div>`,
+  anim: (t) => [pop("#hi1", t + .1), rise("#hi2", t + .3), rise("#hi3", t + .7), rise("#hi5", t + 1.2, 40), rise("#hi6", t + 4.2, 40), pop("#hi7", t + 4.6),
+    cuenta("#hi8", 0, Number(g.contratistas_s10), t + 4.8, 1.2, FM.ent)].join("\n") }); }
+
 { const a = fila(pre, "AGUA"), b = fila(pos, "AGUA"), s = fila(pos, "SAL");
 E.push({ id: "recorte", min: 6, fondo: "base",
   voz: "Retiran cuatrocientos millones: los topes se recalculan y Agua y Salud quedan sobregiradas.",
@@ -176,18 +192,6 @@ E.push({ id: "recorte", min: 6, fondo: "base",
         <span class="chip" style="background:${colorEstado.SOBREGIRADO}">SAL sobregiro ${mill(s.sobregiro)}</span></div></div>
     <div id="re4" style="margin-top:28px;display:flex;justify-content:center">${completa("rubros-tras-recorte", 1480, "border-radius:18px;box-shadow:0 20px 60px rgba(0,0,0,.5)")}</div></div>`,
   anim: (t) => [rise("#re1", t + .1), rise("#re2", t + .25), rise("#re4", t + .4, 40, .7), cuenta("#re3", total(pre), total(pos), t + 1.3, 1.6, FM.mill), pop("#re5", t + 3.4)].join("\n") }); }
-
-{ const b = fila(pos, "AGUA"), a = fila(adi, "AGUA");
-E.push({ id: "adicion", min: 4, fondo: "base",
-  voz: "Un aporte verificado y con segunda firma, sí.",
-  html: `<div class="col" style="left:96px;top:96px;width:1728px">
-    <div class="fila" style="justify-content:space-between;align-items:flex-end">
-      <div><p class="kicker" id="ad1">Adición de ${mill(adicionMonto)} · AGUA tope ${mill(b.tope)} → ${mill(a.tope)}</p>
-      <h1 class="titulo" id="ad2">Total vigente <span id="ad3">${mill(total(pos))}</span></h1></div>
-      <div class="fila" style="gap:20px" id="ad5">
-        <span class="chip" style="background:${colorEstado[a.estado]};color:#111">AGUA ${fila(pos, "AGUA").estado} → ${a.estado}</span></div></div>
-    <div id="ad4" style="margin-top:28px;display:flex;justify-content:center">${completa("rubros-tras-adicion", 1480, "border-radius:18px;box-shadow:0 20px 60px rgba(0,0,0,.5)")}</div></div>`,
-  anim: (t) => [rise("#ad1", t + .1), rise("#ad2", t + .25), rise("#ad4", t + .4, 40, .7), cuenta("#ad3", total(pos), total(adi), t + 1.0, 1.4, FM.mill), pop("#ad5", t + 2.2)].join("\n") }); }
 
 E.push(ataque("ac", "adicion_actor", "ACTOR", "Una adición inventada no reabre nada", "Un donante sin verificar no reabre nada.", 4.5));
 
@@ -203,15 +207,6 @@ function ataque(id: string, clave: string, regla: string, titular: string, voz: 
     anim: (t) => [pop(`#${id}1`, t + .1), rise(`#${id}2`, t + .3), rise(`#${id}3`, t + .8), grande ? pop(`#${id}4`, t + 1.5) : "", rise(`#${id}5`, t + 1.0, 40)].join("\n") };
 }
 E.push(ataque("i3", "pago_sin_recibido", "I3", "Sin recibido no hay pago", "Sin recibido no hay pago.", 4));
-{ const m = (H.recibido_ok.motivo as string);
-E.push({ id: "recibido", min: 4, fondo: "base",
-  voz: "El recibido es una constancia registrada.",
-  html: `<div class="col" style="left:96px;top:110px;width:1728px">
-    <p class="kicker" id="rb1">Ciclo factura → recibido → pago · receptor1</p>
-    <h1 class="titulo verde" id="rb2">Recibido registrado: ${esc((m.match(/causa \$[\d.]+/) ?? ["constancia"])[0])}</h1>
-    <div id="rb3" style="margin-top:26px;display:flex;justify-content:center">${completa("recibido-formulario", 1300, "border-radius:18px;box-shadow:0 20px 60px rgba(0,0,0,.5)")}</div></div>`,
-  anim: (t) => [rise("#rb1", t + .1), rise("#rb2", t + .3), rise("#rb3", t + .8, 40, .7)].join("\n") }); }
-
 E.push(ataque("d1", "duplicado_D1", "D1", "El mismo CUFE no entra dos veces", "El mismo CUFE no entra dos veces.", 4.5));
 E.push(ataque("sp", "pago_sobreprecio", "SOBREPRECIO", "Pago retenido antes del giro",
   `Sobreprecio: pago retenido antes del giro.`, 5, mSobre ? { valor: `+${mSobre[3]} %`, pie: `${mSobre[1]} contra techo ${mSobre[2]}` } : undefined));
@@ -318,7 +313,7 @@ const html = `<!doctype html>
   .medio { font-size:42px; font-weight:600; line-height:1.25; }
   .mini { font-size:26px; font-weight:600; color:#9fb4cf; display:block; }
   .cifra { font-size:64px; font-weight:800; display:block; line-height:1.1; }
-  .rojo { color:${ROJO}; } .verde { color:${VERDE}; }
+  .naranja { color:${NARANJA}; } .rojo { color:${ROJO}; } .verde { color:${VERDE}; }
   .fila { display:flex; gap:56px; }
   .tarjeta { background:rgba(255,255,255,.07); border:2px solid rgba(255,255,255,.18); border-radius:26px; padding:34px 44px; }
   .chip { white-space:nowrap; display:inline-block; font-size:30px; font-weight:800; padding:10px 24px; border-radius:999px; color:#fff; }
