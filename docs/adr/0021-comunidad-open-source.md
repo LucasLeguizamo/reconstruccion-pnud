@@ -1,6 +1,6 @@
 # ADR-0021: Licencia MIT y una base de colaboración pública verificable
 
-**Estado**: Aceptada
+**Estado**: Aceptada; selección de Lucide y excepciones de antigüedad actualizadas por [0022](0022-actualizaciones-dependencias.md)
 **Fecha**: 2026-12-12
 **Relacionadas**: [0017](0017-pnpm.md), [0019](0019-indexacion-publica.md), [PARAMETROS §24](../PARAMETROS.md#24-mantenimiento-open-source)
 

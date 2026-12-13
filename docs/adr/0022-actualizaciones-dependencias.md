@@ -3,6 +3,7 @@
 **Estado**: Aceptada
 **Fecha**: 2026-12-13
 **Reemplaza parcialmente**: [0017](0017-pnpm.md), únicamente su congelamiento inicial de versiones. Se conservan pnpm, proyectos independientes, lockfiles y ausencia de hoisting.
+**Actualiza parcialmente**: [0021](0021-comunidad-open-source.md), únicamente la selección de Lucide y la ausencia inicial de excepciones de antigüedad; las excepciones exactas se deciden aquí y se documentan en PARAMETROS.
 **Relacionadas**: [0021](0021-comunidad-open-source.md), [PARAMETROS §24](../PARAMETROS.md#24-mantenimiento-open-source).
 
 ## Contexto
