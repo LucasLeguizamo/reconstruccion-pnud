@@ -1,0 +1,38 @@
+# Pitch de 3 minutos y preguntas del jurado
+
+El video de entrega (60–90 s) está en [`video/`](../video/) y sigue [SPEC §6](SPEC.md). Este documento es el guion hablado de 3 minutos para la defensa en vivo (demo completa en [PLAN §4](PLAN.md)) y las respuestas cortas a lo que el jurado va a preguntar. Toda cifra sale de una escena de `db/escena.sh`; si se cambian parámetros, hay que recalcular.
+
+## Guion de 3 minutos
+
+| Min | Qué se dice | Qué se ve (quién hace clic) | Criterio |
+|---|---|---|---|
+| 0:00–0:20 | «En una emergencia el sobrecosto se ve cuando la plata ya se giró. Una carpa a $1.850.000 con techo de $980.000 se descubre en una auditoría, no antes del pago.» | Cuadre de la escena, 6 rubros. | Impacto |
+| 0:20–0:35 | «El reto pregunta cómo reconstruir sin perder el control. Nuestra respuesta, en una frase: ningún peso sale sin pasar la compuerta.» | Cuadre: AGUA en rojo (100 %), SAL en naranja (95 %). | Innovación |
+| 0:35–1:05 | «Cada tope es un porcentaje del total vigente, y el total cambia con cada compromiso. Diez millones a Albergue: hay cupo, el proveedor está validado, pasa y la barra sube.» | `coord1` asigna 10 M a ALB; la barra pasa de 81,5 % a 83,5 %. | Técnica |
+| 1:05–1:35 | «Treinta millones a Agua: bloqueado, y el rechazo queda en el libro con su motivo y su número. Nadie pasa del 10 % del tope en una asignación. Cerca del tope se exigen dos firmas distintas.» | `coord1` asigna 30 M a AGUA (CUPO), 60 M a ALB (MONTO_MAX), 10 M a SAL (segunda firma de `aprob1`). | Técnica, auditoría |
+| 1:35–2:05 | «Un cooperante retira 400 millones. Los topes se recalculan al instante, la reserva absorbe primero, Agua y Salud quedan sobregiradas: nada se cancela, pero no pueden asignar más. Una adición de 500 millones las reabre sola.» | Recorte y adición con la barra deslizante; tarjetas antes y después. | Recálculo |
+| 2:05–2:35 | «Una factura sana con recibido se paga. Sin recibido, no. El mismo CUFE no entra dos veces. Carpas a +89 % sobre el techo: pago retenido antes del giro. Y quien recibió no puede pagar.» | `/factura`: FE-1001 paga; FE-1100 (I3), CUFE repetido (D1), FE-1090 (SOBREPRECIO), FE-1200 con `pagador1` (R1). | Impacto |
+| 2:35–2:50 | «Seis solicitudes detenidas por 144 millones, cada una con quién y por qué. El libro es completo en ClickHouse: reconstruimos el cuadre a la fecha anterior al recorte con una consulta.» | Panel «Lo que el sistema detuvo»; `db/queries/02_cuadre_a_fecha.sql`. | ClickHouse |
+| 2:50–3:00 | «Todo es público por API y en píldoras de video. Siguiente paso: lock distribuido e integración real con DIAN y RUES.» | `/api/v1/.../cuadre`, `/pildoras`. | Viabilidad |
+
+## Preguntas probables
+
+**¿Quién puede saltarse el bloqueo?**
+Nadie con un clic. Un rubro bloqueado o sobregirado no recibe asignaciones nuevas. Las salidas son tres y todas quedan en el libro con firmas: mover peso entre rubros, liberar saldo de una asignación o aceptar el sobregiro con dos firmas (`aprobaciones_sobregiro`, PARAMETROS §2). Cada acción revisa el rol en el servidor, y quien solicita no puede firmarse a sí mismo. Un intento sin rol también se registra (R1).
+
+**¿Por qué ClickHouse?**
+Porque el libro es append-only y completo: más de 60 eventos en la escena de grabación, rechazos incluidos, sin UPDATE ni DELETE. Eso da el cuadre a cualquier fecha con una consulta (`02_cuadre_a_fecha.sql`), vistas materializadas para el cuadre actual y alertas (duplicados, sobreprecio) como SQL sobre datos públicos de SECOP. Un tablero de lo ejecutado no puede impedir nada; la regla de cupo sí, y necesita el libro entero para decidir.
+
+**¿Qué pasa si dos personas asignan a la vez?**
+Se serializan en una cola por emergencia dentro del proceso de la compuerta; el test de concurrencia lanza 50 asignaciones simultáneas al mismo rubro y nunca supera el tope (SPEC §2). Límite honesto: la cola está en memoria y vale para un solo proceso Node. En producción hace falta un lock distribuido (ClickHouse Keeper o un Postgres pequeño dueño del cupo); es nuestro siguiente paso y no lo escondemos.
+
+**¿Cómo sabe que el precio es alto?**
+Compara contra el precio techo vigente del catálogo, cargado con responsable, soporte y vigencia (PARAMETROS §4). Si `precio / techo` supera `sobreprecio_alerta` se paga con alerta; si supera `sobreprecio_bloqueo` (×1,5) el pago se rechaza y se retiene. En la demo: $1.850.000 contra $980.000, +89 %. La alerta siempre dice la regla, el número y el umbral; no hay puntajes opacos. Sin techo vigente no se retiene (`SIN_REFERENCIA`) y pasa a revisión humana. La mediana local y SECOP solo alertan, no bloquean.
+
+**¿Y un falso positivo?**
+El costo de un falso positivo es una demora, no una pérdida: lo que se retiene es el giro, la factura queda aceptada y la retención dice «hasta resolución autorizada». La decisión final es humana, con rol, y queda en el libro. Cada rechazo muestra su regla y su cifra para que quien revisa pueda refutarla, y el techo es un límite de política con responsable, no una opinión del modelo. Los umbrales viven en PARAMETROS y los cambios son auditables. Lo que aún no está: el flujo completo de resolución de alertas con su propio evento en el libro, que está en desarrollo; no lo mostramos en el video.
+
+## Lo que no mostramos en el video, por honestidad
+
+- Píldoras de video: la página y la API existen, pero la generación llama a Claude y necesita credencial; en la grabación no había ninguna aprobada.
+- Validación real de proveedores con Croma (RUES/SECOP): existe, cuesta créditos, y no entra en los 90 s.
