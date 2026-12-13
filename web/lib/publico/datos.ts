@@ -244,15 +244,20 @@ export async function auditoriaContratos(sp: URLSearchParams) {
   if (!NIVELES.includes(nivel)) throw new ErrorApi(400, `nivel debe ser uno de ${NIVELES.filter(Boolean).join(", ")}`);
   const regla = texto(sp, "regla").toUpperCase();
   if (regla && !/^A\d{1,2}$/.test(regla)) throw new ErrorApi(400, "regla debe tener la forma A<n>");
-  const [embudo, filas] = await Promise.all([
+  const [embudo, corrida, filas] = await Promise.all([
     leer(sql("35_embudo_auditoria.sql")),
+    // Última corrida y créditos de Croma gastados en la auditoría de contratistas (ledger croma_llamadas, emergencia 'auditoria').
+    leer(`SELECT corrida_id, ts, contratos, hallazgos, version_parametros,
+                 (SELECT sum(creditos) FROM croma_llamadas WHERE emergencia_id = 'auditoria') AS creditos_croma
+          FROM auditoria_corridas ORDER BY ts DESC LIMIT 1`),
     leer(`SELECT * FROM v_score_contrato WHERE ({periodo:String} = '' OR periodo = {periodo:String})
             AND ({nivel:String} = '' OR nivel = {nivel:String})
             AND ({regla:String} = '' OR has(reglas, {regla:String}))
           ORDER BY score DESC, valor DESC, id_contrato LIMIT {limite:UInt32} OFFSET {offset:UInt32}`,
       { periodo, nivel, regla, limite: pg.limite + 1, offset: pg.offset }),
   ]);
-  return { periodo: periodo || null, nivel: nivel || null, regla: regla || null, embudo: proyectar("embudo_auditoria", embudo), pagina: pg.pagina, limite: pg.limite,
+  return { periodo: periodo || null, nivel: nivel || null, regla: regla || null, corrida: proyectar("corrida_auditoria", corrida)[0] ?? null,
+    embudo: proyectar("embudo_auditoria", embudo), pagina: pg.pagina, limite: pg.limite,
     hay_mas: filas.length > pg.limite, datos: proyectar("score_contrato", filas.slice(0, pg.limite).map(sinPersona)) };
 }
 
@@ -268,10 +273,18 @@ export async function auditoriaContrato(id: string) {
 export async function auditoriaReglas(sp: URLSearchParams) {
   const periodo = texto(sp, "periodo").toUpperCase();
   if (!PERIODOS.includes(periodo)) throw new ErrorApi(400, `periodo debe ser uno de ${PERIODOS.filter(Boolean).join(", ")}`);
+  // nombre_regla y base_legal vienen de PARAMETROS §21 (aud_nombre_A<n>, aud_base_legal_A<n>). evaluados_croma: contratos del
+  // periodo cuyo contratista se verificó con Croma; solo las reglas CONTRATISTA dependen de eso.
   const filas = await leer(`
-    SELECT h.regla AS regla, any(h.tipo_regla) AS tipo_regla, any(h.aplicacion) AS aplicacion, toString(max(h.severidad)) AS severidad,
+    WITH (SELECT CAST((groupArray(clave), groupArray(valor_txt)), 'Map(String, String)')
+          FROM parametros_vigentes(emergencia_id = 'auditoria', a_fecha = now64(3))) AS pt,
+         (SELECT count() FROM v_score_contrato WHERE ({periodo:String} = '' OR periodo = {periodo:String})) AS universo,
+         (SELECT countIf(cobertura_contratista = 'AUDITADO') FROM v_score_contrato WHERE ({periodo:String} = '' OR periodo = {periodo:String})) AS auditados
+    SELECT h.regla AS regla, pt[concat('aud_nombre_', h.regla)] AS nombre_regla, pt[concat('aud_base_legal_', h.regla)] AS base_legal,
+           any(h.tipo_regla) AS tipo_regla, any(h.aplicacion) AS aplicacion, toString(max(h.severidad)) AS severidad,
            uniqExact(h.id_contrato) AS contratos, uniqExactIf(h.id_contrato, h.puntos > 0) AS con_puntos,
-           uniqExactIf(h.id_contrato, h.puntos = 0 AND h.puntos_ordinario > 0) AS exceptuados, max(h.puntos_ordinario) AS puntos_max
+           uniqExactIf(h.id_contrato, h.puntos = 0 AND h.puntos_ordinario > 0) AS exceptuados, max(h.puntos_ordinario) AS puntos_max,
+           if(any(h.tipo_regla) = 'CONTRATISTA', auditados, universo) AS evaluados, universo
     FROM hallazgos_contrato AS h
     INNER JOIN (SELECT id_contrato FROM v_score_contrato WHERE {periodo:String} = '' OR periodo = {periodo:String}) AS k USING (id_contrato)
     WHERE h.corrida_id = (SELECT argMax(corrida_id, ts) FROM auditoria_corridas)

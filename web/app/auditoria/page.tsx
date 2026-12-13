@@ -56,6 +56,9 @@ async function Contenido({ searchParams }: { searchParams: Promise<SP> }) {
   const link = (c: Partial<typeof f>) => "?" + new URLSearchParams(Object.entries({ ...f, pagina: "", id: "", ...c }).filter(([k, v]) => v || k === "periodo")).toString();
   const embudo = res.embudo as { etapa: string; contratos: string }[];
   const tope = Math.max(...embudo.map((e) => Number(e.contratos)), 1);
+  const contraste = (e: { etapa: string }) => /^(se habria marcado|de ellos|con el regimen correcto)/.test(e.etapa);
+  const corrida = res.corrida as Fila | null;
+  const nombres = Object.fromEntries((reglas as Fila[]).map((r) => [String(r.regla), String(r.nombre_regla ?? "")]));
 
   return (
     <>
@@ -63,10 +66,15 @@ async function Contenido({ searchParams }: { searchParams: Promise<SP> }) {
         <Card>
           <CardHeader>
             <CardTitle>Embudo: de la ingesta al hallazgo</CardTitle>
-            <CardDescription>Última corrida de db/auditoria/correr.sh</CardDescription>
+            <CardDescription>
+              {corrida
+                ? <>Corrida <span className="font-mono">{String(corrida.corrida_id)}</span> del {new Date(String(corrida.ts).replace(" ", "T") + "Z").toLocaleString("es-CO", { timeZone: "America/Bogota" })} ·{" "}
+                    {n(corrida.creditos_croma)} créditos de Croma gastados en verificar contratistas</>
+                : "Sin corridas de db/auditoria/correr.sh"}
+            </CardDescription>
           </CardHeader>
           <CardContent className="space-y-2">
-            {embudo.filter((e) => !e.etapa.startsWith("analisis") && !e.etapa.startsWith("de ellos") && !e.etapa.startsWith("regla correcta")).map((e) => (
+            {embudo.filter((e) => !contraste(e)).map((e) => (
               <div key={e.etapa}>
                 <div className="flex justify-between text-sm"><span>{e.etapa}</span><span className="font-mono tabular-nums">{n(e.contratos)}</span></div>
                 <div className="h-2 rounded bg-muted"><div className="h-2 rounded bg-foreground" style={{ width: `${Math.max(0.5, (100 * Number(e.contratos)) / tope)}%` }} /></div>
@@ -76,13 +84,16 @@ async function Contenido({ searchParams }: { searchParams: Promise<SP> }) {
         </Card>
         <Card>
           <CardHeader>
-            <CardTitle>La trampa: análisis ingenuo vs régimen correcto</CardTitle>
-            <CardDescription>Contratos de la crisis. Ingenuo = aplicar el procedimiento de la Ley 80 como en tiempos normales.</CardDescription>
+            <CardTitle>Nivel MEDIO o más: análisis ingenuo vs régimen correcto</CardTitle>
+            <CardDescription>
+              Contratos de la crisis. Ingenuo = aplicar el procedimiento de la Ley 80 como en tiempos normales: lo que se habría
+              marcado en régimen ordinario. Ningún nivel es prueba de un incumplimiento; es la prioridad de revisión.
+            </CardDescription>
           </CardHeader>
           <CardContent>
             <Table>
               <TableBody>
-                {embudo.filter((e) => e.etapa.startsWith("analisis") || e.etapa.startsWith("de ellos") || e.etapa.startsWith("regla correcta")).map((e) => (
+                {embudo.filter(contraste).map((e) => (
                   <TableRow key={e.etapa}>
                     <TableCell className="whitespace-normal">{e.etapa}</TableCell>
                     <TableCell className="text-right font-mono text-lg tabular-nums">{n(e.contratos)}</TableCell>
@@ -110,8 +121,8 @@ async function Contenido({ searchParams }: { searchParams: Promise<SP> }) {
         <Table>
           <TableHeader>
             <TableRow>
-              <TableHead>Regla</TableHead><TableHead>Tipo</TableHead><TableHead>Aplicación</TableHead><TableHead>Severidad</TableHead>
-              <TableHead className="text-right">Contratos</TableHead><TableHead className="text-right">Suman puntos</TableHead>
+              <TableHead>Regla</TableHead><TableHead>Qué mide y base legal</TableHead><TableHead>Tipo</TableHead><TableHead>Aplicación</TableHead>
+              <TableHead>Severidad</TableHead><TableHead className="text-right">Contratos</TableHead><TableHead className="text-right">Suman puntos</TableHead>
               <TableHead className="text-right">Exceptuados por régimen</TableHead><TableHead className="text-right">Puntos</TableHead>
             </TableRow>
           </TableHeader>
@@ -119,6 +130,11 @@ async function Contenido({ searchParams }: { searchParams: Promise<SP> }) {
             {(reglas as Fila[]).map((r) => (
               <TableRow key={String(r.regla)} data-state={f.regla === r.regla ? "selected" : undefined}>
                 <TableCell><Link className="font-mono underline-offset-4 hover:underline" href={link({ periodo: f.periodo, nivel: f.nivel, regla: String(r.regla) })}>{String(r.regla)}</Link></TableCell>
+                <TableCell className="max-w-md whitespace-normal">
+                  <div className="font-medium">{String(r.nombre_regla)}</div>
+                  <div className="text-xs text-muted-foreground">{String(r.base_legal)}</div>
+                  {r.tipo_regla === "CONTRATISTA" && <div className="text-xs text-muted-foreground">evaluados con Croma: {n(r.evaluados)} de {n(r.universo)}</div>}
+                </TableCell>
                 <TableCell>{TIPO[String(r.tipo_regla)] ?? String(r.tipo_regla)}</TableCell>
                 <TableCell>{r.aplicacion === "CONDICIONADA" ? "Indicador" : "Aplica"}</TableCell>
                 <TableCell><Badge variant={tono(String(r.severidad))}>{String(r.severidad)}</Badge></TableCell>
@@ -130,9 +146,13 @@ async function Contenido({ searchParams }: { searchParams: Promise<SP> }) {
             ))}
           </TableBody>
         </Table>
+        <p className="mt-2 max-w-3xl text-sm text-muted-foreground">
+          Las reglas de contratista solo se evalúan para los contratistas verificados con Croma. Un contrato sin verificar
+          (<span className="font-mono">NO_AUDITADO</span>) no es un contrato limpio: esas reglas no se corrieron.
+        </p>
       </section>
 
-      {detalle && <Detalle c={detalle} cerrar={link({ periodo: f.periodo, nivel: f.nivel, regla: f.regla, pagina: f.pagina })} />}
+      {detalle && <Detalle c={detalle} nombres={nombres} cerrar={link({ periodo: f.periodo, nivel: f.nivel, regla: f.regla, pagina: f.pagina })} />}
 
       <section>
         <h2 className="mb-2 text-xl font-semibold">Contratos por score</h2>
@@ -141,7 +161,7 @@ async function Contenido({ searchParams }: { searchParams: Promise<SP> }) {
             <TableRow>
               <TableHead className="text-right">Score</TableHead><TableHead>Nivel</TableHead><TableHead>Contrato</TableHead>
               <TableHead>Entidad</TableHead><TableHead>Contratista</TableHead><TableHead className="text-right">Valor</TableHead>
-              <TableHead>Régimen</TableHead><TableHead>Reglas</TableHead>
+              <TableHead>Régimen</TableHead><TableHead>Contratista</TableHead><TableHead>Reglas que suman</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
@@ -154,7 +174,8 @@ async function Contenido({ searchParams }: { searchParams: Promise<SP> }) {
                 <TableCell className="max-w-56 truncate" title={String(c.proveedor)}>{String(c.proveedor)}{c.nit_proveedor ? ` · ${c.nit_proveedor}` : ""}</TableCell>
                 <TableCell className="text-right font-mono tabular-nums">{cop(c.valor)}</TableCell>
                 <TableCell className="text-xs">{String(c.regimen).replaceAll("_", " ").toLowerCase()}</TableCell>
-                <TableCell className="font-mono text-xs">{(c.reglas as string[]).join(" ")}</TableCell>
+                <TableCell><Cobertura v={c.cobertura_contratista} /></TableCell>
+                <TableCell className="font-mono text-xs">{(c.reglas as string[]).map((r) => <span key={r} title={nombres[r]} className="mr-1">{r}</span>)}</TableCell>
               </TableRow>
             ))}
           </TableBody>
@@ -170,7 +191,16 @@ async function Contenido({ searchParams }: { searchParams: Promise<SP> }) {
   );
 }
 
-function Detalle({ c, cerrar }: { c: Fila; cerrar: string }) {
+function Cobertura({ v }: { v: unknown }) {
+  return v === "AUDITADO"
+    ? <Badge variant="secondary" title="Contratista verificado con Croma (RUES, SECOP, Supersociedades)">verificado en Croma</Badge>
+    : <Badge variant="outline" title="Las reglas de contratista no se evaluaron: no significa que esté limpio">sin verificar</Badge>;
+}
+
+// Por qué un hallazgo quedó en 0 puntos: el régimen exceptúa el procedimiento, o la regla es informativa / repite otro hecho.
+const motivoCero = (h: Hallazgo) => (Number(h.puntos_ordinario) > 0 ? "exceptuada por el régimen" : h.condicion.includes("mismo hecho") ? "mismo hecho que A19" : "informativa");
+
+function Detalle({ c, cerrar, nombres }: { c: Fila; cerrar: string; nombres: Record<string, string> }) {
   const des = c.desglose as Hallazgo[];
   const suma = des.reduce((s, h) => s + Number(h.puntos), 0);
   return (
@@ -184,11 +214,17 @@ function Detalle({ c, cerrar }: { c: Fila; cerrar: string }) {
         </CardTitle>
         <CardDescription>
           {String(c.entidad)} · {String(c.proveedor)}{c.nit_proveedor ? ` (NIT ${c.nit_proveedor})` : ""} · {cop(c.valor)} ·{" "}
-          {String(c.regimen).replaceAll("_", " ").toLowerCase()} ·{" "}
+          {String(c.regimen).replaceAll("_", " ").toLowerCase()} · <Cobertura v={c.cobertura_contratista} /> ·{" "}
           {c.url ? <a className="underline" href={String(c.url)} target="_blank" rel="noreferrer">ver en SECOP II</a> : "sin enlace"}
         </CardDescription>
       </CardHeader>
       <CardContent>
+        {c.cobertura_contratista !== "AUDITADO" && (
+          <p className="mb-3 text-sm text-muted-foreground">
+            Contratista sin verificar con Croma: las reglas de contratista (sanciones, matrícula, experiencia, patrimonio,
+            insolvencia) no se evaluaron. Sin verificar no significa limpio.
+          </p>
+        )}
         <Table>
           <TableHeader>
             <TableRow>
@@ -199,15 +235,20 @@ function Detalle({ c, cerrar }: { c: Fila; cerrar: string }) {
           </TableHeader>
           <TableBody>
             {des.map((h) => (
-              <TableRow key={h.regla}>
-                <TableCell className="font-mono">{h.regla}<div className="text-xs text-muted-foreground">{TIPO[h.tipo_regla] ?? h.tipo_regla}</div></TableCell>
+              <TableRow key={h.regla} className={Number(h.puntos) ? undefined : "text-muted-foreground"}>
+                <TableCell className="max-w-48 whitespace-normal">
+                  <span className="font-mono">{h.regla}</span> {nombres[h.regla]}
+                  <div className="text-xs text-muted-foreground">{TIPO[h.tipo_regla] ?? h.tipo_regla}</div>
+                </TableCell>
                 <TableCell><Badge variant={tono(h.severidad)}>{h.severidad}</Badge></TableCell>
                 <TableCell className="max-w-xl whitespace-normal">{h.condicion}</TableCell>
-                <TableCell className="text-right font-mono tabular-nums">{Number(h.valor_observado) ? `${n(h.valor_observado)} ${h.unidad}` : "—"}</TableCell>
-                <TableCell className="text-right font-mono tabular-nums">{Number(h.umbral) ? `${n(h.umbral)} ${h.unidad}` : "—"}</TableCell>
+                <TableCell className="text-right font-mono tabular-nums">{h.unidad ? `${n(h.valor_observado)} ${h.unidad}` : "—"}</TableCell>
+                <TableCell className="text-right font-mono tabular-nums">{h.unidad && Number(h.umbral) ? `${n(h.umbral)} ${h.unidad}` : "—"}</TableCell>
                 <TableCell className="text-xs">{h.fuente}</TableCell>
                 <TableCell className="text-right font-mono tabular-nums">
-                  {Number(h.puntos)}{Number(h.puntos) !== Number(h.puntos_ordinario) && <div className="text-xs text-muted-foreground">ordinario: {Number(h.puntos_ordinario)}</div>}
+                  {Number(h.puntos)}
+                  {!Number(h.puntos) && <div className="text-xs">{motivoCero(h)}</div>}
+                  {Number(h.puntos) !== Number(h.puntos_ordinario) && <div className="text-xs text-muted-foreground">ordinario: {Number(h.puntos_ordinario)}</div>}
                 </TableCell>
               </TableRow>
             ))}
