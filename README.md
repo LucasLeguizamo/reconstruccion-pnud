@@ -1,10 +1,14 @@
 # Reconstrucción: control previo del gasto de emergencias con ClickHouse
 
-Proyecto de código público del hackathon PNUD × ClickHouse para el control previo del gasto de emergencias en Colombia. Incluye cupos por rubro, un libro auditable de movimientos y observación de contratos de urgencia manifiesta publicados en SECOP II. La app usa Next.js y TypeScript; las reglas y consultas se ejecutan sobre ClickHouse.
+Proyecto open source bajo [licencia MIT](LICENSE) del hackathon PNUD × ClickHouse para el control previo del gasto de emergencias en Colombia. Incluye cupos por rubro, un libro auditable de movimientos y observación de contratos de urgencia manifiesta publicados en SECOP II. La app usa Next.js y TypeScript; las reglas y consultas se ejecutan sobre ClickHouse.
 
 **Estado:** prototipo de hackathon con datos de demo identificados como sintéticos. La observación externa genera indicadores para revisión; no declara fraude ni bloquea contratos de SECOP. La integración operativa con entidades está propuesta.
 
 **Explorar:** [instalación y demo](#cómo-correr-la-demo) · [arquitectura](docs/PLAN.md) · [reglas y parámetros](docs/PARAMETROS.md) · [API pública](web/public/llms.txt) · [SEO y publicación](docs/SEO.md) · [video de la demo](#video-de-la-demo).
+
+**Participar:** [contribuir y probar sin credenciales](CONTRIBUTING.md) · [pedir ayuda](SUPPORT.md) · [código de conducta](CODE_OF_CONDUCT.md) · [seguridad y reportes privados](SECURITY.md) · [mantenimiento y decisiones](GOVERNANCE.md) · [avisos de terceros](THIRD_PARTY_NOTICES.md).
+
+Se aceptan contribuciones de documentación, accesibilidad, pruebas y código. Los errores y propuestas se reciben en [GitHub Issues](https://github.com/LucasLeguizamo/reconstruccion-pnud/issues/new/choose). El soporte es de mejor esfuerzo, sin plazo garantizado. El nombre del hackathon no implica aval institucional ni que esta demo esté lista para producción.
 
 > **¿Cómo validar el gasto de una emergencia _antes_ de asignar los recursos, y no cuando el dinero ya se giró?**
 
@@ -42,7 +46,7 @@ La escena deja `AGUA` BLOQUEADO, `SAL` CRITICO, `ALB` ALERTA y `RES` con saldo, 
 | cambiar parámetros | `SUPERVISOR` |
 | aprobar o rechazar una píldora | `COMUNICACIONES` (`comunica1`; distinto de quien la generó) |
 
-En la web hoy existen asignar, adición/reducción y segunda firma; el resto del mapeo está en `web/lib/permisos.ts` (`ACCION_ROL`) para cuando tengan pantalla.
+El mapeo de acciones y permisos vive en `web/lib/permisos.ts` (`ACCION_ROL`); la autorización se verifica en el servidor, también en los flujos de factura, recibido y pago.
 
 ### Píldoras para la ciudadanía (ADR 0004)
 
@@ -69,7 +73,7 @@ Un **libro de compromisos** donde ningún peso sale sin pasar por una compuerta:
 
 **Enfoque híbrido:** descubrimos procesos y contratos públicos automáticamente; las entidades pueden aplicar el control previo desde nuestra app o mediante una API en sus sistemas. El modelo ayuda a extraer y comparar; las decisiones siguen reglas y evidencia. Ver [SPEC §1.2](docs/SPEC.md) y [marco de precios](docs/CONTROL_PRECIOS.md).
 
-**Decisión de IA:** incorporar Jev de TypeSafe AI para evaluaciones semánticas acotadas. El primer piloto será comparabilidad de precios en modo observación, con revisión humana. Arquitectura, contratos, persistencia y fases en [diseño de Jev](docs/JEV.md). Arnés de evaluación listo (`npm run jev:evaluar`); integración en la app pendiente.
+**Decisión de IA:** incorporar Jev de TypeSafe AI para evaluaciones semánticas acotadas. El primer piloto será comparabilidad de precios en modo observación, con revisión humana. Arquitectura, contratos, persistencia y fases en [diseño de Jev](docs/JEV.md). Arnés de evaluación listo (`pnpm jev:evaluar` desde `web/`); integración en la app pendiente.
 
 **Agentes del producto:** usar Eve de Vercel con Next.js para ejecutar el asistente de auditoría, especialistas y workflows. Roles, permisos, contratos y plan del MVP en [spec de agentes](docs/AGENTES.md). Jev conserva la evaluación semántica; el presupuesto sigue bajo reglas deterministas. Implementación pendiente.
 

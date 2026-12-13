@@ -23,6 +23,7 @@ Decisiones difíciles de revertir, con su contexto y las alternativas descartada
 | [0018](0018-fngrd-sismo-se-audita-por-transferencias.md) | La plata del FNGRD para el sismo se audita por transferencias, no por contratos | Aceptada | 2026-12-12 |
 | [0019](0019-indexacion-publica.md) | Vistas públicas indexables con origen explícito, canónicas y exclusión de rutas de operación | Aceptada | 2026-12-12 |
 | [0020](0020-system-one-dos-proveedores.md) | System One con dos proveedores: Jev para juicios cortos y SubQ para contexto largo | Aceptada | 2026-12-13 |
+| [0020](0020-comunidad-open-source.md) | Licencia MIT, contribución, convivencia y comprobaciones públicas sin secretos | Aceptada | 2026-12-12 |
 
 ## Cómo agregar una
 

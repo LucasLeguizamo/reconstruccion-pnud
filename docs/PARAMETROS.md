@@ -737,3 +737,17 @@ Configuración de presentación y despliegue, sin efecto sobre reglas de gasto n
 
 Indexación habilitada solo con `SITE_URL` no local y entorno de producción (`VERCEL_ENV=production` en Vercel; fuera de Vercel, `NODE_ENV=production`). Desarrollo, previews y despliegues sin dominio indican `noindex` y no publican URLs en el sitemap. Login, cola de borradores y respuestas de la API indican `noindex` también en producción. La API conserva su acceso público de solo lectura.
 
+## 24. Mantenimiento open source
+
+Configuración de desarrollo y automatización; no son filas de `parametros` ni reglas del gasto. Decisión en [ADR 0020](adr/0020-comunidad-open-source.md).
+
+| Parámetro | Valor | Uso |
+|---|---|---|
+| `desarrollo_node_major` | 26 | versión de Node.js usada en CI y en las pruebas TypeScript ejecutadas directamente con Node |
+| `desarrollo_pnpm` | 12.29.0 | versión fijada en `packageManager` de `web/` y `video/`, según ADR 0017 |
+| `ci_timeout_minutos` | 15 | máximo por trabajo de CI |
+| `dependabot_intervalo` | semanal | revisión de dependencias de web, video y GitHub Actions |
+| `dependabot_prs_abiertos_por_ecosistema` | 5 | límite de propuestas de actualización simultáneas por entrada de configuración |
+
+Las acciones de CI están fijadas por SHA en `.github/workflows/ci.yml`; Dependabot propone sus actualizaciones. CI usa permisos de lectura y no recibe secretos ni llama a servicios pagos. `test:unit` excluye los casos `en vivo:`; las pruebas de cola y SQL se conservan como integración separada. El mantenimiento no promete tiempos de respuesta ni fusión automática de actualizaciones.
+

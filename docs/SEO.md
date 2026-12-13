@@ -29,9 +29,9 @@ La imagen social se genera en `/opengraph-image` sin acceso a la base ni APIs ex
 
 ## Descubrimiento del repositorio
 
-El README explica propósito, tecnologías, estado y límites, y enlaza instalación, arquitectura y API. En GitHub, cuando haya dominio, completar la descripción y el enlace Website. Topics sugeridos: `clickhouse`, `nextjs`, `typescript`, `open-data`, `public-procurement`, `colombia`, `govtech`, `transparency`. No se modifican ajustes remotos desde esta tarea.
+El README explica propósito, tecnologías, estado y límites, y enlaza instalación, arquitectura y API. GitHub tiene configurados la descripción y los topics `clickhouse`, `nextjs`, `typescript`, `open-data`, `public-procurement`, `colombia`, `govtech` y `transparency`. Cuando haya dominio definitivo, completar el enlace Website.
 
-No se encontró una licencia propia en la raíz del repositorio. El titular debe elegirla antes de afirmar que terceros tienen permisos de uso, modificación y redistribución como software open source; el SEO y el JSON-LD no inventan esa licencia.
+El código propio se publica bajo [licencia MIT](../LICENSE), elegida por el titular. Los materiales externos conservan sus condiciones, descritas en [THIRD_PARTY_NOTICES](../THIRD_PARTY_NOTICES.md). La descripción y los topics de GitHub identifican propósito y tecnologías; el enlace Website sigue pendiente del dominio definitivo.
 
 ## Referencias
 
