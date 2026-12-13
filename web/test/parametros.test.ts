@@ -3,7 +3,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { AFLOJA, aflojamientos, explicarP1, grupo, noEditable, reglaAfloja, unidadVisible, validarCambios, type Vigente } from "../lib/parametros.ts";
+import { AFLOJA, SIN_DIRECCION, aflojamientos, explicarP1, grupo, noEditable, reglaAfloja, unidadVisible, validarCambios, type Vigente } from "../lib/parametros.ts";
 
 const v = (clave: string, valor_num: number, unidad: string, version_max = 1, valor_txt = ""): Vigente =>
   ({ clave, valor_num, valor_txt, unidad, version_max });
@@ -11,7 +11,7 @@ const VIGENTES: Vigente[] = [
   v("umbral_alerta", 0.8, "ratio", 3), v("umbral_critico", 0.95, "ratio"), v("umbral_bloqueo", 1, "ratio"),
   v("sobreprecio_alerta", 1.2, "ratio"), v("sobreprecio_bloqueo", 1.5, "ratio"), v("prima_emergencia", 1.1, "ratio"),
   v("z_alerta", 2, "z"), v("z_bloqueo", 3.5, "z"), v("score_alerta_min", 30, "puntos"), v("score_no_validado_min", 60, "puntos"),
-  v("aprobaciones_critico", 2, "firmas"), v("fracc_umbral_cop", 20000000, "COP"), v("dup_ventana_dias", 3, "dias"),
+  v("aprobaciones_critico", 2, "firmas"), v("fracc_umbral_cop", 20000000, "COP"), v("dup_ventana_dias", 7, "dias"),
   v("reserva_absorbe_reducciones_primero", 1, "bool"), v("s4_multiplo", 5, "veces"),
   v("peso_inicial_AGUA", 0.2, "ratio"), v("rubro_reserva", 0, "", 1, "RES"),
 ];
@@ -104,7 +104,7 @@ test("afloja: subir umbrales, montos, sobreprecio, z y score; bajar aprobaciones
 
 test("endurecer no pide firma: bajar umbrales y score, subir aprobaciones; claves sin dirección tampoco", () => {
   for (const c of [{ umbral_critico: 0.9 }, { sobreprecio_alerta: 1.1 }, { z_bloqueo: 3 }, { score_no_validado_min: 50 },
-    { aprobaciones_critico: 3 }, { umbral_alerta: 0.85 }, { dup_ventana_dias: 5 }, { umbral_critico: 0.95 }] as Record<string, number>[])
+    { aprobaciones_critico: 3 }, { umbral_alerta: 0.75 }, { dup_ventana_dias: 10 }, { umbral_critico: 0.95 }, { reserva_absorbe_reducciones_primero: 0 }] as Record<string, number>[])
     assert.deepEqual(af(c), [], JSON.stringify(c));
 });
 
@@ -119,7 +119,39 @@ test("afloja: dejar umbral_critico = umbral_bloqueo, aunque sea bajando el bloqu
 test("la tabla AFLOJA es la de PARAMETROS §16 (md y código dicen lo mismo)", () => {
   const md = readFileSync(new URL("../../docs/PARAMETROS.md", import.meta.url), "utf8");
   const seccion = md.split("### Qué afloja un control")[1]?.split(/\n#{2,3} /)[0] ?? "";
-  const filas = [...seccion.matchAll(/^\| `([a-z_*]+)` \| (sube|baja) \| (.+?) \|$/gm)].map((m) => ({ patron: m[1], afloja: m[2], porque: m[3] }));
+  const filas = [...seccion.matchAll(/^\| `([a-z0-9_*]+)` \| (sube|baja) \| (.+?) \|$/gm)].map((m) => ({ patron: m[1], afloja: m[2], porque: m[3] }));
   assert.ok(filas.length > 0, "no se encontró la tabla en §16");
   assert.deepEqual(filas, AFLOJA);
+  const sin = [...seccion.matchAll(/^\| `([a-z0-9_]+)` \| ([^|]+?) \|$/gm)].map((m) => ({ clave: m[1], porque: m[2] }));
+  assert.deepEqual(sin, SIN_DIRECCION);
+});
+
+// Auditoría (ADR 0008): ninguna clave sembrada y editable queda sin dirección decidida. Una clave nueva en la semilla
+// sin fila en AFLOJA o SIN_DIRECCION hace fallar este test: así no vuelve a pasar que subir dias_inscripcion_temprana,
+// tolerancia_cantidad o fracc_umbral_cop aflojara un control sin pedir firma.
+test("toda clave sembrada editable tiene dirección (AFLOJA) o está declarada sin dirección", () => {
+  const sql = readFileSync(new URL("../../db/schema.sql", import.meta.url), "utf8");
+  const semilla = sql.split("INSERT INTO parametros (")[1]?.split("WHERE clave NOT IN")[0] ?? "";
+  const claves = [...semilla.matchAll(/^\s*\('([a-z0-9_A-Z]+)', [^,]+, '([^']*)', '([^']*)'/gm)].map((m) => ({ clave: m[1], txt: m[2], unidad: m[3] }));
+  assert.ok(claves.length > 60, `semilla leída: ${claves.length} claves`);
+  const sinDecidir = claves.filter((k) => !noEditable(k.clave, k.unidad, k.txt) && !reglaAfloja(k.clave) && !SIN_DIRECCION.some((x) => x.clave === k.clave));
+  assert.deepEqual(sinDecidir.map((k) => k.clave), []);
+  const ambas = SIN_DIRECCION.filter((x) => reglaAfloja(x.clave));
+  assert.deepEqual(ambas, [], "una clave no puede estar en las dos tablas");
+  for (const x of SIN_DIRECCION) assert.ok(claves.some((k) => k.clave === x.clave), `${x.clave} de SIN_DIRECCION no está sembrada`);
+});
+
+test("las claves que el jurado encontró sin dirección ahora piden firma al aflojarse", () => {
+  const act = new Map([["dias_inscripcion_temprana", 30], ["tolerancia_cantidad", 0], ["fracc_umbral_cop", 20_000_000], ["s1_puntos", 30],
+    ["dup_tolerancia_precio", 0.01], ["dup_tolerancia_cantidad", 0.01]]);
+  const pide = (c: Record<string, number>) => aflojamientos(act, new Map(Object.entries(c)));
+  for (const c of [{ dias_inscripcion_temprana: 60 }, { tolerancia_cantidad: 0.1 }, { fracc_umbral_cop: 50_000_000 }, { s1_puntos: 10 },
+    { dup_tolerancia_precio: 0 }, { dup_tolerancia_cantidad: 0.005 }] as Record<string, number>[])
+    assert.equal(pide(c).length, 1, JSON.stringify(c));
+  assert.match(pide({ dias_inscripcion_temprana: 60 })[0], /^dias_inscripcion_temprana sube de 30 a 60/);
+  for (const c of [{ dias_inscripcion_temprana: 15 }, { tolerancia_cantidad: 0 }, { fracc_umbral_cop: 10_000_000 }, { dup_tolerancia_precio: 0.02 }] as Record<string, number>[])
+    assert.deepEqual(pide(c), [], JSON.stringify(c));
+  assert.equal(reglaAfloja("s7_puntos")?.afloja, "baja", "el comodín del medio (s*_puntos)");
+  assert.equal(reglaAfloja("score_alerta_min")?.afloja, "sube");
+  assert.equal(reglaAfloja("oc_concentracion_min_contratos")?.patron, "oc_concentracion_min_contratos", "patrón exacto, no prefijo");
 });

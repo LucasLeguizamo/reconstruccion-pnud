@@ -22,6 +22,7 @@ const NUM = ["umbral_alerta", "umbral_critico", "umbral_bloqueo", "aprobaciones_
   "aprobaciones_proveedor_alerta", "aprobaciones_sobregiro", "reserva_absorbe_reducciones_primero",
   "monto_max_temprano", "monto_max_tardio", "dias_inscripcion_temprana", "sobreprecio_alerta", "sobreprecio_bloqueo", "tolerancia_cantidad",
   "adicion_monto_segunda_firma", "aprobaciones_adicion", "dup_tolerancia_total", "dup_ventana_dias", "dup_similitud_items",
+  "dup_tolerancia_cantidad", "dup_tolerancia_precio",
   "fracc_ventana_dias", "aprobaciones_fraccionamiento", "aprobaciones_resolver_alerta"] as const;
 
 async function filas<T>(c: ClickHouseClient, query: string, query_params: Record<string, unknown>) {
@@ -31,7 +32,7 @@ async function filas<T>(c: ClickHouseClient, query: string, query_params: Record
 
 export async function leerEstado(c: ClickHouseClient, emergencia_id: string): Promise<Estado> {
   const p = { e: emergencia_id };
-  const [prm, emer, cuadre, pesos, sobregiros, asignaciones, facturas, actores, aportes] = await Promise.all([
+  const [prm, emer, cuadre, pesos, sobregiros, asignaciones, facturas, actores, aportes, aprobadores] = await Promise.all([
     filas<{ clave: string; v: number; t: string }>(c,
       `SELECT clave, toFloat64(argMax(valor_num, (emergencia_id != '*', vigente_desde, version))) AS v,
               argMax(valor_txt, (emergencia_id != '*', vigente_desde, version)) AS t
@@ -71,6 +72,10 @@ export async function leerEstado(c: ClickHouseClient, emergencia_id: string): Pr
     filas<{ id: string; ap: string }>(c,
       `SELECT actor_id AS id, sumIf(monto, tipo = 'ADICION') - sumIf(monto, tipo = 'REDUCCION') AS ap FROM eventos_libro
        WHERE emergencia_id = {e:String} AND actor_id != '' AND tipo IN ('ADICION', 'REDUCCION') GROUP BY actor_id`, p),
+    // Quién puede dar una segunda firma hoy (PARAMETROS §17): evaluar() rechaza con R1 la firma de cualquier otro.
+    filas<{ u: string }>(c,
+      `SELECT DISTINCT usuario_id AS u FROM roles_vigentes(a_fecha = now64(3))
+       WHERE rol = 'APROBADOR' AND emergencia_id IN ({e:String}, '*')`, p),
   ]);
   if (!emer.length) throw new Error(`emergencia ${emergencia_id} no existe`);
   const pv = Object.fromEntries(prm.map((r) => [r.clave, r]));
@@ -96,6 +101,7 @@ export async function leerEstado(c: ClickHouseClient, emergencia_id: string): Pr
     actores: Object.fromEntries(actores.map((x): [string, Actor] => [x.id, {
       id: x.id, estado: x.estado, compromiso_monto: Number(x.comp), aportado: Number(aportes.find((y) => y.id === x.id)?.ap ?? 0),
     }])),
+    aprobadores: aprobadores.map((x) => x.u),
     prm: { ...Object.fromEntries(NUM.map((k) => [k, pv[k].v])), rubro_reserva: pv.rubro_reserva.t } as Prm,
   };
 }

@@ -9,7 +9,9 @@ import { leerEstado, registrar, registrarRechazoAccion, type Pedido } from "../l
 import { pendienteDeResolver, sobregiro, tope } from "../lib/compuerta.ts";
 
 process.loadEnvFile(process.env.ENV_FILE ?? "../.env"); // ENV_FILE: worktrees sin .env propio
-const DB = "pnud_cola_test";
+// COLA_DB: otra base para correr en paralelo con otra sesión (cada corrida borra la suya al final).
+const DB = process.env.COLA_DB ?? "pnud_cola_test";
+if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(DB)) throw new Error(`COLA_DB inválida: ${DB}`);
 execFileSync("../db/apply.sh", [DB], { stdio: "ignore" });
 const c = cliente(DB);
 after(async () => { await c.command({ query: `DROP DATABASE IF EXISTS ${DB}` }); await c.close(); });
@@ -37,7 +39,7 @@ test("50 asignaciones simultáneas: pasan exactamente las que caben en el tope",
   // tope AGUA = 200 M, 10 M por asignación (= máximo temprano, 5 % del tope): caben exactamente 20.
   const pedidos: Pedido[] = Array.from({ length: 50 }, (_, i) => ({
     emergencia_id: E, tipo: "ASIGNACION", id: `a${i}`, rubro: "AGUA", monto: 10_000_000, proveedor_nit: "900",
-    usuario: "u1", aprobaciones: ["u2"], motivo: "carrotanques",
+    usuario: "u1", aprobaciones: ["aprob1"], motivo: "carrotanques",
   }));
   const r = await Promise.all(pedidos.map((p) => registrar(p, c)));
   assert.equal(r.filter((d) => d.aceptado).length, 20);
@@ -77,7 +79,14 @@ test("reserva y salidas del sobregiro releídas del libro: recorte → aceptar �
   // SAL al 95 % (dos firmas) en 4 asignaciones de 95 M (máximo temprano = 10 % de 400 M = 40 M → usar 38 M x 10).
   for (let i = 0; i < 10; i++)
     await ok({ tipo: "ASIGNACION", id: `r-s${i}`, rubro: "SAL", monto: 38_000_000, proveedor_nit: "900", usuario: "coord1", aprobaciones: ["aprob1"], motivo: "brigadas" });
-  await ok({ tipo: "REDUCCION", id: "r-red", monto: 400_000_000, usuario: "coord1", motivo: "retiro" });
+  // Consumir la reserva pide sus dos firmas (ADR 0008): sin aprob1 queda RECHAZO FIRMAS en el libro.
+  const sola = await registrar({ emergencia_id: R, tipo: "REDUCCION", id: "r-red0", monto: 400_000_000, usuario: "coord1", motivo: "retiro" }, c);
+  assert.equal(sola.regla, "FIRMAS");
+  assert.match(sola.motivo, /consume \$[\d.]+ de la reserva RES/);
+  // Firma de alguien sin rol APROBADOR en roles_vigentes (compras1): R1 desde la compuerta.
+  const sinRol = await registrar({ emergencia_id: R, tipo: "REDUCCION", id: "r-red1", monto: 400_000_000, usuario: "coord1", aprobaciones: ["compras1"], motivo: "retiro" }, c);
+  assert.equal(sinRol.regla, "R1");
+  await ok({ tipo: "REDUCCION", id: "r-red", monto: 400_000_000, usuario: "coord1", aprobaciones: ["aprob1"], motivo: "retiro" });
   let e = await leerEstado(c, R);
   assert.equal(e.pesos.RES, 0);
   assert.equal(e.pesos_base.RES, 50_000, "los pesos base se releen del detalle de la REPROGRAMACION");
@@ -153,6 +162,9 @@ test("ciclo de pago en la cola: misma factura dos veces a la vez → una sola pa
     reg({ tipo: "RESOLVER_ALERTA", id, alerta_id: spAl.id, resolucion: "RESUELTA", usuario: "compras2", aprobaciones, motivo });
   assert.equal((await resolver("res-0", [])).regla, "FIRMAS");
   assert.equal((await resolver("res-1", ["compras1"])).regla, "R1");
+  // Ataque C: quien cargó la factura (compras1) pide la resolución y la firma aprob1 → R1.
+  assert.equal((await reg({ tipo: "RESOLVER_ALERTA", id: "res-1b", alerta_id: spAl.id, resolucion: "RESUELTA", usuario: "compras1", aprobaciones: ["aprob1"],
+    motivo: "Cotización de emergencia con flete fluvial" })).regla, "R1");
   const res = await resolver("res-2", ["aprob1"]);
   assert.ok(res.aceptado, res.motivo);
   const [v] = await sql<{ estado: string; resuelta_por: string; n: string }>(
@@ -177,5 +189,5 @@ test("ciclo de pago en la cola: misma factura dos veces a la vez → una sola pa
   const inv = await (await c.query({ query: q13, query_params: { emergencia_id: F }, format: "JSONEachRow" })).json<{ invariante: string; ok: number; entidad: string }>();
   assert.deepEqual(inv.filter((r) => !r.ok), [], "13_integridad_libro en verde");
   const [rech] = await sql<{ n: string }>(`SELECT count() AS n FROM eventos_libro WHERE emergencia_id = '${F}' AND tipo = 'RECHAZO' AND factura_id != ''`);
-  assert.equal(Number(rech.n), 1 + 5 + 1 + 1 + 1 + 1 + 3, "cada rechazo (D1, 5 I2, I3, R1, SOBREPRECIO, PROVEEDOR y 3 resoluciones) del ciclo queda en el libro colgado de su factura");
+  assert.equal(Number(rech.n), 1 + 5 + 1 + 1 + 1 + 1 + 4, "cada rechazo (D1, 5 I2, I3, R1, SOBREPRECIO, PROVEEDOR y 4 resoluciones) del ciclo queda en el libro colgado de su factura");
 });

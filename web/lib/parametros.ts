@@ -143,28 +143,62 @@ export function validarCambios(vigentes: Vigente[], cambios: Cambio[], motivo: s
 export const explicarP1 = (errores: ErrorP1[]) => errores.map((e) => e.mensaje).join(" · ");
 
 // ── Relajar un control exige segunda firma (PARAMETROS §16 «Qué afloja un control») ───────────────────────────
-// Dirección en que cada clave AFLOJA el control. `patron` termina en `*` para un prefijo. Esta tabla es la de §16:
-// test/parametros.test.ts la compara con el md y falla si difieren.
+// Dirección en que cada clave AFLOJA el control. `patron` admite `*` (cualquier texto). Esta tabla es la de §16:
+// test/parametros.test.ts la compara con el md y exige que toda clave sembrada editable esté aquí o en SIN_DIRECCION.
 export type Afloja = { patron: string; afloja: "sube" | "baja"; porque: string };
 export const AFLOJA: Afloja[] = [
+  { patron: "umbral_alerta", afloja: "sube", porque: "más uso del rubro antes de avisar al coordinador" },
   { patron: "umbral_critico", afloja: "sube", porque: "más uso del rubro antes de exigir segunda aprobación" },
   { patron: "umbral_bloqueo", afloja: "sube", porque: "más uso del rubro antes de bloquear" },
   { patron: "monto_max_*", afloja: "sube", porque: "asignaciones más grandes por proveedor" },
+  { patron: "dias_inscripcion_temprana", afloja: "sube", porque: "más días con el máximo por asignación temprano (el mayor)" },
   { patron: "sobreprecio_*", afloja: "sube", porque: "más sobreprecio antes de alertar o retener" },
+  { patron: "prima_emergencia", afloja: "sube", porque: "referencia de precio más alta: más sobreprecio pasa" },
   { patron: "z_*", afloja: "sube", porque: "más desviación antes de alertar o retener" },
   { patron: "score_*", afloja: "sube", porque: "más riesgo de proveedor antes de alertar o rechazar" },
+  { patron: "s*_puntos", afloja: "baja", porque: "cada señal de riesgo suma menos al score del proveedor" },
+  { patron: "s1_dias", afloja: "baja", porque: "menos empresas cuentan como recién creadas (S1)" },
+  { patron: "s4_multiplo", afloja: "sube", porque: "monto pedido más grande antes de disparar S4" },
+  { patron: "s6_concentracion", afloja: "sube", porque: "más concentración del rubro antes de disparar S6" },
   { patron: "aprobaciones_*", afloja: "baja", porque: "menos firmas para operar" },
   { patron: "adicion_monto_segunda_firma", afloja: "sube", porque: "adiciones más grandes con una sola firma" },
   { patron: "dup_similitud_items", afloja: "sube", porque: "menos facturas casi duplicadas retenidas" },
-  { patron: "dup_tolerancia_total", afloja: "baja", porque: "menos facturas casi duplicadas retenidas" },
+  { patron: "dup_tolerancia_*", afloja: "baja", porque: "menos facturas casi duplicadas retenidas" },
   { patron: "dup_ventana_dias", afloja: "baja", porque: "menos facturas casi duplicadas retenidas" },
   { patron: "fracc_ventana_dias", afloja: "baja", porque: "menos asignaciones fraccionadas con segunda firma" },
+  { patron: "fracc_min_facturas", afloja: "sube", porque: "hacen falta más facturas para alertar fraccionamiento" },
+  { patron: "fracc_umbral_cop", afloja: "sube", porque: "más monto partido antes de alertar fraccionamiento" },
+  { patron: "fracc_banda_debajo", afloja: "baja", porque: "banda «justo por debajo» más angosta: menos facturas cuentan" },
+  { patron: "tolerancia_cantidad", afloja: "sube", porque: "faltantes más grandes en el recibido sin alerta" },
+  { patron: "dias_max_sin_soporte", afloja: "sube", porque: "más días sin constancia de recibido antes de alertar" },
+  { patron: "d6_ventana_dias", afloja: "baja", porque: "menos gasto duplicado entre actores detectado" },
+  { patron: "d6_tolerancia_necesidad", afloja: "sube", porque: "más cantidad sobre la necesidad antes de alertar" },
+  { patron: "ia_confianza_min_campo", afloja: "baja", porque: "menos campos extraídos van a revisión humana" },
+  { patron: "croma_cache_ttl_horas", afloja: "sube", porque: "datos de RUES y SECOP más viejos al validar (una sanción reciente tarda más en verse)" },
+  { patron: "croma_monto_controles_completos", afloja: "sube", porque: "menos proveedores con controles completos" },
+  { patron: "oc_fracc_ventana_dias", afloja: "baja", porque: "menos fraccionamiento detectado en contratos observados" },
+  { patron: "oc_fracc_min_contratos", afloja: "sube", porque: "hacen falta más contratos para alertar fraccionamiento" },
+  { patron: "oc_concentracion", afloja: "sube", porque: "más concentración antes de alertar" },
+  { patron: "oc_concentracion_min_contratos", afloja: "sube", porque: "menos entidades evaluadas por concentración" },
+  { patron: "oc_dup_ventana_dias", afloja: "baja", porque: "menos contratos duplicados detectados" },
+  { patron: "oc_dup_distancia_objeto", afloja: "baja", porque: "objetos tienen que ser más parecidos para alertar" },
+  { patron: "oc_monto_multiplo", afloja: "sube", porque: "más monto antes de alertar C4" },
+  { patron: "oc_monto_min_n", afloja: "sube", porque: "menos categorías con mediana para comparar" },
+  { patron: "oc_monto_severidad_alta", afloja: "sube", porque: "menos alertas C4 se muestran primero" },
+];
+// Claves editables que no aflojan ningún control en una dirección: cambiarlas no pide segunda firma. Misma tabla en §16.
+export const SIN_DIRECCION: { clave: string; porque: string }[] = [
+  { clave: "reserva_absorbe_reducciones_primero", porque: "decide cómo se reparte un recorte, no cuánto control hay; bajar el tope de la reserva exige aprobaciones_reserva con o sin la regla" },
+  { clave: "n_min_mediana_local", porque: "más bajo da referencias locales menos estables, más alto deja más ítems sin referencia (SIN_REFERENCIA retiene)" },
+  { clave: "ventana_referencia_meses", porque: "más ancha suma precios viejos, más angosta deja más ítems sin referencia" },
+  { clave: "croma_creditos_tope_demo", porque: "límite de gasto en Croma, no un control" },
+  { clave: "croma_per_page", porque: "paginación" },
 ];
 // Y además, sin importar la dirección: un cambio que deja umbral_critico = umbral_bloqueo (desaparece el tramo CRITICO).
 export const IGUALDAD_AFLOJA = { a: "umbral_critico", b: "umbral_bloqueo" } as const;
 
-export const reglaAfloja = (clave: string): Afloja | undefined =>
-  AFLOJA.find((r) => (r.patron.endsWith("*") ? clave.startsWith(r.patron.slice(0, -1)) : clave === r.patron));
+const comoRegex = (patron: string) => new RegExp(`^${patron.split("*").map((x) => x.replace(/[.+?^${}()|[\]\\]/g, "\\$&")).join(".*")}$`);
+export const reglaAfloja = (clave: string): Afloja | undefined => AFLOJA.find((r) => comoRegex(r.patron).test(clave));
 
 // Motivos por los que un cambio afloja un control (vacío = no afloja). `actuales` = vigentes de la emergencia,
 // `nuevos` = solo las claves pedidas. Pura: la usan la server action (decide) y el formulario (abre la firma antes).

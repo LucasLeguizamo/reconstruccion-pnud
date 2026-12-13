@@ -115,12 +115,14 @@ const est = Object.fromEntries(Object.keys(e.pesos).map((r) => [r, semaforo(e, r
 const esperado: Record<string, string> = { AGUA: "BLOQUEADO", SAL: "CRITICO", ALB: "ALERTA", ALI: "ABIERTO", LOG: "ABIERTO", RES: "ABIERTO" };
 for (const [r, s] of Object.entries(esperado)) if (est[r] !== s) throw new Error(`${r} quedó ${est[r]}, se esperaba ${s}`);
 const RECORTE = 400_000_000; // recorte del guion (PLAN §4)
-const sim = await simular({ emergencia_id: id, tipo: "REDUCCION", id: `${id}:simul`, monto: RECORTE, usuario: COORD, actor_id: "act-coop", motivo: "simulación" }, c);
+// El recorte consume la reserva: desde ADR 0008 lleva la segunda firma de aprob1 (aprobaciones_reserva).
+const sim = await simular({ emergencia_id: id, tipo: "REDUCCION", id: `${id}:simul`, monto: RECORTE, usuario: COORD, actor_id: "act-coop",
+  aprobaciones: [APROB], motivo: "simulación" }, c);
 const sobregiros = sim.eventos.filter((v) => v.tipo === "SOBREGIRO").map((v) => v.rubro);
 if (!sobregiros.includes("SAL")) throw new Error(`el recorte de ${RECORTE} no deja a SAL SOBREGIRADO (sobregiros: ${sobregiros.join(",") || "ninguno"})`);
 
 // ── Ciclo de pago precargado para los ataques en vivo (PLAN §4) ─────────────────────────────────────────────
-// Facturas reales de la compuerta (FACTURA/RECIBIDO pasan por registrar como compras1, receptor1 y pagador1) contra las
+// Facturas reales de la compuerta (FACTURA/RECIBIDO pasan por registrar como compras2, receptor1 y pagador1) contra las
 // dos primeras asignaciones de ALB. El catálogo con precio techo es global y viene de db/semilla_demo.sql.
 const cat = await (await c.query({ query: "SELECT codigo, precio_techo AS techo FROM catalogo_items FINAL WHERE codigo IN ('CARPA_4P', 'COLCHONETA', 'KIT_COCINA') AND precio_techo IS NOT NULL", format: "JSONEachRow" })).json<{ codigo: string; techo: string }>();
 if (cat.length < 3) throw new Error("falta el catálogo con precio techo: cargá db/apply.sh pnud db/semilla_demo.sql");
@@ -128,9 +130,14 @@ const techo = Object.fromEntries(cat.map((r) => [r.codigo, Number(r.techo)]));
 // pagador1 también es RECEPTOR, solo en esta escena: así el ataque «quien recibe no paga» llega a la regla de
 // separación de funciones (R1 de la compuerta) y no se queda en el control de rol.
 await ins("roles_asignados", [{ usuario_id: "pagador1", nombre: "Elena Pagadora", emergencia_id: id, rol: "RECEPTOR", accion: "OTORGA",
-  vigente_desde: ts(Date.now() - 60_000), otorgado_por: "sistema", motivo: "Escena de demo: rol doble para mostrar la separación de funciones", pin_hash: "" }]);
+  vigente_desde: ts(Date.now() - 60_000), otorgado_por: "sistema", motivo: "Escena de demo: rol doble para mostrar la separación de funciones", pin_hash: "" },
+// Las facturas precargadas las carga compras2 (segundo REVISOR_COMPRAS, semilla de db/schema.sql): quien carga una factura
+// no pide la resolución de su alerta (ADR 0008), así compras1 puede resolver FE-1090 en vivo. El rol se otorga también en
+// la escena por si la base es anterior a la semilla de compras2 (sin PIN aquí: no inicia sesión en el guion).
+  { usuario_id: "compras2", nombre: "Jorge Compras", emergencia_id: id, rol: "REVISOR_COMPRAS", accion: "OTORGA",
+  vigente_desde: ts(Date.now() - 60_000), otorgado_por: "sistema", motivo: "Escena de demo: segundo revisor que carga las facturas precargadas", pin_hash: "" }]);
 // coord1 también es REVISOR_COMPRAS solo en esta escena: propone la resolución del pago retenido (ADR 0007) sin ser
-// quien cargó la factura (compras1); la segunda firma la da aprob1.
+// quien cargó la factura; la segunda firma la da aprob1.
 await ins("roles_asignados", [{ usuario_id: "coord1", nombre: "Ana Coordinadora", emergencia_id: id, rol: "REVISOR_COMPRAS", accion: "OTORGA",
   vigente_desde: ts(Date.now() - 60_000), otorgado_por: "sistema", motivo: "Escena de demo: propone la resolución de un pago retenido", pin_hash: "" }]);
 const PROVEEDOR = "900100001", A0 = `${id}:ALB:0`, A1 = `${id}:ALB:1`;
@@ -140,7 +147,7 @@ const cicloOk = async (p: Record<string, unknown>) => {
 };
 const factura = (sufijo: string, asignacion_id: string, numero: string, item: string, cantidad: number, precio: number) => cicloOk({
   tipo: "FACTURA", id: `${id}:fac:${sufijo}`, factura_id: `${id}-${sufijo}`, asignacion_id, nit: PROVEEDOR, numero, cufe: `cufe-${id}-${numero}`,
-  fecha_emision: dia(Date.now()), lineas: [{ linea: 1, item, cantidad, precio_unitario: precio }], usuario: "compras1" });
+  fecha_emision: dia(Date.now()), lineas: [{ linea: 1, item, cantidad, precio_unitario: precio }], usuario: "compras2" });
 const recibido = (sufijo: string, cantidad: number, usuario: string) => cicloOk({
   tipo: "RECIBIDO", id: `${id}:rec:${sufijo}`, factura_id: `${id}-${sufijo}`, lugar: "Bodega municipal de Quibdó", municipio_dane: "27001",
   evidencia: "Firma de quien entrega · foto de demo", cantidades: { 1: cantidad }, usuario });

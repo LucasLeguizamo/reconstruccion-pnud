@@ -24,7 +24,7 @@ echo "== 0. base limpia"
 DB=default ch "DROP DATABASE IF EXISTS $T" >/dev/null
 "$ROOT/db/apply.sh" "$T" || exit 1
 "$ROOT/db/apply.sh" "$T" || exit 1   # idempotencia
-check "schema idempotente: 67 parametros, sin duplicar" "$(ch "SELECT count() FROM parametros")" "67"
+check "schema idempotente: 69 parametros, sin duplicar" "$(ch "SELECT count() FROM parametros")" "69"
 check "29 objetos (28 tablas y vistas + MV)" "$(ch "SELECT count() FROM system.tables WHERE database='$T'")" "29"
 "$ROOT/db/apply.sh" "$T" "$ROOT/db/test/escenario.sql" || exit 1
 
@@ -45,7 +45,8 @@ check "D1 CUFE repetido" "$(qs 04_d1_cufe "arrayStringConcat(groupArray(concat(e
 check "D1 modo compuerta (una factura limpia no dispara)" "$(qs 04_d1_cufe "count()" emergencia_id=$E factura_id=fac-n2)" "0"
 check "D2 NIT + numero" "$(qs 05_d2_nit_numero "arrayStringConcat(groupArray(concat(entidad_id,'<-',original_id)),',')" emergencia_id=$E factura_id=)" "fac-2002<-fac-2001"
 check "D3 sha256" "$(qs 06_d3_sha256 "arrayStringConcat(groupArray(concat(entidad_id,'<-',original_id)),',')" emergencia_id=$E factura_id=)" "fac-3002<-fac-3001"
-check "D4 casi duplicado (100 % items, total 0 %)" "$(qs 07_d4_casi_duplicado "arrayStringConcat(groupArray(concat(entidad_id,'<-',original_id,' ',toString(valor))),',')" emergencia_id=$E factura_id=)" "fac-1001-dup<-fac-1001 1"
+# fac-n7 repite a fac-n6 (mismo NIT, mismo dia, 5 carpas) con el precio 0,99 % mas alto: con tolerancia de precio (ADR 0008) es casi duplicado.
+check "D4 casi duplicado (100 % items; n7 a +0,99 % de precio tambien)" "$(qs 07_d4_casi_duplicado "arrayStringConcat(groupArray(concat(entidad_id,'<-',original_id,' ',toString(valor))),',')" emergencia_id=$E factura_id=)" "fac-1001-dup<-fac-1001 1,fac-n7<-fac-n6 1"
 check "sobreprecio: carpas +89 % (local, bloquea) y colchoneta (SECOP, bloquea)" "$(qs 08_sobreprecio "arrayStringConcat(groupArray(concat(entidad_id,':',nivel,':',fuente_ref,':',toString(pct_sobre_referencia))),',')" emergencia_id=$E factura_id= "as_of=2026-08-12 13:00:00")" "fac-colch:BLOQUEA:SECOP:75,fac-over:BLOQUEA:LOCAL:88.8"
 check "sobreprecio: texto legible" "$(qs 08_sobreprecio "detalle" emergencia_id=$E factura_id=fac-over "as_of=2026-08-12 13:00:00")" 'Carpa 4 personas a $1.850.000; mediana de esta emergencia $980.000 (n=7) (+89 %), z robusto 29.3, limite con prima 1.1 = $1.078.000'
 check "sobreprecio: factura sana no dispara" "$(qs 08_sobreprecio "count()" emergencia_id=$E factura_id=fac-n3 "as_of=2026-08-12 13:00:00")" "0"
@@ -184,13 +185,13 @@ check "dentro del override gana la ultima version vigente a la fecha" "$(pv prio
 ch "$PI ('*','umbral_alerta',0.90,2,'2026-05-01 00:00:00','u','global posterior al override')" async_insert=0 >/dev/null
 check "un global MAS NUEVO no tapa el override de la emergencia (el bug de C1-C4)" "$(pv prio '2026-05-15 00:00:00') / $(pv otra '2026-05-15 00:00:00')" "0.5 emergencia v1 / 0.9 global v2"
 check "una version con vigente_desde futuro no se ve antes de su fecha" "$(pv otra '2026-04-30 00:00:00')" "0.8 global v1"
-check "solo claves de la emergencia + globales: 67 claves" "$(ch "SELECT count() FROM parametros_vigentes(emergencia_id='prio', a_fecha=now64(3))")" "67"
+check "solo claves de la emergencia + globales: 69 claves" "$(ch "SELECT count() FROM parametros_vigentes(emergencia_id='prio', a_fecha=now64(3))")" "69"
 ch "$PI ('observacion','oc_fracc_min_contratos',4,2,'2026-01-01 00:00:00','u','override: C1 ahora exige 4 contratos')" async_insert=0 >/dev/null
 check "C1 respeta el override de la emergencia 'observacion' (k3 ya no completa 4 contratos)" "$(ag C1)" ""
 
 echo "== 12. roles_asignados / roles_vigentes y alertas P1, R1"
 RI="INSERT INTO roles_asignados (usuario_id,nombre,emergencia_id,rol,accion,vigente_desde,otorgado_por,motivo,pin_hash) VALUES"
-check "semilla: 9 usuarios, uno por rol y 2 COORDINADOR + 2 APROBADOR" "$(ch "SELECT arrayStringConcat(arraySort(groupArray(concat(toString(rol),'=',toString(n)))),',') FROM (SELECT rol, count() AS n FROM roles_vigentes(a_fecha=now64(3)) GROUP BY rol)")" "APROBADOR=2,COMUNICACIONES=1,COORDINADOR=2,PAGADOR=1,RECEPTOR=1,REVISOR_COMPRAS=1,SUPERVISOR=1"
+check "semilla: 10 usuarios, uno por rol y 2 COORDINADOR + 2 APROBADOR + 2 REVISOR_COMPRAS" "$(ch "SELECT arrayStringConcat(arraySort(groupArray(concat(toString(rol),'=',toString(n)))),',') FROM (SELECT rol, count() AS n FROM roles_vigentes(a_fecha=now64(3)) GROUP BY rol)")" "APROBADOR=2,COMUNICACIONES=1,COORDINADOR=2,PAGADOR=1,RECEPTOR=1,REVISOR_COMPRAS=2,SUPERVISOR=1"
 check "el enum no incluye AUDITOR (la lectura es publica)" "$(ch "SELECT countIf(toString(rol)='AUDITOR') FROM roles_asignados")" "0"
 check "pin_hash tiene el formato scrypt\$N\$r\$p\$salt\$hash" "$(ch "SELECT countIf(NOT match(pin_hash, '^scrypt\\\\\$16384\\\\\$8\\\\\$1\\\\\$[0-9a-f]{32}\\\\\$[0-9a-f]{64}\$')) FROM roles_vigentes(a_fecha=now64(3))")" "0"
 H=$(ch "SELECT pin_hash FROM roles_vigentes(a_fecha=now64(3)) WHERE usuario_id='coord1'")
