@@ -8,6 +8,7 @@
 //   node scripts/auditoria.ts modificaciones --presupuesto 50 [--por-contrato 40]
 //   node scripts/auditoria.ts proveedores --presupuesto 250 [--top 20] [--procuraduria 5]
 //   node scripts/auditoria.ts nuevos --presupuesto 22 [--procuraduria 0]
+//   node scripts/auditoria.ts reputacion --presupuesto 5000   (db/reputacion.sh; ADR 0023)
 // `nuevos` (db/ciclo.sh, ADR 0022): solo los contratistas de la crisis que nunca se auditaron ni tienen perfil en croma_cache,
 // de mayor a menor valor. Antes de cada NIT verifica que el embudo completo (perfil + RUES + Procuraduría si toca) cabe en
 // el presupuesto; si no cabe, para: el resto queda NO_AUDITADO y se cuenta en consola.
@@ -17,6 +18,7 @@
 // representante legal; ningún nombre ni documento de persona sale por consola ni a proveedor_senales.
 import { createHash } from "node:crypto";
 import { resolve } from "node:path";
+import type * as RepT from "../lib/croma/reputacion.ts";
 
 const RAIZ = resolve(import.meta.dirname, "../..");
 process.loadEnvFile(process.env.ENV_FILE ?? resolve(RAIZ, ".env"));
@@ -24,6 +26,8 @@ const { cliente } = await import("../lib/ch.ts");
 const { consultar } = await import("../lib/croma/proveedor.ts");
 const { cost } = await import("../lib/croma/cliente.ts");
 const { evaluarSenales, decidir, ruta, PERFIL, RUES } = await import("../lib/croma/senales.ts");
+const rep = await import("../lib/croma/reputacion.ts");
+const { creditosGastados } = await import("../lib/croma/proveedor.ts");
 type Perfil = import("../lib/croma/senales.ts").Perfil;
 type Rues = import("../lib/croma/senales.ts").Rues;
 type Senal = import("../lib/croma/senales.ts").Senal;
@@ -33,8 +37,8 @@ const args = process.argv.slice(2);
 const cmd = args[0];
 const opt = (k: string, d: number) => { const i = args.indexOf(`--${k}`); return i >= 0 ? Number(args[i + 1]) : d; };
 const presupuesto = opt("presupuesto", 0);
-if (!["modificaciones", "proveedores", "nuevos"].includes(cmd) || !(presupuesto > 0)) {
-  console.error("uso: node scripts/auditoria.ts modificaciones|proveedores|nuevos --presupuesto N [...]"); process.exit(2);
+if (!["modificaciones", "proveedores", "nuevos", "reputacion"].includes(cmd) || !(presupuesto > 0)) {
+  console.error("uso: node scripts/auditoria.ts modificaciones|proveedores|nuevos|reputacion --presupuesto N [...]"); process.exit(2);
 }
 
 const c = cliente();
@@ -47,24 +51,44 @@ const num = (k: string) => { const v = prm[k]; if (typeof v !== "number") throw 
 const txt = (k: string) => { const v = prm[k]; if (typeof v !== "string") throw new Error(`falta el parámetro ${k}`); return v; };
 
 let gastado = 0;
-const ctx = (motivo: string) => ({ emergencia_id: E, motivo, ttl_horas: num("croma_cache_ttl_horas"), tope: num("croma_creditos_tope_demo") });
+// Reputación (ADR 0023): presupuesto propio, aud_reputacion_croma_presupuesto, contado sobre el ledger (motivo «reputacion: …»)
+// de todas las corridas; este proceso gasta lo menor entre --presupuesto y lo que queda. No cuenta contra
+// croma_creditos_tope_demo (tope de la demo en vivo, §11): el tope de cuenta que ve consultar() es lo gastado hoy en la
+// cuenta más ese presupuesto. Caché con aud_reputacion_cache_ttl_horas: una corrida del ciclo no repaga lo de la semana.
+const esReputacion = cmd === "reputacion";
+let topeCuenta = num("croma_creditos_tope_demo");
+let limite = presupuesto;
+if (esReputacion) {
+  const [g] = await q<{ s: number }>(`SELECT toFloat64(sum(creditos)) AS s FROM croma_llamadas WHERE motivo LIKE 'reputacion%'`);
+  const queda = Math.max(0, num("aud_reputacion_croma_presupuesto") - g.s);
+  limite = Math.min(presupuesto, queda);
+  topeCuenta = (await creditosGastados(c)) + limite;
+  console.log(`reputación: --presupuesto ${presupuesto}; aud_reputacion_croma_presupuesto ${num("aud_reputacion_croma_presupuesto")}, gastado antes ${g.s}; este proceso puede gastar ${limite}`);
+}
+const ttl = esReputacion ? num("aud_reputacion_cache_ttl_horas") : num("croma_cache_ttl_horas");
+const ctx = (motivo: string) => ({ emergencia_id: E, motivo, ttl_horas: ttl, tope: topeCuenta });
+let soloCache = false; // fase de evaluación de la reputación: todo sale de croma_cache, no se llama a la red
 // Una llamada con presupuesto duro de este proceso. null = no se llamó (tope) o falló; el motivo va a consola y ledger.
 async function llamar<T>(endpoint: string, body: Record<string, unknown>, motivo: string): Promise<T | null> {
   const costo = cost(ruta(endpoint), body);
   // Sin presupuesto para la red igual se lee la caché: con tope 0, consultar() solo responde desde croma_cache.
-  const sinRed = gastado + costo > presupuesto;
+  const sinRed = soloCache || gastado + costo > limite;
   const r = await consultar<T>(c, endpoint, body, sinRed ? { ...ctx(motivo), tope: 0 } : ctx(motivo));
-  if (!r.ok && sinRed) { console.log(`  · tope del proceso: van ${gastado} de ${presupuesto} cr.; ${endpoint} cuesta ${costo} y no está en caché; no se llama`); return null; }
+  if (!r.ok && sinRed) { if (!soloCache) console.log(`  · tope del proceso: van ${gastado} de ${limite} cr.; ${endpoint} cuesta ${costo} y no está en caché; no se llama`); return null; }
   if (!r.ok) { console.log(`  · ${r.motivo}`); return null; }
   gastado += r.creditos;
-  return r.data;
+  // Las respuestas que cargó db/auditoria/cargar_croma.sh (análisis R1-R5) están guardadas con el sobre {data: …} de la API.
+  const d = r.data as unknown as Record<string, unknown> | null;
+  return (d && typeof d === "object" && "data" in d && typeof d.data === "object" && !("found" in d) && !("total" in d) ? d.data : r.data) as T;
 }
 const sinPrefijo = (id: string) => id.replace(/^secop_i+:/, "");
 const ahora = () => new Date().toISOString().replace("T", " ").replace("Z", "");
 
 if (cmd === "modificaciones") await modificaciones();
-else await proveedores(cmd === "nuevos");
-console.log(`créditos gastados por este proceso: ${gastado} de ${presupuesto}`);
+else if (cmd === "reputacion") await reputacion();
+else if (cmd === "nuevos") await proveedores(await topProveedores(1_000_000, true), { procuraduria: opt("procuraduria", 0), extras: false, motivo: "auditoria proveedor", soloNuevos: true });
+else await proveedores(await topProveedores(opt("top", 20)), { procuraduria: opt("procuraduria", 5), extras: false, motivo: "auditoria proveedor", soloNuevos: false });
+console.log(`créditos gastados por este proceso: ${gastado} de ${limite}`);
 await c.close();
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -121,9 +145,12 @@ async function modificaciones() {
 // rubro sugerido en la crisis > s6_concentracion.
 type Fila = { nit: string; razon_social: string; n: string; valor: string; rubros: string[]; max_contrato: string; part_rubro: number; rubro_top: string };
 
-async function proveedores(soloNuevos: boolean) {
-  // soloNuevos: fuera los NIT ya auditados (proveedores 'auditoria') y los que tienen perfil SECOP en croma_cache, de cualquier fecha.
-  const top = await q<Fila>(
+// Contratistas de la crisis (persona jurídica, contrato apto) por valor firmado en la crisis, de mayor a menor. Solo NIT
+// con forma de NIT de persona jurídica (9 dígitos que empiezan por 8 o 9, con o sin DV): SECOP marca como jurídicas a
+// algunas personas naturales con su cédula, y esas no se consultan (Ley 1581; ADR 0023).
+// soloNuevos: fuera los NIT ya auditados (proveedores 'auditoria') y los que tienen perfil SECOP en croma_cache, de cualquier fecha.
+async function topProveedores(n: number, soloNuevos = false) {
+  return q<Fila>(
     `WITH todos AS (SELECT * FROM v_contratos_std WHERE es_crisis AND persona_natural = 0 AND apto_linea_base),
           c AS (SELECT * FROM todos WHERE NOT {nuevos:Bool} OR (proveedor_id NOT IN (SELECT nit FROM proveedores FINAL WHERE emergencia_id = 'auditoria')
                 AND proveedor_id NOT IN (SELECT JSONExtractString(request_json, 'document') FROM croma_cache WHERE endpoint = {perfil:String}))),
@@ -133,39 +160,54 @@ async function proveedores(soloNuevos: boolean) {
             groupUniqArray(c.rubro_sugerido) AS rubros, toString(max(c.valor)) AS max_contrato,
             (SELECT max(vp / vr) FROM pr INNER JOIN r USING rubro_sugerido WHERE pr.proveedor_id = nit AND rubro_sugerido != 'OTRO') AS part_rubro,
             (SELECT argMax(rubro_sugerido, vp) FROM pr WHERE pr.proveedor_id = nit) AS rubro_top
-     FROM c GROUP BY c.proveedor_id ORDER BY sum(c.valor) DESC LIMIT {n:UInt32}`,
-    { n: soloNuevos ? 1_000_000 : opt("top", 20), nuevos: soloNuevos, perfil: PERFIL });
-  const ciiu = await q<{ division: string; rubro: string }>("SELECT division, rubro FROM ciiu_rubro FINAL");
-  const nProc = opt("procuraduria", soloNuevos ? 0 : 5);
-  const declaratoria = txt("aud_fecha_decreto_desastre");
-  const evals: { f: Fila; senales: Senal[]; repHash: string[]; ruesEnt: Rues["entity"] | null; sinMatricula: boolean }[] = [];
+     FROM c WHERE match(c.proveedor_id, '^[89][0-9]{8,9}$') GROUP BY c.proveedor_id ORDER BY sum(c.valor) DESC LIMIT {n:UInt32}`,
+    { n, nuevos: soloNuevos, perfil: PERFIL });
+}
 
+type Opc = { procuraduria: number; extras: boolean; motivo: string; soloNuevos: boolean };
+async function proveedores(top: Fila[], o: Opc) {
+  const ciiu = await q<{ division: string; rubro: string }>("SELECT division, rubro FROM ciiu_rubro FINAL");
+  const nProc = o.procuraduria;
+  const socioMin = o.extras ? num("aud_socio_participacion_min") : 1;
+  const declaratoria = txt("aud_fecha_decreto_desastre");
   let cortado = false;
+  const evals: { f: Fila; senales: Senal[]; repHash: string[]; claves: RepT.Claves; ruesEnt: Rues["entity"] | null; sinMatricula: boolean }[] = [];
+
   for (const [i, f] of top.entries()) {
-    const sinMatricula = /^(UNION|UNIÓN|UT |CONSORCIO)/i.test(f.razon_social.trim());
-    if (soloNuevos) {
+    const sinMatricula = rep.esAsociativa(f.razon_social);
+    if (o.soloNuevos) {
       // Presupuesto duro por NIT: no se empieza un embudo que no se puede terminar (un perfil sin RUES no audita).
       const doc0 = /^[89]\d{9}$/.test(f.nit) ? f.nit.slice(0, 9) : f.nit;
       const embudo = cost(ruta(PERFIL), { document: f.nit, per_section: 25 })
         + (sinMatricula ? 0 : cost(ruta(RUES), { document_number: doc0 }))
         + (i < nProc ? cost(ruta("procuraduria/disciplinary-records"), { document_number: doc0, document_type: "NIT" }) : 0);
-      if (gastado + embudo > presupuesto) {
+      if (gastado + embudo > limite) {
         const resto = top.slice(i);
         cortado = true;
-        console.log(`nuevos: auditados ${evals.length}, sin auditar ${resto.length} (NO_AUDITADO) por $${resto.reduce((s, x) => s + Number(x.valor), 0).toLocaleString("es-CO")}: el siguiente cuesta ${embudo} y quedan ${presupuesto - gastado} cr.`);
+        console.log(`nuevos: auditados ${evals.length}, sin auditar ${resto.length} (NO_AUDITADO) por $${resto.reduce((s, x) => s + Number(x.valor), 0).toLocaleString("es-CO")}: el siguiente cuesta ${embudo} y quedan ${limite - gastado} cr.`);
         break;
       }
     }
     console.log(`${i + 1}. ${f.nit} ${f.razon_social}: ${f.n} contratos, $${Number(f.valor).toLocaleString("es-CO")}`);
     const perfil = await llamar<Perfil & { as_contractor?: { largest_contracts?: { value_with_additions?: number; sign_date?: string; id?: string }[] } }>(
-      PERFIL, { document: f.nit, per_section: 25 }, `auditoria proveedor ${f.nit}`);
+      PERFIL, { document: f.nit, per_section: 25 }, `${o.motivo} ${f.nit}`);
     if (!perfil) { console.log("  sin perfil SECOP: se detiene el embudo para este NIT"); continue; }
     // NIT de 10 dígitos que termina en el dígito de verificación (SECOP lo publica pegado): RUES y Procuraduría van sin él.
     const doc = /^[89]\d{9}$/.test(f.nit) ? f.nit.slice(0, 9) : f.nit;
     const rues = sinMatricula ? null : await llamar<Rues & { entity?: { primary_activity?: { code?: string | null } | null; secondary_activity?: { code?: string | null } | null } }>(
-      RUES, { document_number: doc }, `auditoria proveedor ${f.nit}`);
+      RUES, { document_number: doc }, `${o.motivo} ${f.nit}`);
     const proc = i < nProc ? await llamar<{ found?: boolean; has_records?: boolean; verdict?: string; summary?: string }>(
-      "procuraduria/disciplinary-records", { document_number: doc, document_type: "NIT" }, `auditoria proveedor ${f.nit}`) : null;
+      "procuraduria/disciplinary-records", { document_number: doc, document_type: "NIT" }, `${o.motivo} ${f.nit}`) : null;
+
+    // Reputación (ADR 0023): sanciones SECOP del NIT, insolvencia (A28 la lee de croma_cache), socios y representante de
+    // Supersociedades, y antecedentes de la cédula del representante legal. Todo desde croma_cache (fase 3 de reputacion()).
+    const prop = o.extras ? await llamar<RepT.Propiedad>(rep.PROPIEDAD, { document_number: doc }, `${o.motivo} ${f.nit}`) : null;
+    const sanNit = o.extras ? await llamar<RepT.Sanciones>(rep.SANCIONES, { provider_document: doc, per_page: 100 }, `${o.motivo} ${f.nit}`) : null;
+    if (o.extras) await llamar(rep.INSOLVENCIA, { document_number: doc, per_page: 20 }, `${o.motivo} ${f.nit}`);
+    const cedula = o.extras ? rep.cedulaRepresentante(f.nit, rues, prop, perfil) : null;
+    const sanRep = cedula ? await llamar<RepT.Sanciones>(rep.SANCIONES, { provider_document: cedula, per_page: 100 }, `${o.motivo} ${f.nit} (representante)`) : null;
+    const fiscal = cedula ? await llamar<RepT.Fiscal>(rep.CONTRALORIA, { document_number: cedula, document_type: "CC" }, `${o.motivo} ${f.nit} (representante)`) : null;
+    const disc = cedula ? await llamar<RepT.Disciplinario>(rep.PROCURADURIA, { document_number: cedula, document_type: "CC" }, `${o.motivo} ${f.nit} (representante)`) : null;
 
     const base = evaluarSenales({
       rues: rues ?? { found: false }, perfil, declaratoria, hoy: new Date(), rues_as_of: ahora(),
@@ -228,13 +270,40 @@ async function proveedores(soloNuevos: boolean) {
       s.S8 = { ...s.S8, detalle: `${s.S8.detalle.replace(/\. Contraloría y Procuraduría no se consultaron en esta validación$/, "")}. Procuraduría (NIT): ${proc.verdict ?? (tiene ? "con antecedentes" : "sin antecedentes")}` };
       if (tiene) s.S8 = { ...s.S8, disparada: true, puntos: num("s8_puntos"), fuente: "PROCURADURIA", croma_endpoint: "procuraduria/disciplinary-records" };
     }
-    const repHash = (rues?.related_parties ?? []).filter((r) => r.document_number).map((r) => createHash("sha256").update(String(r.document_number)).digest("hex"));
-    evals.push({ f, senales: ["S1", "S2", "S3", "S4", "S5", "S6", "S7", "S8"].map((k) => s[k]), repHash, ruesEnt: rues?.found ? rues.entity ?? null : null, sinMatricula });
+    if (o.extras) {
+      const ant = rep.antecedentes({ sanNit, sanRep, fiscal, disc });
+      const alc = rep.alcance({ sanNit, sanRep, fiscal, disc, cedula: !!cedula });
+      const previo = s.S8.disparada ? `${s.S8.detalle.replace(/^Dispara: /, "").replace(/\. Contraloría y Procuraduría no se consultaron en esta validación$/, "")}; ` : "";
+      s.S8 = ant.length
+        ? { ...s.S8, evaluada: true, disparada: true, puntos: num("s8_puntos"), valor: `${ant.length + (s.S8.disparada ? 1 : 0)} antecedentes`, umbral: "0 antecedentes en firme",
+            valor_num: ant.length + (s.S8.disparada ? 1 : 0), fuente: ant[0].fuente, croma_endpoint: ant[0].endpoint,
+            detalle: `Dispara: ${previo}${ant.map((x) => x.texto).join("; ")} (${alc})` }
+        : { ...s.S8, detalle: `${s.S8.detalle.replace(/\. Contraloría y Procuraduría no se consultaron en esta validación$/, "")}. Reputación: ${s.S8.disparada ? "" : "sin antecedentes en firme; "}${alc}` };
+    }
+    // Representantes legales (cualquier rol «Representante» de RUES; el revisor fiscal no cuenta), por hash.
+    const repHash = (rues?.related_parties ?? []).filter((r) => r.document_number && /representante/i.test(r.role ?? "")).map((r) => createHash("sha256").update(String(r.document_number).replace(/\D/g, "")).digest("hex"));
+    const claves = rep.clavesVinculo(f.nit, rues, prop, perfil, socioMin);
+    evals.push({ f, senales: ["S1", "S2", "S3", "S4", "S5", "S6", "S7", "S8"].map((k) => s[k]), repHash, claves, ruesEnt: rues?.found ? rues.entity ?? null : null, sinMatricula });
   }
 
-  if (soloNuevos && !cortado) console.log(`nuevos: auditados ${evals.length} de ${top.length}, sin auditar 0`);
-  // S5 entre los auditados: comparten documento de representante legal (hash).
+  if (o.soloNuevos && !cortado) console.log(`nuevos: auditados ${evals.length} de ${top.length}, sin auditar 0`);
+  // S5 entre los auditados. Reputación: representante legal, socio, teléfono o domicilio compartidos (reputacion.vinculos).
+  const vin = o.extras ? rep.vinculos(evals.map((e) => ({ nit: e.f.nit, claves: e.claves, asociativa: e.sinMatricula }))) : null;
   for (const ev of evals) {
+    if (vin) {
+      const vs = vin.get(ev.f.nit) ?? [];
+      const i = ev.senales.findIndex((x) => x.codigo === "S5");
+      const conClaves = ev.claves.rep.length + ev.claves.socio.length + ev.claves.tel.length + ev.claves.dir.length > 0;
+      ev.senales[i] = ev.sinMatricula
+        ? { ...ev.senales[i], evaluada: false, disparada: false, puntos: 0, detalle: "No aplica: unión temporal o consorcio; comparte por definición representante y socios con sus integrantes (Ley 80 art. 7)" }
+        : !conClaves ? { ...ev.senales[i], detalle: "No evaluada: sin representante, socios, teléfono ni domicilio en RUES, Supersociedades o SECOP" }
+        : { ...ev.senales[i], evaluada: true, disparada: vs.length > 0, puntos: vs.length ? num("s5_puntos") : 0, valor: vs.length ? vs.map((v) => v.nit).join(", ") : "ninguno",
+            umbral: `comparte representante legal, socio (≥ ${100 * socioMin} %), teléfono o domicilio con otro contratista de la crisis`, valor_num: vs.length, umbral_num: 0, unidad: "proveedores",
+            fuente: "RUES", croma_endpoint: RUES, as_of: ahora(),
+            detalle: vs.length ? `Dispara: comparte con otros contratistas de la crisis: ${rep.detalleVinculos(vs)} (RUES, Supersociedades y SECOP vía Croma; el dato compartido no se publica, Ley 1581)`
+              : `No dispara: no comparte representante legal, socio, teléfono ni domicilio con los otros ${evals.length - 1} contratistas auditados` };
+      continue;
+    }
     const con = evals.filter((o) => o !== ev && o.repHash.some((h) => ev.repHash.includes(h))).map((o) => o.f.nit);
     const i = ev.senales.findIndex((x) => x.codigo === "S5");
     ev.senales[i] = ev.repHash.length
@@ -264,4 +333,75 @@ async function proveedores(soloNuevos: boolean) {
       evidencia: JSON.stringify({ evaluacion_id, croma_endpoint: x.croma_endpoint, as_of: x.as_of }), version, ts })) });
     console.log(`  ${f.nit}: score ${score} ${estado} [${senales.filter((x) => x.disparada).map((x) => x.codigo).join(" ") || "sin señales"}]`);
   }
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// Reputación de TODOS los contratistas de la crisis con NIT (ADR 0023, PARAMETROS §21). Idempotente y reanudable: lo
+// consultado dentro de aud_reputacion_cache_ttl_horas sale de croma_cache a 0 créditos. Orden de gasto, siempre de mayor a
+// menor valor contratado en la crisis:
+//   1. base (14 cr. por contratista; 4 si es unión temporal o consorcio, sin RUES): secop/profile, secop/sanctions-search,
+//      supersociedades/insolvency-processes-search, supersociedades/filing-ownership (1 c/u) y rues/entity-by-nit (10).
+//   2. antecedentes de la cédula del representante legal (21 cr.): secop/sanctions-search (1), Contraloría (10) y
+//      Procuraduría (10), con lo que sobre del presupuesto.
+//   3. evaluación (0 cr., solo caché): proveedores() con S5 y S8 ampliadas, para los que completaron la base. Los que no
+//      alcanzaron no se escriben: quedan NO_AUDITADO en v_score_contrato, visibles (no significa limpio).
+async function reputacion() {
+  const todos = await topProveedores(100_000);
+  const M = (nit: string) => `reputacion: proveedor ${nit}`;
+  // Costo de red de una consulta: 0 si ya está en croma_cache dentro del TTL (se mira sin llamar ni escribir el ledger).
+  const enCache = async (endpoint: string, body: Record<string, unknown>) => {
+    const { keyOf } = await import("../lib/croma/cliente.ts");
+    const r = await q<{ n: string }>(`SELECT toString(count()) AS n FROM croma_cache WHERE endpoint = {e:String} AND request_hash = {h:String}
+      AND status_code = 200 AND ts >= now64(3) - toIntervalSecond({ttl:UInt32})`, { e: endpoint, h: keyOf(ruta(endpoint), body), ttl: Math.round(ttl * 3600) });
+    return Number(r[0].n) > 0;
+  };
+  const costoDe = async (xs: [string, Record<string, unknown>][]) => {
+    let t = 0;
+    for (const [e, b] of xs) if (!(await enCache(e, b))) t += cost(ruta(e), b);
+    return t;
+  };
+  const base = (f: Fila): [string, Record<string, unknown>][] => {
+    const doc = rep.sinDv(f.nit);
+    return [[PERFIL, { document: f.nit, per_section: 25 }], [rep.SANCIONES, { provider_document: doc, per_page: 100 }],
+      [rep.INSOLVENCIA, { document_number: doc, per_page: 20 }], [rep.PROPIEDAD, { document_number: doc }],
+      ...(rep.esAsociativa(f.razon_social) ? [] : [[RUES, { document_number: doc }] as [string, Record<string, unknown>]])];
+  };
+
+  console.log(`fase 1 (base): ${todos.length} contratistas de la crisis con NIT, de mayor a menor valor`);
+  const completos: Fila[] = [];
+  for (const [i, f] of todos.entries()) {
+    const pasos = base(f);
+    const falta = await costoDe(pasos);
+    if (gastado + falta > limite) { console.log(`  corte en el puesto ${i + 1} (${f.nit}, $${Number(f.valor).toLocaleString("es-CO")}): faltan ${falta} cr. y quedan ${limite - gastado}`); break; }
+    let ok = true;
+    for (const [e, b] of pasos) if ((await llamar(e, b, M(f.nit))) === null && (e === PERFIL || e === RUES)) ok = false;
+    if (ok) completos.push(f);
+    if ((i + 1) % 25 === 0) console.log(`  ${i + 1}/${todos.length}: ${gastado} cr.`);
+  }
+  console.log(`fase 1: ${completos.length} contratistas con base completa; ${gastado} cr.`);
+
+  console.log("fase 2 (antecedentes del representante legal)");
+  let conCedula = 0, revisados = 0;
+  for (const f of completos) {
+    const doc = rep.sinDv(f.nit);
+    const leer = async <T>(e: string, b: Record<string, unknown>) => { soloCache = true; try { return await llamar<T>(e, b, M(f.nit)); } finally { soloCache = false; } };
+    const rues = rep.esAsociativa(f.razon_social) ? null : await leer<Rues>(RUES, { document_number: doc });
+    const cedula = rep.cedulaRepresentante(f.nit, rues, await leer<RepT.Propiedad>(rep.PROPIEDAD, { document_number: doc }), await leer<import("../lib/croma/senales.ts").Perfil>(PERFIL, { document: f.nit, per_section: 25 }));
+    if (!cedula) continue;
+    conCedula++;
+    const pasos: [string, Record<string, unknown>][] = [[rep.SANCIONES, { provider_document: cedula, per_page: 100 }],
+      [rep.CONTRALORIA, { document_number: cedula, document_type: "CC" }], [rep.PROCURADURIA, { document_number: cedula, document_type: "CC" }]];
+    const falta = await costoDe(pasos);
+    if (gastado + falta > limite) { console.log(`  corte de antecedentes en ${f.nit}: faltan ${falta} cr. y quedan ${limite - gastado}`); break; }
+    for (const [e, b] of pasos) await llamar(e, b, `${M(f.nit)} (representante)`);
+    revisados++;
+  }
+  console.log(`fase 2: antecedentes de ${revisados} representantes (de ${conCedula} con cédula hasta el corte); ${gastado} cr.`);
+
+  console.log("fase 3 (evaluación desde caché, 0 cr.)");
+  soloCache = true;
+  await proveedores(completos, { procuraduria: 0, extras: true, motivo: "reputacion: evaluacion", soloNuevos: false });
+  soloCache = false;
+  const sin = todos.filter((f) => !completos.includes(f));
+  console.log(`cubiertos ${completos.length} de ${todos.length}; NO_AUDITADO ${sin.length} ($${sin.reduce((a, f) => a + Number(f.valor), 0).toLocaleString("es-CO")})`);
 }

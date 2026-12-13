@@ -2508,9 +2508,14 @@ LEFT JOIN (SELECT id_contrato, entidad_std, periodo, valor, proveedor_id, provee
 WHERE c_ant != '';
 
 -- Parametros del ciclo (PARAMETROS §21 «Ciclo de auditoria»): mismo patron que las semillas de arriba.
+-- Parametros de la reputacion de los contratistas de la crisis (ADR 0023, PARAMETROS §21): presupuesto propio de Croma,
+-- TTL de la cache de esa corrida y participacion minima para que un socio cuente en A16. Mismo patron que la semilla de §21.
 INSERT INTO parametros (emergencia_id, clave, valor_num, valor_txt, unidad, version, vigente_desde, usuario, motivo, fuente)
 SELECT '*', clave, valor_num, valor_txt, unidad, 1, toDateTime64('1970-01-01 00:00:01', 3, 'UTC'), 'sistema',
        'Valor por defecto de docs/PARAMETROS.md', concat('PARAMETROS.md ', seccion)
 FROM values('clave String, valor_num Decimal(18, 6), valor_txt String, unidad String, seccion String',
     ('ciclo_croma_presupuesto', 22, '', 'creditos', '§21'))
+    ('aud_reputacion_croma_presupuesto', 5000, '', 'creditos', '§21'),
+    ('aud_reputacion_cache_ttl_horas', 168, '', 'horas', '§21'),
+    ('aud_socio_participacion_min', 0.05, '', 'ratio', '§21'))
 WHERE clave NOT IN (SELECT clave FROM parametros WHERE emergencia_id = '*' AND version = 1);

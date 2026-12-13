@@ -84,3 +84,57 @@ test("NIT: dígitos sin DV", () => {
   assert.equal(normalizarNit("abc"), null);
   assert.equal(normalizarNit("12"), null);
 });
+
+// Reputación de los contratistas de la crisis (lib/croma/reputacion.ts, ADR 0023). Respuestas mínimas con la forma del OpenAPI.
+import { alcance, antecedentes, cedulaRepresentante, clavesVinculo, detalleVinculos, hash, vinculos } from "../lib/croma/reputacion.ts";
+
+test("reputación: la cédula del representante sale de RUES, luego Supersociedades, y nunca es el NIT", () => {
+  assert.equal(cedulaRepresentante("900111222", rues(SANA.entity!, [{ document_type: "CC", document_number: "12.345.678", role: "Representante Legal - Principal" }]), null, PERFIL_OK), "12345678");
+  const prop = { found: true, filing: { officers: [{ role: "legal_representative", document_type: "CEDULA DE CIUDADANIA", document_number: "55555555" }] } };
+  assert.equal(cedulaRepresentante("900111222", { found: false }, prop, null), "55555555");
+  const perfilNit = { ...PERFIL_OK, supplier: { ...PERFIL_OK.supplier, legal_rep_document: "900111222", legal_rep_document_type: "Cédula de Ciudadanía" } };
+  assert.equal(cedulaRepresentante("900111222", { found: false }, null, perfilNit), null);
+  // un revisor fiscal no es representante
+  assert.equal(cedulaRepresentante("900111222", rues(SANA.entity!, [{ document_type: "CC", document_number: "99999999", role: "Revisor Fiscal - Principal" }]), null, null), null);
+});
+
+test("reputación: vínculos por representante, socio ≥ 5 %, teléfono y domicilio; uniones temporales fuera; sin PII en el texto", () => {
+  const a = clavesVinculo("900000001", rues(SANA.entity!, [{ document_type: "CC", document_number: "12345678", role: "Representante Legal - Suplente" }]), null,
+    { ...PERFIL_OK, supplier: { ...PERFIL_OK.supplier, phone: "(602) 300-0000", address: "Calle 1 # 2-3", city: "Cali" } }, 0.05);
+  const b = clavesVinculo("9000000027", rues(SANA.entity!, [{ document_type: "CC", document_number: "12.345.678", role: "Representante Legal - Principal" }]), null, null, 0.05);
+  const c = clavesVinculo("900000003", null, { found: true, filing: { shareholders: [{ document_number: "900000001", participation_pct: 60 }, { document_number: "77777777", participation_pct: 1 }] } },
+    { ...PERFIL_OK, supplier: { ...PERFIL_OK.supplier, phone: "6023000000", address: "CALLE 1 NO 2-3", city: "CALI" } }, 0.05);
+  const ut = clavesVinculo("900000004", rues(SANA.entity!, [{ document_type: "CC", document_number: "12345678", role: "Representante Legal" }]), null, null, 0.05);
+  assert.equal(b.nit, "900000002");
+  assert.equal(c.socio.length, 1); // el socio de 1 % no cuenta
+  const v = vinculos([{ nit: "900000001", claves: a, asociativa: false }, { nit: "9000000027", claves: b, asociativa: false },
+    { nit: "900000003", claves: c, asociativa: false }, { nit: "900000004", claves: ut, asociativa: true }]);
+  assert.deepEqual(v.get("900000001"), [{ nit: "9000000027", tipos: ["representante legal"] }, { nit: "900000003", tipos: ["socio", "teléfono", "domicilio"] }]);
+  assert.equal(v.has("900000004"), false);
+  const txt = detalleVinculos(v.get("900000001")!);
+  assert.equal(txt, "9000000027 (representante legal); 900000003 (socio, teléfono, domicilio)");
+  assert.doesNotMatch(txt, /12345678|3000000|Calle/);
+  assert.ok(!JSON.stringify(a).includes("12345678")); // solo hashes
+  // marcadores de SECOP y teléfonos de relleno no son un domicilio ni un teléfono
+  const nada = clavesVinculo("900000009", null, null, { ...PERFIL_OK, supplier: { ...PERFIL_OK.supplier, phone: "0000000", address: "No Provisto", city: "No Provisto" } }, 0.05);
+  assert.deepEqual([nada.tel, nada.dir], [[], []]);
+  // representante sin tipo de documento en RUES: cuenta como cédula si no tiene forma de NIT
+  assert.equal(cedulaRepresentante("900111222", rues(SANA.entity!, [{ document_type: "", document_number: "87654321", role: "Representante Legal - Principal" }]), null, null), "87654321");
+  assert.equal(a.rep[0], hash("12345678"));
+});
+
+test("reputación: antecedentes en firme (SECOP del NIT y del representante, Contraloría, Procuraduría) y alcance explícito", () => {
+  assert.deepEqual(antecedentes({ sanNit: { total: 0, results: [] }, sanRep: null, fiscal: { is_fiscal_responsible: false }, disc: { has_records: false } }), []);
+  const ant = antecedentes({
+    sanNit: { total: 2, results: [{ entity: "ALCALDIA X", resolution_number: "045", final_date: "2024-05-02", value: 1500000 }] },
+    sanRep: null,
+    fiscal: { is_fiscal_responsible: true, records: [{ ruling_number: "F-1", ruling_date: "2020-01-01", amount: 10_000_000 }] },
+    disc: { has_records: true, records: [{ category: "SANCIONES" }, { category: "SANCIONES" }] },
+  });
+  assert.deepEqual(ant.map((x) => x.fuente), ["SECOP", "CONTRALORIA", "PROCURADURIA"]);
+  assert.match(ant[0].texto, /2 multas o sanciones en SECOP al NIT, p\. ej\. ALCALDIA X resolución 045 en firme 2024-05-02 por \$1\.500\.000/);
+  assert.match(ant[1].texto, /responsable fiscal .*fallo F-1 del 2020-01-01 por \$10\.000\.000/);
+  assert.match(ant[2].texto, /2 registros: SANCIONES/);
+  assert.match(alcance({ sanNit: {}, sanRep: null, fiscal: null, disc: null, cedula: true }), /no consultado \(presupuesto\): sanciones SECOP del representante, Contraloría, Procuraduría/);
+  assert.match(alcance({ sanNit: {}, sanRep: null, fiscal: null, disc: null, cedula: false }), /Contraloría y Procuraduría no aplican/);
+});

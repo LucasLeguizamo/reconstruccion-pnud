@@ -86,7 +86,8 @@ cap AS (
 insol AS (
     SELECT JSONExtractString(r, 'document_number') AS doc, JSONExtractString(r, 'process') AS proceso, JSONExtractString(r, 'admission_date') AS desde,
            JSONExtractString(r, 'stage') AS etapa
-    FROM (SELECT arrayJoin(JSONExtractArrayRaw(response_json, 'data', 'results')) AS r FROM croma_cache FINAL
+    -- con el sobre {data: ...} (cargar_croma.sh) o sin el (consultar(), web/scripts/auditoria.ts reputacion)
+    FROM (SELECT arrayJoin(if(JSONHas(response_json, 'data'), JSONExtractArrayRaw(response_json, 'data', 'results'), JSONExtractArrayRaw(response_json, 'results'))) AS r FROM croma_cache FINAL
           WHERE endpoint = 'supersociedades/insolvency-processes-search' AND status_code = 200)
     WHERE JSONExtractBool(r, 'active')
 ),
@@ -254,10 +255,12 @@ h AS (
     FROM c WHERE crisis_estado = 'CANDIDATO' AND regimen = 'URGENCIA_MANIFIESTA_DL1420'
 
     UNION ALL
-    SELECT 'A16', c.id_contrato, c.url, concat('Proveedor ', c.proveedor_id, ': ', s.detalle, '. Compartir representante no es inhabilidad; ',
-                                                'sin coincidencia de proceso medida entre los vinculados'),
-           countMatches(s.valor, '[0-9]{9,10}'), 0, 'proveedores vinculados', 'CROMA:rues_entity_by_nit'
-    FROM c INNER JOIN (SELECT nit, any(detalle) AS detalle, any(valor) AS valor FROM sen WHERE codigo = 'S5' GROUP BY nit) AS s ON s.nit = c.proveedor_id
+    -- A16: una o dos S5 disparadas en la misma evaluacion (reputacion, ADR 0023, y senales_vinculos.sql): se juntan.
+    SELECT 'A16', c.id_contrato, c.url, concat('Proveedor ', c.proveedor_id, ': ', s.detalle, '. Compartir representante, socio, telefono o domicilio ',
+                                                'no es inhabilidad; sin coincidencia de proceso medida entre los vinculados'),
+           length(arrayDistinct(extractAll(s.valor, '[0-9]{9,10}'))), 0, 'proveedores vinculados', 'CROMA:rues_entity_by_nit'
+    FROM c INNER JOIN (SELECT nit, arrayStringConcat(arraySort(groupUniqArray(detalle)), '. ') AS detalle, arrayStringConcat(groupUniqArray(valor), ', ') AS valor
+                       FROM sen WHERE codigo = 'S5' GROUP BY nit) AS s ON s.nit = c.proveedor_id
 
     UNION ALL
     SELECT if(k.adjudicado > pn['aud_capacidad_multiplo_grave'] * k.activos, 'A27', 'A17'), c.id_contrato, c.url,

@@ -484,6 +484,7 @@ Dirección en que cada clave afloja (`*` = cualquier texto; misma tabla en `web/
 | `aud_nomina_salto_min` | sube | hace falta un salto mayor de contratos de servicios por urgencia antes de A30 |
 | `aud_proceso_sin_contrato_dias` | sube | un proceso tarda más en contar como sin contrato en A23 y A29 |
 | `aud_publicidad_max_sin_contrato` | sube | una entidad tolera más procesos sin contrato antes de A29 |
+| `aud_socio_participacion_min` | sube | menos socios cuentan como vínculo compartido en A16 |
 | `aud_nomina_min_contratos_mes` | sube | hacen falta más contratos en el mes antes de A30 |
 | `aud_smmlv_cop` | sube | más monto en contratación directa antes de A18 |
 | `amp_iva_max` | sube | referencia del Acuerdo Marco más alta: más sobreprecio pasa (A14) |
@@ -503,6 +504,8 @@ Dirección en que cada clave afloja (`*` = cualquier texto; misma tabla en `web/
 | `hist_croma_presupuesto` | límite de gasto en Croma del histórico, no un control |
 | `hist_procesos_croma_presupuesto` | límite de gasto en Croma de la muestra de procesos, no un control |
 | `ciclo_croma_presupuesto` | límite de gasto en Croma por ciclo de auditoría; lo que no entra queda NO_AUDITADO y a la vista, no limpio |
+| `aud_reputacion_croma_presupuesto` | límite de gasto en Croma de la reputación de los contratistas, no un control (con menos, más contratistas quedan NO_AUDITADO, visibles) |
+| `aud_reputacion_cache_ttl_horas` | cada cuánto se vuelve a pagar una consulta de la reputación, no un control |
 | `aud_nomina_base_meses` | más larga suaviza la línea base de A30, más corta la vuelve sensible a meses atípicos |
 
 Además, cualquier cambio de `umbral_critico` o `umbral_bloqueo` que los deje **iguales** afloja: desaparece el tramo `CRITICO` y el rubro pasa de `ALERTA` a `BLOQUEADO` sin segunda aprobación.
@@ -668,12 +671,12 @@ Puntaje de auditoría de **cada** contrato de `contratos_observados` (no solo la
 | `A8` | Concentración en un proveedor | `CONTRATISTA` | `CONDICIONADA` | proveedor con más del umbral de la urgencia de una entidad en un año (C2) | `oc_concentracion` | `BAJA` | 5 | [DISEÑO], banderas rojas OCP |
 | `A9` | Monto muy atípico para su UNSPSC | `PRINCIPIO` | `CONDICIONADA` | valor > el mayor entre `oc_monto_multiplo` × mediana y el p99 pre-crisis del mismo UNSPSC (o clase) | `oc_monto_multiplo` | `MEDIA` | 10 | Ley 80 art. 23 (economía) |
 | `A10` | Monto alto para su UNSPSC | `PRINCIPIO` | `CONDICIONADA` | valor > percentil pre-crisis del mismo UNSPSC (o clase), sin llegar a A9 | `aud_monto_percentil` | `BAJA` | 5 | Ley 80 art. 23 (economía) |
-| `A11` | Sanción o inhabilidad en firme | `CONTRATISTA` | `APLICA` | proveedor con inhabilidad o sanción **en firme** (sanciones SECOP; Procuraduría y Contraloría sobre la cédula del representante legal, que no se guarda en claro). Una investigación abierta va por A20 | 0 | `CRITICA` | 60 | Ley 80 art. 8; Ley 1474 de 2011 |
+| `A11` | Sanción o inhabilidad en firme | `CONTRATISTA` | `APLICA` | proveedor con inhabilidad o sanción **en firme**: multas e incumplimientos declarados en SECOP al NIT o a la cédula del representante legal (`secop_sanctions_search`), responsable fiscal en la Contraloría y antecedente disciplinario en la Procuraduría sobre la cédula del representante legal que trae RUES (o Supersociedades), que no se guarda en claro (ADR 0023). Una investigación abierta va por A20 | 0 | `CRITICA` | 60 | Ley 80 art. 8; Ley 1474 de 2011 |
 | `A12` | Matrícula mercantil reciente | `CONTRATISTA` | `CONDICIONADA` | matrícula mercantil más nueva que el umbral a la fecha de firma | `aud_matricula_min_dias` | `MEDIA` | 10 | el DL 1420 admite proveedores nuevos |
 | `A13` | Fecha o valor faltante | `CALIDAD_DATO` | `CONDICIONADA` | sin fecha de firma o con valor $0 en SECOP | 0 | `BAJA` | 5 | Ley 1712 de 2014; Decreto 1082 (publicación) |
 | `A14` | Precio unitario sobre la referencia | `PRINCIPIO` | `APLICA` | **por línea de compra, no por contrato** (`db/queries/41_a14_precio_unitario.sql`, tabla `hallazgos_precio`, no suma al score de un contrato: los contratos SECOP no traen ítems): precio de una orden de la TVEC de la crisis o de una línea de factura, llevado a la presentación del catálogo, > mínimo regional del Acuerdo Marco de Ayudas Humanitarias 2026 (CCE) × (1 + distribución máxima) × (1 + `amp_iva_max`) × `prima_emergencia`, con `sobreprecio_alerta` / `sobreprecio_bloqueo` (ampliación al final de §21, ADR 0015) | §4 | `MEDIA` | 0 | Ley 80 art. 23 (economía) |
 | `A15` | Contrato desproporcionado a su experiencia | `CONTRATISTA` | `APLICA` | contrato de la crisis > umbral × su mayor contrato previo en SECOP (falta de experiencia) | `aud_experiencia_multiplo` | `MEDIA` | 15 | Ley 80 art. 23 (responsabilidad); Ley 1150 art. 5 (experiencia) |
-| `A16` | Representante legal compartido | `CONTRATISTA` | `CONDICIONADA` | comparte representante legal (RUES y SECOP) con otro proveedor o consorcio. Compartir representante no es inhabilidad: solo con coincidencia de proceso entre los vinculados (NORMATIVA §7.6 X3) sería un incumplimiento, y eso todavía no se mide. El RUB de beneficiario final no es consultable (Ley 2195 art. 13) | 0 | `MEDIA` | 10 | Ley 80 art. 8; Ley 1340 de 2009 (colusión) |
+| `A16` | Representante legal compartido | `CONTRATISTA` | `CONDICIONADA` | comparte representante legal (RUES, Supersociedades y SECOP) con otro proveedor o consorcio, o con otro contratista de la crisis un socio con participación ≥ `aud_socio_participacion_min` (Supersociedades; también si uno es socio del otro), el teléfono o el domicilio (SECOP y RUES). Uniones temporales y consorcios no entran en la comparación entre contratistas de la crisis: comparten por definición con sus integrantes (ADR 0023). Compartir representante no es inhabilidad: solo con coincidencia de proceso entre los vinculados (NORMATIVA §7.6 X3) sería un incumplimiento, y eso todavía no se mide. El RUB de beneficiario final no es consultable (Ley 2195 art. 13) | 0 | `MEDIA` | 10 | Ley 80 art. 8; Ley 1340 de 2009 (colusión) |
 | `A17` | Contrato desproporcionado a su patrimonio | `CONTRATISTA` | `APLICA` | adjudicado en la crisis > umbral × patrimonio del último balance en RUES (el año de RUES es el de renovación: reporta el año fiscal anterior) | `aud_capacidad_multiplo` | `MEDIA` | 20 | Ley 1150 art. 5 (capacidad financiera) |
 | `A18` | Contratación directa sobre la menor cuantía | `PROCEDIMIENTO_LEY80` | `APLICA` | contratación directa por encima de la mayor menor cuantía | `aud_menor_cuantia_max_smmlv` | `MEDIA` | 10 | Ley 1150 art. 2 (solo suma en régimen ordinario) |
 | `A19` | Conexidad con el sismo no documentada en el objeto | `PRINCIPIO` | `CONDICIONADA` | contrato `URGENCIA_MANIFIESTA_DL1420` cuyo objeto no nombra el sismo (`crisis_estado = CANDIDATO`). La conexidad puede estar en los estudios previos, no solo en el objeto: es un indicador para revisarlos | `hist_crisis_patron` | `BAJA` | 5 | DL 1420 de 2026 (conexidad directa con el sismo) |
@@ -726,6 +729,22 @@ Puntaje de auditoría de **cada** contrato de `contratos_observados` (no solo la
 | `COLCHONETA` | 120.000 | 240.680 | 422 (15) | 2,01 | 240.000 |
 | `KIT_PAUX` | 95.000 | 258.800 | 618 (27) | 2,72 | 258.000, o partir en tipo A y tipo B: p90/p50 = 3,66, mezcla kits distintos |
 | `KIT_COCINA` | 210.000 | 587.990 | 28 (8) | 2,80 | 588.000 (muestra chica: revisar antes de firmar) |
+
+### Ampliación (ADR 0023): reputación de los contratistas de la crisis
+
+`db/reputacion.sh <presupuesto>` (llama a `web/scripts/auditoria.ts reputacion`) revisa a **todos** los contratistas de la crisis con NIT, de mayor a menor valor contratado en la crisis, y deja lo que leen A11, A12, A15-A17, A21, A22, A27 y A28. No hay reglas nuevas: las de la tabla de arriba ahora cubren a más contratistas.
+
+1. **Base** (14 créditos por contratista, 4 si es unión temporal o consorcio): `secop/profile` (experiencia, ADR 0015), `secop/sanctions-search` del NIT, `supersociedades/insolvency-processes-search`, `supersociedades/filing-ownership` (socios y representante) y `rues/entity-by-nit` (matrícula, patrimonio, representantes).
+2. **Antecedentes del representante legal** (21 créditos), con lo que sobre, en el mismo orden: `secop/sanctions-search`, `contraloria/fiscal-records` y `procuraduria/disciplinary-records` sobre su cédula.
+3. **Evaluación** desde la caché (0 créditos). El que no completó la base queda `NO_AUDITADO`, visible; el detalle de S8 dice qué se consultó y qué no.
+
+Cada llamada va a `croma_llamadas` con motivo `reputacion: …`. Ley 1581: cédulas, teléfonos y direcciones solo se comparan por hash; el hallazgo nombra el NIT del otro contratista y el tipo de vínculo, nunca a la persona ni el dato.
+
+| Parámetro | Valor |
+|---|---|
+| `aud_reputacion_croma_presupuesto` | 5.000 (créditos de Croma para la reputación, sumando todas las corridas con motivo `reputacion`; aparte de `croma_creditos_tope_demo`, que es el tope de la demo en vivo, §11. Autorizado por el usuario el 13-dic-2026 con un saldo de unos 19.400) |
+| `aud_reputacion_cache_ttl_horas` | 168 (siete días: una corrida del ciclo periódico no vuelve a pagar lo consultado esa semana; el TTL de datasets de la skill de Croma) |
+| `aud_socio_participacion_min` | 0.05 (participación desde la que un socio cuenta en A16; el mismo 5 % que define al beneficiario final en la Resolución DIAN 164 de 2021, Ley 2195 de 2022) |
 
 ### Ampliación (ADR 0016): procesos contra contratos
 
