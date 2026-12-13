@@ -11,7 +11,8 @@ import { promisify } from "node:util";
 
 const ejecutar = promisify(execFile);
 const WEB = process.cwd(); // import.meta.dirname no existe dentro del bundle de Next; el servidor corre desde web/
-export const DIR_MP4 = process.env.PILDORAS_DIR ?? join(WEB, "public", "pildoras");
+// turbopackIgnore: es un destino de escritura; sin esto el trazado mete public/ (≈300 MB de MP4) en cada función.
+export const DIR_MP4 = process.env.PILDORAS_DIR ?? join(/*turbopackIgnore: true*/ WEB, "public", "pildoras");
 const PREFIJO = process.env.PILDORAS_URL ?? "/pildoras";
 // ponytail: versión fijada de la CLI (la misma con que se probó la plantilla) y tope de tiempo del proceso de render.
 const HYPERFRAMES = "hyperframes@0.10.40";
@@ -30,7 +31,7 @@ export const renderizarMp4: Renderizador = async (html, id, adjuntos = []) => {
   const no = renderNoDisponible();
   if (no) throw new Error(no);
   if (!/^[\w-]{1,80}$/.test(id)) throw new Error(`id de píldora inválido: ${id}`);
-  await mp4DesdeHtml(html, join(DIR_MP4, `${id}.mp4`), adjuntos);
+  await mp4DesdeHtml(html, join(/*turbopackIgnore: true*/ DIR_MP4, `${id}.mp4`), adjuntos);
   return `${PREFIJO}/${id}.mp4`;
 };
 
