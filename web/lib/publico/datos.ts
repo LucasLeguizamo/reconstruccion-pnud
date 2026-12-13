@@ -233,19 +233,26 @@ export async function integridad(e: string) {
 // Score de auditoría de cada contrato SECOP (ADR 0010, PARAMETROS §21): embudo, tabla con desglose y detalle por contrato.
 // Lee la última corrida de db/auditoria/correr.sh; el desglose suma exactamente puntos_brutos (score = tope de eso).
 const PERIODOS = ["", "CRISIS", "PRE_CRISIS", "OTRO"];
+const NIVELES = ["", "CRITICO", "ALTO", "MEDIO", "BAJO", "SIN_HALLAZGOS"];
 const sinPersona = (f: Fila): Fila => ({ ...f, nit_proveedor: Number(f.persona_natural) ? "" : f.proveedor_id });
 
 export async function auditoriaContratos(sp: URLSearchParams) {
   const pg = pagina(sp);
   const periodo = texto(sp, "periodo").toUpperCase();
   if (!PERIODOS.includes(periodo)) throw new ErrorApi(400, `periodo debe ser uno de ${PERIODOS.filter(Boolean).join(", ")}`);
+  const nivel = texto(sp, "nivel").toUpperCase();
+  if (!NIVELES.includes(nivel)) throw new ErrorApi(400, `nivel debe ser uno de ${NIVELES.filter(Boolean).join(", ")}`);
+  const regla = texto(sp, "regla").toUpperCase();
+  if (regla && !/^A\d{1,2}$/.test(regla)) throw new ErrorApi(400, "regla debe tener la forma A<n>");
   const [embudo, filas] = await Promise.all([
     leer(sql("35_embudo_auditoria.sql")),
     leer(`SELECT * FROM v_score_contrato WHERE ({periodo:String} = '' OR periodo = {periodo:String})
+            AND ({nivel:String} = '' OR nivel = {nivel:String})
+            AND ({regla:String} = '' OR has(reglas, {regla:String}))
           ORDER BY score DESC, valor DESC, id_contrato LIMIT {limite:UInt32} OFFSET {offset:UInt32}`,
-      { periodo, limite: pg.limite + 1, offset: pg.offset }),
+      { periodo, nivel, regla, limite: pg.limite + 1, offset: pg.offset }),
   ]);
-  return { periodo: periodo || null, embudo: proyectar("embudo_auditoria", embudo), pagina: pg.pagina, limite: pg.limite,
+  return { periodo: periodo || null, nivel: nivel || null, regla: regla || null, embudo: proyectar("embudo_auditoria", embudo), pagina: pg.pagina, limite: pg.limite,
     hay_mas: filas.length > pg.limite, datos: proyectar("score_contrato", filas.slice(0, pg.limite).map(sinPersona)) };
 }
 
@@ -254,4 +261,20 @@ export async function auditoriaContrato(id: string) {
   const filas = await leer(`SELECT * FROM v_score_contrato WHERE id_contrato = {id:String}`, { id });
   if (!filas.length) throw new ErrorApi(404, `contrato ${id} no existe`);
   return proyectar("score_contrato", filas.map(sinPersona))[0];
+}
+
+// Resumen por regla de la última corrida: cuántos contratos incumplen, cuántos suman puntos y cuántos quedaron en 0
+// porque el régimen exceptúa el procedimiento (el contraste ingenuo vs correcto, regla por regla).
+export async function auditoriaReglas(sp: URLSearchParams) {
+  const periodo = texto(sp, "periodo").toUpperCase();
+  if (!PERIODOS.includes(periodo)) throw new ErrorApi(400, `periodo debe ser uno de ${PERIODOS.filter(Boolean).join(", ")}`);
+  const filas = await leer(`
+    SELECT h.regla AS regla, any(h.tipo_regla) AS tipo_regla, any(h.aplicacion) AS aplicacion, toString(max(h.severidad)) AS severidad,
+           uniqExact(h.id_contrato) AS contratos, uniqExactIf(h.id_contrato, h.puntos > 0) AS con_puntos,
+           uniqExactIf(h.id_contrato, h.puntos = 0 AND h.puntos_ordinario > 0) AS exceptuados, max(h.puntos_ordinario) AS puntos_max
+    FROM hallazgos_contrato AS h
+    INNER JOIN (SELECT id_contrato FROM v_score_contrato WHERE {periodo:String} = '' OR periodo = {periodo:String}) AS k USING (id_contrato)
+    WHERE h.corrida_id = (SELECT argMax(corrida_id, ts) FROM auditoria_corridas)
+    GROUP BY h.regla ORDER BY toUInt8OrZero(substring(h.regla, 2))`, { periodo });
+  return proyectar("reglas_auditoria", filas);
 }

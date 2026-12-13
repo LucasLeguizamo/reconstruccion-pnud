@@ -29,6 +29,7 @@ export const SALIDA = {
     "fecha_firma", "valor", "periodo", "crisis_estado", "regimen", "score", "nivel", "score_ordinario", "nivel_ordinario",
     "puntos_brutos", "n_hallazgos", "reglas", "desglose"],
   embudo_auditoria: ["etapa", "contratos"],
+  reglas_auditoria: ["regla", "tipo_regla", "aplicacion", "severidad", "contratos", "con_puntos", "exceptuados", "puntos_max"],
   pildora_datos: ["tipo", "regla", "nombre_regla", "rubro", "cifra", "etiqueta_cifra", "lineas", "fecha", "fuente"],
 } as const satisfies Record<string, readonly string[]>;
 
