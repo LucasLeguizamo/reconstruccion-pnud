@@ -1,4 +1,4 @@
-// Tests de la compuerta pura. Correr: npm test (node --test, sin dependencias).
+// Tests de la compuerta pura. Correr: pnpm test (node --test, sin dependencias).
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { aplicar, evaluar, normNumero, pendienteDeResolver, semaforo, sobregiro, tope, PPM, type Actor, type AlertaGuardada, type Estado, type Linea, type Proveedor, type Solicitud } from "../lib/compuerta.ts";

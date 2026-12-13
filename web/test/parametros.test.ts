@@ -1,4 +1,4 @@
-// Validación de cambios de parámetros en vivo (PARAMETROS §16). Funciones puras. Correr: npm test.
+// Validación de cambios de parámetros en vivo (PARAMETROS §16). Funciones puras. Correr: pnpm test.
 // Los vigentes de prueba son los valores por defecto de PARAMETROS.md (§2, §4, §5) tal como los siembra db/schema.sql.
 import { test } from "node:test";
 import assert from "node:assert/strict";

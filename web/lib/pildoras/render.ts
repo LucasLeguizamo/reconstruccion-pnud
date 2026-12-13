@@ -1,4 +1,4 @@
-// Render HTML → MP4 con la CLI de HyperFrames (npx hyperframes render), en un directorio temporal por píldora.
+// Render HTML → MP4 con la CLI de HyperFrames (pnpm dlx hyperframes render), en un directorio temporal por píldora.
 // ponytail: los MP4 van a web/public/pildoras/ (ignorado por git) y Next los sirve en /pildoras/<id>.mp4. Sirve en
 // local y en un servidor con disco. Producción en Vercel (sin disco persistente ni Chrome): renderizar en el script
 // o con `hyperframes cloud render`, subir el MP4 a Vercel Blob y guardar su URL en `pildoras.mp4` (la columna ya es
@@ -26,7 +26,7 @@ export const renderizarMp4: Renderizador = async (html, id) => {
     await writeFile(join(dir, "index.html"), html);
     await writeFile(join(dir, "hyperframes.json"), JSON.stringify({ paths: { assets: "assets" } }));
     const salida = join(dir, "salida.mp4");
-    await ejecutar("npx", ["--yes", HYPERFRAMES, "render", "--quality", "looks", "-o", salida], { cwd: dir, timeout: TOPE_MS, maxBuffer: 16 * 1024 * 1024 });
+    await ejecutar("pnpm", ["dlx", "--allow-build=esbuild", HYPERFRAMES, "render", "--quality", "looks", "-o", salida], { cwd: dir, timeout: TOPE_MS, maxBuffer: 16 * 1024 * 1024 });
     if (!(await stat(salida)).size) throw new Error("HyperFrames produjo un MP4 vacío");
     await mkdir(DIR_MP4, { recursive: true });
     await copyFile(salida, join(DIR_MP4, `${id}.mp4`));
