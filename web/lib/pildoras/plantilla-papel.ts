@@ -20,10 +20,12 @@ const esc = (s: string) =>
 const SECCION: Record<Datos["tipo"], string> = {
   RECHAZO: "El control actuó", SOBREGIRO: "Rubro bloqueado", DESBLOQUEO: "Rubro reabierto",
   ADICION: "Entraron recursos", REDUCCION: "Bajó el presupuesto", RESUMEN: "Resumen del día",
+  SECOP: "Lupa a SECOP", PANORAMA: "Contratos de urgencia",
 };
 const SELLO: Record<Datos["tipo"], string> = {
   RECHAZO: "Detenido", SOBREGIRO: "Bloqueado", DESBLOQUEO: "Reabierto",
   ADICION: "Verificado", REDUCCION: "Recorte", RESUMEN: "Al día",
+  SECOP: "Para revisar", PANORAMA: "En SECOP",
 };
 
 const MESES = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre"];
@@ -83,12 +85,12 @@ export function htmlPapel(d: Datos, t: TextoClaude, voz?: VozPapel): string {
   const lineas = d.lineas.length
     ? `<dl class="lineas">${d.lineas.map((l) => `<div><dt>${esc(l.texto)}</dt><dd>${esc(l.cifra)}</dd></div>`).join("")}</dl>`
     : "";
-  // Filas del tiquete: solo texto del código (estado, regla, rubro, fecha), nada de Claude.
-  const filas = [
-    ["Estado", SELLO[d.tipo], true], d.nombre_regla && d.tipo !== "RESUMEN" ? ["Regla", d.nombre_regla, false] : null,
-    rubro ? ["Rubro", rubro, false] : null, ["Fecha", fecha, false],
-  ].filter((f): f is [string, string, boolean] => !!f)
-    .map(([k, v, rojo]) => `<div><dt>${esc(k)}</dt><span class="puntos"></span><dd${rojo ? ' class="rojo"' : ""}>${esc(v)}</dd></div>`).join("");
+  // Filas del tiquete: solo texto del código (estado, regla, rubro, fecha; en SECOP, las del contrato), nada de Claude.
+  const filas = (d.filas ?? [
+    ["Estado", SELLO[d.tipo]], d.nombre_regla && d.tipo !== "RESUMEN" ? ["Regla", d.nombre_regla] : null,
+    rubro ? ["Rubro", rubro] : null, ["Fecha", fecha],
+  ].filter((f): f is [string, string] => !!f))
+    .map(([k, v], i) => `<div><dt>${esc(k)}</dt><span class="puntos"></span><dd${i === 0 ? ' class="rojo"' : ""}>${esc(v)}</dd></div>`).join("");
   const subs = bloques
     .map((b, i) => `<p class="bloque" id="sb${i}">${b.palabras.map((p, j) => `<span id="sb${i}w${j}">${esc(p.texto)}</span>`).join(" ")}</p>`)
     .join("");
@@ -198,6 +200,7 @@ export function htmlPapel(d: Datos, t: TextoClaude, voz?: VozPapel): string {
 
   /* Escena 4: cierre tipo recorte de periódico */
   .columna { background: #fbf7ee; padding: 60px 50px 64px; }
+  .columna .nota { font-size: 34px; font-style: italic; margin-top: 26px; padding: 14px 18px; background: #f3e3a0; border-left: 8px solid var(--rojo); }
   .columna .frase { font-size: 68px; line-height: 1.18; font-weight: 700; }
   .columna .frase::first-letter { float: left; font-size: 150px; line-height: .8; font-weight: 900; margin: 8px 14px 0 0; color: var(--rojo); }
   .fuente { font-family: "Special Elite", monospace; font-size: 28px; margin-top: 34px; border-top: 2px solid var(--tinta); padding-top: 14px; }
@@ -234,7 +237,7 @@ export function htmlPapel(d: Datos, t: TextoClaude, voz?: VozPapel): string {
   </section>`)}
   ${clip("c-e3", `<section class="escena" id="e3">
     <div class="sombra"><div class="ficha">
-      <h3>${d.regla ? "La regla" : "Qué cambia"}${d.nombre_regla ? `<span>${esc(d.nombre_regla)}</span>` : ""}</h3>
+      <h3>${d.tipo === "SECOP" ? "La señal" : d.tipo === "PANORAMA" ? "Cómo funciona" : d.regla ? "La regla" : "Qué cambia"}${d.nombre_regla ? `<span>${esc(d.nombre_regla)}</span>` : ""}</h3>
       <p>${esc(t.regla_en_claro)}</p>
       <svg class="subrayado" width="640" height="40" viewBox="0 0 640 40"><path d="M6 26 C120 6 220 34 330 18 S520 8 634 24" /></svg>
     </div></div>
@@ -242,7 +245,8 @@ export function htmlPapel(d: Datos, t: TextoClaude, voz?: VozPapel): string {
   ${clip("c-e4", `<section class="escena" id="e4">
     <div class="sombra"><div class="columna" style="clip-path:${rasgado(4, 5)}">
       <p class="frase">${esc(t.frase)}</p>
-      <p class="fuente">Fuente: libro público de la emergencia · ${esc(PILDORA.sello)}</p>
+      ${d.nota ? `<p class="nota">${esc(d.nota)}</p>` : ""}
+      <p class="fuente">Fuente: ${d.pie_fuente ? esc(d.pie_fuente) : `libro público de la emergencia · ${esc(PILDORA.sello)}`}</p>
     </div></div>
     <p class="insignia">Control Previo<small>Revisa el expediente completo</small></p>
   </section>`)}

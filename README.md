@@ -54,6 +54,8 @@ cd web && npm run pildoras -- papel muestra [voz] [mp4]                   # dise
 
 **Voz en off (opcional, ADR 0009).** Con `ELEVENLABS_API_KEY` (y `ELEVENLABS_VOICE_ID`, una voz en español de la Voice Library) en el `.env` de la raíz, cada píldora sale narrada: titular, la cifra **dicha en palabras por el código** (nunca dígitos al modelo de voz), la regla y la frase, y el video dura lo que la voz. El video abre con un **hook**: Claude propone tres, con el hueco `{CIFRA}` que llena el código, y se usa el primero que pasa la verificación (ADR 0009). Sin la key, las píldoras salen mudas como antes; si ElevenLabs falla, la píldora sale muda y el aviso lo dice. Config: PARAMETROS §19.
 
+**Píldoras desde SECOP (ADR 0009).** Contratos reales de urgencia manifiesta (después de `db/ingesta_secop.sh` y `db/agentes/correr.sh`): `node --experimental-strip-types scripts/pildoras.ts secop senales` lista las señales C1–C5 sin píldora, `… secop <id_señal>` genera una y `… secop panorama [AAAA-MM-DD]` resume lo contratado en los últimos 30 días. Muestran la entidad pública, nunca al proveedor, y dicen en claro que una señal no es una prueba.
+
 Aprobar: `/pildoras/cola` con `comunica1` (PIN 1234). Publicado: `/pildoras` (ver y descargar) y `/api/v1/pildoras`. Los MP4 quedan en `web/public/pildoras/` (ignorado por git); en producción, Vercel Blob (ver ADR 0004). Formato y modelo: PARAMETROS §19.
 
 ## Tesis en una línea

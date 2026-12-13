@@ -54,6 +54,17 @@ Con voz, la píldora se vuelve una nota corta para redes. La plantilla `web/lib/
 - Las tres propuestas, la elegida y el texto final quedan en `datos` (`hooks`, `hook_elegido`, `hook`): se audita qué propuso Claude y qué se publicó, sin cambiar el esquema. La API pública expone solo `hook`.
 - Pendiente: que `COMUNICACIONES` pueda escoger otro de los tres al aprobar (hoy rechaza y se regenera).
 
+### Píldoras desde SECOP: contratos reales, señales con cautela
+
+Las píldoras del libro hablan de la emergencia simulada. Para informar sobre contrataciones reales se usa lo que ya existe: el índice de contratos de **urgencia manifiesta de SECOP II** (`contratos_observados`, datos abiertos) y las señales de los agentes **C1–C5** (`db/agentes`), que viven en la pseudo-emergencia `observacion`, fuera del libro.
+
+- **Dos formatos** (`web/lib/pildoras/secop.ts`): `SECOP`, una señal abierta sobre un contrato (`evento_id` = id de la alerta, p. ej. `C4:CO1.PCCNTR.123`); y `PANORAMA`, cuánto se contrató por urgencia en los últimos `ventana_panorama_dias` y en qué rubros (`fecha_resumen` = hasta qué día). Sin cambios de esquema: usan los orígenes `EVENTO` y `RESUMEN` de siempre.
+- **Las cifras siguen saliendo del código.** La cifra grande es siempre un monto en pesos (el valor del contrato; en C5, el exceso facturado o pagado), así el hook puede usar `{CIFRA}` y la voz la dice en palabras. La cifra propia de cada señal (participación, veces la mediana, contratos seguidos) va como línea del recibo.
+- **Qué ve Claude:** qué tipo de señal es, el lugar (municipio y departamento) y el objeto del contrato sin cifras. **No ve** la entidad, el proveedor ni ningún monto. Si el proveedor es persona natural, tampoco el objeto (Ley 1581).
+- **Qué muestra el video:** la entidad pública que contrató (`mostrar_entidad`, porque contrata con dinero público y SECOP la publica), el lugar, la fecha de firma y el id del contrato en SECOP. **El proveedor nunca aparece**, y el verificador rechaza el texto que lo nombre.
+- **Una señal no es una prueba.** El sello dice «Para revisar», el cierre lleva una nota fija del código («Una señal no es una prueba: es una razón para revisar el expediente en SECOP»), el prompt exige cautela, y `verificar.ts` rechaza en **todas** las píldoras las palabras de acusación (fraude, robo, corrupción, sobrecosto, irregularidad, ilegal…).
+- Las genera el script (`scripts/pildoras.ts secop …`) y pasan por la misma cola de aprobación de `COMUNICACIONES`. El vigía (generar solas las señales nuevas) es el paso siguiente.
+
 ## Alternativas descartadas
 
 | Alternativa | Por qué no |

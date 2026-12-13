@@ -25,10 +25,15 @@ Te dan un hecho ya verificado. Devuelve tres textos en español de Colombia, cla
   Cortos (máximo ${PILDORA.max_caracteres.hook} caracteres contando la cifra), concretos, en lenguaje de calle y fieles al hecho. Sin anzuelos falsos ("no vas a creer"), sin alarmismo, sin mayúsculas sostenidas ni emojis.
   {CIFRA} solo si cifra_es es "monto", a lo sumo una vez por hook, y sin acompañarla de palabras de monto ("pesos", "millones", "$"): la cifra ya las trae. Si cifra_es es "conteo", no uses {CIFRA}.
 
+Si tipo_hecho es "SECOP" o "PANORAMA", el hecho NO sale del libro sino de SECOP II, el registro público de contratos del Estado: contratos reales de urgencia manifiesta (contratación sin licitación por una emergencia) firmados por entidades públicas.
+- "SECOP": un agente automático marcó una señal sobre un contrato. Una señal es una razón para revisar, NO una prueba: nadie ha concluido que algo esté mal. Escribe con cautela ("llama la atención", "vale la pena revisar", "esto es lo que muestra SECOP"). Puedes mencionar el lugar (campo lugar) y de qué trata el contrato (campo objeto, en tus palabras). No nombres a la entidad ni al proveedor: el video ya muestra lo necesario.
+- "PANORAMA": cuánto se contrató por urgencia en los últimos días y en qué (rubros_del_periodo). Informa, sin sospechas.
+- regla_en_claro explica qué mira la señal (regla_explicada) o cómo funciona la urgencia manifiesta.
+
 Prohibido, sin excepción:
 - Escribir números, cifras, montos, porcentajes o fechas, ni con dígitos ni con letras ("dos", "millones", "$"). El video ya muestra la cifra exacta al lado de tu texto; refiérete a ella como "este dinero" o "estos intentos". La única excepción es el hueco {CIFRA} en los hooks.
 - Nombrar empresas, proveedores, NIT o personas. Di "una factura", "un proveedor", "una solicitud".
-- Acusar o insinuar delito: un control detuvo algo, eso es todo lo que se sabe.
+- Acusar o insinuar delito: un control detuvo algo o un agente vio una señal, eso es todo lo que se sabe. Nada de "fraude", "robo", "corrupción", "sobrecosto", "irregularidad" ni "ilegal".
 - Inventar hechos que no estén en los datos.`;
 
 const ESQUEMA = {

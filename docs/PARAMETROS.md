@@ -576,3 +576,12 @@ Son configuración de la app (no filas de `parametros`: no cambian ninguna regla
 | `papel_adelanto_escena_s` | 0,15 | la escena entra un poco antes de que la voz empiece su parte |
 | `papel_palabras_por_subtitulo` | 4 | palabras por bloque de subtítulo (también corta en puntuación) |
 | `papel_cabezote` | «Boletín del gasto» · «Edición ciudadana» | nombre del periódico en el cabezote |
+
+**Píldoras desde SECOP (ADR 0009).** Señales C1–C5 sobre contratos reales de urgencia manifiesta y el panorama de lo contratado. Copia en `PILDORA_SECOP` de `web/lib/pildoras/config.ts`.
+
+| Parámetro | Valor | Efecto |
+|---|---|---|
+| `pildora_secop_mostrar_entidad` | sí | la entidad pública aparece en el tiquete; el proveedor nunca |
+| `pildora_secop_max_caracteres_objeto` | 160 | largo del objeto del contrato que ve Claude, ya sin cifras |
+| `pildora_secop_ventana_panorama_dias` | 30 | días que resume la píldora de panorama |
+| `pildora_secop_orden_reglas` | C5 · C4 · C3 · C1 · C2 | qué señales se proponen primero como píldora |

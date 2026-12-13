@@ -41,3 +41,12 @@ export const PAPEL = {
   cabezote: "Boletín del gasto",
   edicion: "Edición ciudadana",
 } as const;
+
+// Píldoras desde SECOP II (ADR 0009, «Píldoras desde SECOP»). Copia de docs/PARAMETROS.md §19.
+export const PILDORA_SECOP = {
+  emergencia: "observacion", // la pseudo-emergencia de los agentes C1–C5 (lib/publico/datos.ts OBSERVACION)
+  mostrar_entidad: true, // la entidad pública que contrata aparece en el tiquete; el proveedor nunca
+  max_caracteres_objeto: 160, // objeto del contrato que ve Claude, ya sin cifras
+  ventana_panorama_dias: 30,
+  orden_reglas: ["C5", "C4", "C3", "C1", "C2"], // qué señales se proponen primero como píldora
+} as const;
