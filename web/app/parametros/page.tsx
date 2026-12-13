@@ -1,3 +1,4 @@
+import { metadatosPagina } from "@/lib/seo";
 import { Suspense } from "react";
 import Link from "next/link";
 import { io } from "next/cache";
@@ -9,6 +10,8 @@ import { grupo, noEditable, rango, unidadVisible } from "@/lib/parametros.ts";
 import { alertas, emergencias, parametros, parametrosHistorial } from "@/lib/publico/datos.ts";
 import { usuarioActual, usuariosDemo } from "@/lib/sesion.ts";
 import { Selector, TablaParametros, type FilaParametro } from "./formularios";
+
+export const metadata = metadatosPagina("/parametros");
 
 type SP = Record<string, string | string[] | undefined>;
 const uno = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v) ?? "";

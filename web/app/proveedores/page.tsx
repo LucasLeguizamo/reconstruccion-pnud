@@ -1,3 +1,4 @@
+import { metadatosPagina } from "@/lib/seo";
 import { Suspense } from "react";
 import { io } from "next/cache";
 import { Badge } from "@/components/ui/badge";
@@ -10,6 +11,8 @@ import { leer, sql } from "@/lib/publico/ch.ts";
 import { emergencias, parametros, proveedores } from "@/lib/publico/datos.ts";
 import { usuarioActual } from "@/lib/sesion.ts";
 import { Selector, Validar } from "./formularios";
+
+export const metadata = metadatosPagina("/proveedores");
 
 type SP = Record<string, string | string[] | undefined>;
 const uno = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v) ?? "";

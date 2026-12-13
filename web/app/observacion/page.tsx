@@ -1,5 +1,8 @@
+import { metadatosPagina } from "@/lib/seo";
 import { Suspense } from "react";
 import { q } from "@/lib/ch.ts";
+
+export const metadata = metadatosPagina("/observacion");
 
 // Agentes de control de observación (db/agentes, docs/AGENTES_CONTROL.md). Etiquetas, no umbrales:
 // los números de cada regla salen de `parametros` y vienen en cada alerta (valor / umbral / detalle).

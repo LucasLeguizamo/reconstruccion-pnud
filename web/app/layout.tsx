@@ -5,6 +5,7 @@ import { Suspense } from "react";
 import { Sesion } from "./sesion";
 import { GlassToaster } from "@/components/liquid-glass/glass-toast";
 import "./globals.css";
+import { datosEstructurados, DESCRIPCION, indexable, NOMBRE, origenSitio } from "@/lib/seo";
 
 const geistSans = Geist({
   variable: "--font-geist-sans",
@@ -17,17 +18,22 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "Control previo · urgencia manifiesta",
-  description: "Índice de contratos de urgencia manifiesta y alertas de los agentes de control",
+  metadataBase: origenSitio(),
+  title: { default: `${NOMBRE} | Control previo del gasto de emergencias`, template: `%s | ${NOMBRE}` },
+  description: DESCRIPCION,
+  applicationName: NOMBRE,
+  robots: { index: indexable(), follow: true },
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
+  const jsonLd = datosEstructurados();
   return (
     <html
       lang="es"
       className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}
     >
       <body className="min-h-full flex flex-col">
+        {jsonLd && <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd).replace(/</g, "\\u003c") }} />}
         <nav className="mx-auto flex w-full max-w-7xl items-center gap-4 px-6 pt-4 text-sm">
           <Link href="/cuadre" className="underline-offset-4 hover:underline">Cuadre y compuerta</Link>
           <Link href="/factura" className="underline-offset-4 hover:underline">Factura y pago</Link>

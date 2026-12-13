@@ -1,3 +1,4 @@
+import { metadatosPagina } from "@/lib/seo";
 import { Suspense } from "react";
 import Link from "next/link";
 import { io } from "next/cache";
@@ -7,6 +8,8 @@ import { ACCION_ROL, conflictoFunciones, rolesEn } from "@/lib/permisos.ts";
 import { listarPqr } from "@/lib/pqr/almacen.ts";
 import { usuarioActual } from "@/lib/sesion.ts";
 import { Copiar, Decidir } from "./formularios";
+
+export const metadata = metadatosPagina("/pqr");
 
 // PQR a la Contraloría (ADR 0012). Leer es público, como todo; firmar, radicar y descartar exigen SUPERVISOR y no
 // haber originado la anomalía (lo vuelve a exigir el servidor). El sistema nunca radica: arma el borrador.
