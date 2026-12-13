@@ -1,4 +1,4 @@
-// El vigía de las píldoras (ADR 0009): busca hechos nuevos sin píldora (libro, señales de SECOP, resumen del día,
+// El vigía de las píldoras (ADR 0036): busca hechos nuevos sin píldora (libro, señales de SECOP, resumen del día,
 // panorama) y los genera como BORRADOR. Nada se publica solo: COMUNICACIONES aprueba en /pildoras/cola.
 //
 //   node scripts/vigia.ts                una ronda y termina (para cron o el Programador de tareas)

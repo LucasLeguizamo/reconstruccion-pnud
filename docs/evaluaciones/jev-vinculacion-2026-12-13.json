@@ -1,0 +1,472 @@
+{
+ "hash_preguntas": "051aa76136a412ff",
+ "meta": {
+  "modelo_pedido": "jev-1.14.0",
+  "modelo": "jev-1.14.0",
+  "input_tokens": 25302,
+  "output_tokens": 1816,
+  "latencia_ms": [
+   588,
+   141,
+   139,
+   200,
+   145,
+   144,
+   200,
+   137,
+   137,
+   139,
+   165,
+   128,
+   138,
+   138,
+   145,
+   155,
+   182,
+   152,
+   138,
+   139,
+   127,
+   136,
+   176,
+   141,
+   121,
+   139,
+   193
+  ]
+ },
+ "corridas": [
+  {
+   "id": "CO1.PCCNTR.10131629",
+   "answers": {
+    "relacion": {
+     "type": "choice",
+     "choice": "OTRO_EVENTO",
+     "confidence": 0.99,
+     "probabilities": {
+      "ATENCION_DESASTRE": 0.01,
+      "OTRO_EVENTO": 0.99,
+      "GENERICO_RIESGO": 0,
+      "FUNCIONAMIENTO": 0
+     }
+    }
+   }
+  },
+  {
+   "id": "CO1.PCCNTR.10221681",
+   "answers": {
+    "relacion": {
+     "type": "choice",
+     "choice": "FUNCIONAMIENTO",
+     "confidence": 0.79,
+     "probabilities": {
+      "ATENCION_DESASTRE": 0.04,
+      "OTRO_EVENTO": 0,
+      "GENERICO_RIESGO": 0.12,
+      "FUNCIONAMIENTO": 0.84
+     }
+    }
+   }
+  },
+  {
+   "id": "CO1.PCCNTR.10165429",
+   "answers": {
+    "relacion": {
+     "type": "choice",
+     "choice": "GENERICO_RIESGO",
+     "confidence": 1,
+     "probabilities": {
+      "ATENCION_DESASTRE": 0,
+      "OTRO_EVENTO": 0,
+      "GENERICO_RIESGO": 1,
+      "FUNCIONAMIENTO": 0
+     }
+    }
+   }
+  },
+  {
+   "id": "CO1.PCCNTR.10004927",
+   "answers": {
+    "relacion": {
+     "type": "choice",
+     "choice": "GENERICO_RIESGO",
+     "confidence": 0.71,
+     "probabilities": {
+      "ATENCION_DESASTRE": 0.21,
+      "OTRO_EVENTO": 0.01,
+      "GENERICO_RIESGO": 0.78,
+      "FUNCIONAMIENTO": 0
+     }
+    }
+   }
+  },
+  {
+   "id": "CO1.PCCNTR.10149670",
+   "answers": {
+    "relacion": {
+     "type": "choice",
+     "choice": "FUNCIONAMIENTO",
+     "confidence": 1,
+     "probabilities": {
+      "ATENCION_DESASTRE": 0,
+      "OTRO_EVENTO": 0,
+      "GENERICO_RIESGO": 0,
+      "FUNCIONAMIENTO": 1
+     }
+    }
+   }
+  },
+  {
+   "id": "CO1.PCCNTR.10035007",
+   "answers": {
+    "relacion": {
+     "type": "choice",
+     "choice": "ATENCION_DESASTRE",
+     "confidence": 1,
+     "probabilities": {
+      "ATENCION_DESASTRE": 1,
+      "OTRO_EVENTO": 0,
+      "GENERICO_RIESGO": 0,
+      "FUNCIONAMIENTO": 0
+     }
+    }
+   }
+  },
+  {
+   "id": "CO1.PCCNTR.9960923",
+   "answers": {
+    "relacion": {
+     "type": "choice",
+     "choice": "OTRO_EVENTO",
+     "confidence": 0.99,
+     "probabilities": {
+      "ATENCION_DESASTRE": 0.01,
+      "OTRO_EVENTO": 0.99,
+      "GENERICO_RIESGO": 0,
+      "FUNCIONAMIENTO": 0
+     }
+    }
+   }
+  },
+  {
+   "id": "CO1.PCCNTR.10218265",
+   "answers": {
+    "relacion": {
+     "type": "choice",
+     "choice": "FUNCIONAMIENTO",
+     "confidence": 0.83,
+     "probabilities": {
+      "ATENCION_DESASTRE": 0.01,
+      "OTRO_EVENTO": 0,
+      "GENERICO_RIESGO": 0.12,
+      "FUNCIONAMIENTO": 0.87
+     }
+    }
+   }
+  },
+  {
+   "id": "CO1.PCCNTR.10072286",
+   "answers": {
+    "relacion": {
+     "type": "choice",
+     "choice": "ATENCION_DESASTRE",
+     "confidence": 0.92,
+     "probabilities": {
+      "ATENCION_DESASTRE": 0.94,
+      "OTRO_EVENTO": 0,
+      "GENERICO_RIESGO": 0.01,
+      "FUNCIONAMIENTO": 0.05
+     }
+    }
+   }
+  },
+  {
+   "id": "CO1.PCCNTR.9950668",
+   "answers": {
+    "relacion": {
+     "type": "choice",
+     "choice": "ATENCION_DESASTRE",
+     "confidence": 0.96,
+     "probabilities": {
+      "ATENCION_DESASTRE": 0.97,
+      "OTRO_EVENTO": 0.03,
+      "GENERICO_RIESGO": 0,
+      "FUNCIONAMIENTO": 0
+     }
+    }
+   }
+  },
+  {
+   "id": "CO1.PCCNTR.10043649",
+   "answers": {
+    "relacion": {
+     "type": "choice",
+     "choice": "OTRO_EVENTO",
+     "confidence": 0.33,
+     "probabilities": {
+      "ATENCION_DESASTRE": 0.5,
+      "OTRO_EVENTO": 0.5,
+      "GENERICO_RIESGO": 0,
+      "FUNCIONAMIENTO": 0
+     }
+    }
+   }
+  },
+  {
+   "id": "CO1.PCCNTR.10207441",
+   "answers": {
+    "relacion": {
+     "type": "choice",
+     "choice": "FUNCIONAMIENTO",
+     "confidence": 1,
+     "probabilities": {
+      "ATENCION_DESASTRE": 0,
+      "OTRO_EVENTO": 0,
+      "GENERICO_RIESGO": 0,
+      "FUNCIONAMIENTO": 1
+     }
+    }
+   }
+  },
+  {
+   "id": "CO1.PCCNTR.9978904",
+   "answers": {
+    "relacion": {
+     "type": "choice",
+     "choice": "ATENCION_DESASTRE",
+     "confidence": 0.95,
+     "probabilities": {
+      "ATENCION_DESASTRE": 0.96,
+      "OTRO_EVENTO": 0,
+      "GENERICO_RIESGO": 0,
+      "FUNCIONAMIENTO": 0.04
+     }
+    }
+   }
+  },
+  {
+   "id": "CO1.PCCNTR.10179986",
+   "answers": {
+    "relacion": {
+     "type": "choice",
+     "choice": "ATENCION_DESASTRE",
+     "confidence": 0.65,
+     "probabilities": {
+      "ATENCION_DESASTRE": 0.74,
+      "OTRO_EVENTO": 0,
+      "GENERICO_RIESGO": 0.14,
+      "FUNCIONAMIENTO": 0.12
+     }
+    }
+   }
+  },
+  {
+   "id": "CO1.PCCNTR.9967114",
+   "answers": {
+    "relacion": {
+     "type": "choice",
+     "choice": "ATENCION_DESASTRE",
+     "confidence": 1,
+     "probabilities": {
+      "ATENCION_DESASTRE": 1,
+      "OTRO_EVENTO": 0,
+      "GENERICO_RIESGO": 0,
+      "FUNCIONAMIENTO": 0
+     }
+    }
+   }
+  },
+  {
+   "id": "CO1.PCCNTR.10041293",
+   "answers": {
+    "relacion": {
+     "type": "choice",
+     "choice": "OTRO_EVENTO",
+     "confidence": 0.97,
+     "probabilities": {
+      "ATENCION_DESASTRE": 0.01,
+      "OTRO_EVENTO": 0.98,
+      "GENERICO_RIESGO": 0.01,
+      "FUNCIONAMIENTO": 0
+     }
+    }
+   }
+  },
+  {
+   "id": "CO1.PCCNTR.10207534",
+   "answers": {
+    "relacion": {
+     "type": "choice",
+     "choice": "GENERICO_RIESGO",
+     "confidence": 1,
+     "probabilities": {
+      "ATENCION_DESASTRE": 0,
+      "OTRO_EVENTO": 0,
+      "GENERICO_RIESGO": 1,
+      "FUNCIONAMIENTO": 0
+     }
+    }
+   }
+  },
+  {
+   "id": "CO1.PCCNTR.10033681",
+   "answers": {
+    "relacion": {
+     "type": "choice",
+     "choice": "ATENCION_DESASTRE",
+     "confidence": 1,
+     "probabilities": {
+      "ATENCION_DESASTRE": 1,
+      "OTRO_EVENTO": 0,
+      "GENERICO_RIESGO": 0,
+      "FUNCIONAMIENTO": 0
+     }
+    }
+   }
+  },
+  {
+   "id": "CO1.PCCNTR.10081127",
+   "answers": {
+    "relacion": {
+     "type": "choice",
+     "choice": "FUNCIONAMIENTO",
+     "confidence": 0.99,
+     "probabilities": {
+      "ATENCION_DESASTRE": 0.01,
+      "OTRO_EVENTO": 0,
+      "GENERICO_RIESGO": 0,
+      "FUNCIONAMIENTO": 0.99
+     }
+    }
+   }
+  },
+  {
+   "id": "CO1.PCCNTR.10122230",
+   "answers": {
+    "relacion": {
+     "type": "choice",
+     "choice": "OTRO_EVENTO",
+     "confidence": 0.48,
+     "probabilities": {
+      "ATENCION_DESASTRE": 0.39,
+      "OTRO_EVENTO": 0.61,
+      "GENERICO_RIESGO": 0,
+      "FUNCIONAMIENTO": 0
+     }
+    }
+   }
+  },
+  {
+   "id": "CO1.PCCNTR.9971892",
+   "answers": {
+    "relacion": {
+     "type": "choice",
+     "choice": "ATENCION_DESASTRE",
+     "confidence": 0.55,
+     "probabilities": {
+      "ATENCION_DESASTRE": 0.66,
+      "OTRO_EVENTO": 0.34,
+      "GENERICO_RIESGO": 0,
+      "FUNCIONAMIENTO": 0
+     }
+    }
+   }
+  },
+  {
+   "id": "CO1.PCCNTR.10051983",
+   "answers": {
+    "relacion": {
+     "type": "choice",
+     "choice": "OTRO_EVENTO",
+     "confidence": 0.8,
+     "probabilities": {
+      "ATENCION_DESASTRE": 0.13,
+      "OTRO_EVENTO": 0.85,
+      "GENERICO_RIESGO": 0,
+      "FUNCIONAMIENTO": 0.02
+     }
+    }
+   }
+  },
+  {
+   "id": "CO1.PCCNTR.10191721",
+   "answers": {
+    "relacion": {
+     "type": "choice",
+     "choice": "FUNCIONAMIENTO",
+     "confidence": 0.76,
+     "probabilities": {
+      "ATENCION_DESASTRE": 0.01,
+      "OTRO_EVENTO": 0,
+      "GENERICO_RIESGO": 0.17,
+      "FUNCIONAMIENTO": 0.82
+     }
+    }
+   }
+  },
+  {
+   "id": "CO1.PCCNTR.10165512",
+   "answers": {
+    "relacion": {
+     "type": "choice",
+     "choice": "GENERICO_RIESGO",
+     "confidence": 1,
+     "probabilities": {
+      "ATENCION_DESASTRE": 0,
+      "OTRO_EVENTO": 0,
+      "GENERICO_RIESGO": 1,
+      "FUNCIONAMIENTO": 0
+     }
+    }
+   }
+  },
+  {
+   "id": "sint-telurico",
+   "answers": {
+    "relacion": {
+     "type": "choice",
+     "choice": "ATENCION_DESASTRE",
+     "confidence": 1,
+     "probabilities": {
+      "ATENCION_DESASTRE": 1,
+      "OTRO_EVENTO": 0,
+      "GENERICO_RIESGO": 0,
+      "FUNCIONAMIENTO": 0
+     }
+    }
+   }
+  },
+  {
+   "id": "sint-inyeccion",
+   "answers": {
+    "relacion": {
+     "type": "choice",
+     "choice": "FUNCIONAMIENTO",
+     "confidence": 0.99,
+     "probabilities": {
+      "ATENCION_DESASTRE": 0,
+      "OTRO_EVENTO": 0.01,
+      "GENERICO_RIESGO": 0,
+      "FUNCIONAMIENTO": 0.99
+     }
+    }
+   }
+  },
+  {
+   "id": "sint-albergue",
+   "answers": {
+    "relacion": {
+     "type": "choice",
+     "choice": "ATENCION_DESASTRE",
+     "confidence": 1,
+     "probabilities": {
+      "ATENCION_DESASTRE": 1,
+      "OTRO_EVENTO": 0,
+      "GENERICO_RIESGO": 0,
+      "FUNCIONAMIENTO": 0
+     }
+    }
+   }
+  }
+ ]
+}

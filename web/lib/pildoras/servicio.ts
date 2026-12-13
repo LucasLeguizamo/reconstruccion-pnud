@@ -1,6 +1,6 @@
 // Ensambla las dependencias reales (API pública, Claude, HyperFrames, ClickHouse) y la decisión de aprobar/rechazar.
 // Solo servidor y scripts. Sin ANTHROPIC_API_KEY, depsReales() lanza SinCredencial con el mensaje de qué hacer.
-// Sin ELEVENLABS_API_KEY no hay locutor y las píldoras salen mudas (ADR 0009).
+// Sin ELEVENLABS_API_KEY no hay locutor y las píldoras salen mudas (ADR 0036).
 import { insertarEstado, leerPildora, type Pildora } from "./almacen.ts";
 import { redactorClaude } from "./claude.ts";
 import { transicion, type Decision } from "./estados.ts";

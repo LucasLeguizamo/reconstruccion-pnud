@@ -1,5 +1,5 @@
 // Guardas de exigir() antes de escribir un rechazo (lib/rechazos.ts) y límite por IP (lib/publico/limites.ts).
-// Funciones puras con dependencias falsas: sin cookies ni ClickHouse. Correr: npm test.
+// Funciones puras con dependencias falsas: sin cookies ni ClickHouse. Correr: pnpm test.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { antesDeRechazar } from "../lib/rechazos.ts";
@@ -41,4 +41,18 @@ test("el límite anónimo de exigir() es independiente del de la API pública", 
   for (let i = 0; i < RATE_RECHAZO_ANONIMO.max; i++) assert.ok(permitirRechazoAnonimo("7.7.7.7", 5).ok);
   assert.equal(permitirRechazoAnonimo("7.7.7.7", 6).ok, false);
   assert.ok(permitir("7.7.7.7", 6).ok, "la misma IP sigue pudiendo leer /api/v1");
+});
+
+// Cada llamador de segundaFirma tiene que mandar `reenvio_de` al reenviar firmado, o el RECHAZO sin firma queda suelto
+// del par (ADR 0026). La alerta retenida (factura/formularios.tsx) firma con FormularioConFirma, que lo manda desde el
+// modal; su server action lo lee con reenvioDe(f). Este test falla si alguien cambia uno de los dos extremos.
+test("resolver una alerta firmada manda reenvio_de: el modal lo pone y la acción lo lee", async () => {
+  const { readFileSync } = await import("node:fs");
+  const form = readFileSync(new URL("../app/factura/formularios.tsx", import.meta.url), "utf8");
+  const modal = readFileSync(new URL("../app/cuadre/sobregiro.tsx", import.meta.url), "utf8");
+  const accion = readFileSync(new URL("../app/factura/acciones.ts", import.meta.url), "utf8");
+  assert.match(form, /<FormularioConFirma accion=\{resolverAlerta\}/, "Retenciones firma con el modal que reenvía");
+  assert.match(modal, /f\.set\("reenvio_de", r\?\.rechazo_id \?\? ""\)/, "el modal reenvía el id del RECHAZO");
+  const resolver = accion.slice(accion.indexOf("export async function resolverAlerta"));
+  assert.match(resolver, /reenvio_de: reenvioDe\(f\)/, "resolverAlerta pasa reenvio_de al pedido");
 });

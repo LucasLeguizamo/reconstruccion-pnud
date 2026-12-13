@@ -1,4 +1,4 @@
-// Capa de explicación de las píldoras (ADR 0009, «explicador»): para quien no sabe del tema, cada video muestra cómo
+// Capa de explicación de las píldoras (ADR 0036, «explicador»): para quien no sabe del tema, cada video muestra cómo
 // funciona en tres pasos, una palabra clave explicada y, si los datos lo permiten, una comparación visual.
 // Todo es texto y aritmética del código, a partir de `Datos`: nada viene de Claude, nada se inventa.
 import type { Datos, TipoHecho } from "./hechos.ts";

@@ -4,6 +4,7 @@ import { registrarRechazoAccion } from "@/lib/libro.ts";
 import { ACCION_ROL, rolesEn } from "@/lib/permisos.ts";
 import { SinCredencial } from "@/lib/pildoras/claude.ts";
 import { generar } from "@/lib/pildoras/generar.ts";
+import { renderNoDisponible } from "@/lib/pildoras/render.ts";
 import { decidir, depsReales } from "@/lib/pildoras/servicio.ts";
 import { alertaR1, emergenciaExiste, exigir, Rechazo, usuarioActual } from "@/lib/sesion.ts";
 
@@ -28,6 +29,8 @@ export async function generarPildora(e: string, evento_id: string): Promise<Resu
     }
     return { ok: false, regla: "R1", motivo };
   }
+  const sinRender = renderNoDisponible();
+  if (sinRender) return { ok: false, regla: "RENDER", motivo: sinRender };
   let deps;
   try {
     deps = depsReales();

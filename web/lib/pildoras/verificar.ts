@@ -6,7 +6,7 @@
 // Un problema = la píldora no se crea: queda RECHAZADA por «verificador» con el motivo (regla 5: lo bloqueado se registra).
 import { PILDORA } from "./config.ts";
 
-// hooks: propuestas de gancho para el inicio del video (ADR 0009); opcionales, se verifican aparte (hooks.ts).
+// hooks: propuestas de gancho para el inicio del video (ADR 0036); opcionales, se verifican aparte (hooks.ts).
 export type TextoClaude = { titular: string; frase: string; regla_en_claro: string; hooks?: string[] };
 export type Permitido = { numeros: string[]; proveedores: { nit: string; razon_social: string }[] };
 export const CAMPOS = ["titular", "frase", "regla_en_claro"] as const;
@@ -31,7 +31,7 @@ export function verificarTexto(t: TextoClaude, permitido: Permitido): string[] {
 }
 
 /** Las reglas de ADR 0004 sobre un solo texto (también lo usan los hooks). Lista vacía = pasa. */
-// Palabras de acusación: un control detuvo algo o un agente vio una señal; eso no es un delito probado (ADR 0004 y 0009).
+// Palabras de acusación: un control detuvo algo o un agente vio una señal; eso no es un delito probado (ADR 0004 y 0036).
 const ACUSACION = /\b(fraude|fraudulent\w*|rob[oóa]\w*|robar\w*|ladr[oó]n\w*|corrup\w*|estafa\w*|desfalc\w*|delito\w*|peculado|malvers\w*|sobrecost\w*|irregularidad\w*|ilegal\w*|saque[oó]\w*|saqueo|chanchull\w*|serrucho)\b/;
 
 export function problemasCampo(k: string, texto: string, max: number, permitido: Permitido): string[] {

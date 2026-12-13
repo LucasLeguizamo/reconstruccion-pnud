@@ -3,7 +3,7 @@
 // Puro: test/secop.test.ts. Las reglas de ADR 0004 siguen igual: las cifras salen de aquí, Claude no ve montos,
 // ni la entidad, ni el proveedor; ve el lugar y de qué trata el contrato, sin números.
 //
-// Tono (ADR 0009, «Píldoras desde SECOP»): una señal de un agente NO es una prueba. El sello dice «Para revisar», la
+// Tono (ADR 0036, «Píldoras desde SECOP»): una señal de un agente NO es una prueba. El sello dice «Para revisar», la
 // nota del cierre lo dice en claro, el prompt lo exige y verificar.ts rechaza palabras de acusación.
 // La entidad pública se muestra (es quien contrata con plata pública y SECOP la publica) si PILDORA_SECOP.mostrar_entidad;
 // el proveedor nunca: puede ser una empresa legítima, y si es persona natural ni siquiera está en la base (Ley 1581).

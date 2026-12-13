@@ -1,7 +1,8 @@
 // Lecturas de la API pública. Cada función devuelve filas ya proyectadas por la allowlist de redaccion.ts.
 // Reutiliza las consultas de db/queries (con parámetros de ClickHouse {x:Tipo}, nunca concatenando valores).
 import { leer, paginada, sql } from "./ch.ts";
-import { persona, proyectar, textoS5 } from "./redaccion.ts";
+import { ocultarPN, persona, proyectar, textoS5, type DocumentoPN } from "./redaccion.ts";
+import { ORDEN_PRIORIDAD, REGLA_PRIORIDAD } from "../jev/vinculacion.ts";
 
 export class ErrorApi extends Error {
   status: number;
@@ -58,6 +59,15 @@ async function roles(e: string) {
   return new Map(r.map((x) => [x.usuario_id, x.roles]));
 }
 
+// Ley 1581 (ADR 0024): documentos y nombres de personas naturales efectivas que pueden aparecer en un texto de la compuerta.
+// La definición es pn_efectiva (db/schema.sql), la misma de v_contratos_std; aquí solo se lee la lista.
+export async function documentosPN(): Promise<DocumentoPN[]> {
+  return leer<DocumentoPN>(`SELECT documento, nombre FROM v_pn_efectiva_documentos`);
+}
+const textoPN = (f: Fila, pares: DocumentoPN[], ...claves: string[]) =>
+  Object.fromEntries(claves.filter((k) => typeof f[k] === "string").map((k) => [k, ocultarPN(String(f[k]), pares)]));
+const nitPN = (nit: unknown, pares: DocumentoPN[]) => (pares.some((p) => p.documento === nit) ? "" : nit);
+
 export async function emergencias() {
   const filas = await leer(
     `SELECT e.id AS id, e.nombre AS nombre, e.declaratoria_ts AS declaratoria_ts, e.moneda AS moneda,
@@ -100,8 +110,9 @@ export async function libro(e: string, sp: URLSearchParams) {
           ORDER BY ts, id LIMIT {limite:UInt32} OFFSET {offset:UInt32}`, p),
     roles(e),
   ]);
+  const pn = await documentosPN();
   const datos = proyectar("libro", filas.slice(0, pg.limite)).map((f) => ({
-    ...f,
+    ...f, ...textoPN(f, pn, "motivo"), proveedor_nit: nitPN(f.proveedor_nit, pn),
     usuario: persona(String(f.usuario ?? ""), r),
     aprobaciones: ((f.aprobaciones as string[]) ?? []).map((u) => persona(u, r)),
   }));
@@ -115,7 +126,7 @@ export const REGLAS: Record<string, string> = {
   D5: "Fraccionamiento de facturas", D6: "Misma necesidad atendida por dos actores", SOBREPRECIO: "Sobreprecio por línea",
   S1: "Empresa recién creada", S2: "Actividad no relacionada", S3: "Sin contratos públicos previos", S4: "Monto atípico",
   S5: "Vínculos compartidos con otro proveedor", S6: "Concentración del rubro", S7: "Matrícula no renovada",
-  S8: "Sanciones o antecedentes", C1: "Fraccionamiento", C2: "Concentración", C3: "Posible duplicado",
+  S8: "Sanciones o antecedentes", S9: "Capacidad frente al patrimonio", S10: "Historial en SECOP con nivel de auditoría alto", C1: "Fraccionamiento", C2: "Concentración", C3: "Posible duplicado",
   C4: "Monto atípico", C5: "Ejecución sobre lo contratado", P1: "Cambio de parámetro rechazado",
   R1: "Rechazo por rol o separación de funciones",
 };
@@ -129,6 +140,12 @@ const CALCULADAS = ["04_d1_cufe.sql", "05_d2_nit_numero.sql", "06_d3_sha256.sql"
 
 export async function alertas(e: string, sp: URLSearchParams) {
   await existe(e);
+  return leerAlertas(e, sp);
+}
+
+// Sin chequear que la emergencia exista: el test de Ley 1581 barre también 'auditoria' (contratistas verificados con Croma,
+// donde están las personas naturales reales). La API pública entra solo por alertas().
+export async function leerAlertas(e: string, sp: URLSearchParams) {
   const pg = pagina(sp);
   const f = { e, regla: texto(sp, "regla"), nivel: texto(sp, "nivel"), estado: texto(sp, "estado"), limite: pg.limite + 1, offset: pg.offset };
   const registradas = await leer(
@@ -147,7 +164,13 @@ export async function alertas(e: string, sp: URLSearchParams) {
       ...(a.regla === "S5" ? { detalle: s5Publico(String(a.detalle ?? "")) } : {}) }))
       .filter((a) => (!f.regla || a.regla === f.regla) && (!f.nivel || a.nivel === f.nivel));
   }
-  const conTexto = (xs: Fila[]) => proyectar("alertas", xs.map((a) => ({ ...a, nombre_regla: REGLAS[String(a.regla)] ?? "", explicacion: explicar(a) })));
+  // Ley 1581: el detalle de S3/S7 escrito antes llevaba «NIT <cédula> (<nombre>)»; entidad_id de un PROVEEDOR es su documento
+  // y el id de la alerta de la auditoría lo repite («auditoria:S7:<documento>»).
+  const pn = await documentosPN();
+  const conTexto = (xs: Fila[]) => proyectar("alertas", xs.map((a0) => {
+    const a: Fila = { ...a0, ...textoPN(a0, pn, "id", "detalle"), entidad_id: nitPN(a0.entidad_id, pn) };
+    return { ...a, nombre_regla: REGLAS[String(a.regla)] ?? "", explicacion: explicar(a) };
+  }));
   return {
     emergencia_id: e, pagina: pg.pagina, limite: pg.limite, hay_mas: registradas.length > pg.limite,
     registradas: conTexto(registradas.slice(0, pg.limite)),
@@ -190,22 +213,33 @@ export async function parametrosHistorial(e: string, sp: URLSearchParams) {
   return { emergencia_id: e, pagina: pg.pagina, limite: pg.limite, hay_mas: filas.length > pg.limite, datos };
 }
 
+// Ley 1581 (ADR 0024): v_proveedores_publico deja nit vacío y razon_social «Persona natural» si es persona natural efectiva
+// (pn_efectiva, la misma definición de v_contratos_std). nit_interno solo cruza con las señales; no se proyecta. Buscar por
+// la cédula de una persona natural da 404, igual que un NIT que no existe.
 export async function proveedores(e: string, nit = "") {
   await existe(e);
-  const [base, senales, s5] = await Promise.all([
-    leer(`SELECT nit, razon_social, toString(estado) AS estado, score, fecha_matricula, ciiu, municipio_dane, estado_rues,
+  return leerProveedores(e, nit);
+}
+
+// Ídem leerAlertas: sin chequear la emergencia, para barrer 'auditoria' en el test.
+export async function leerProveedores(e: string, nit = "") {
+  const [base, senales, s5, pn] = await Promise.all([
+    leer(`SELECT nit_interno, nit, razon_social, estado, score, fecha_matricula, ciiu, municipio_dane, estado_rues,
                  ultimo_anio_renovado, fecha_inscripcion, inscripcion_tardia
-          FROM proveedores FINAL WHERE emergencia_id = {e:String} AND ({nit:String} = '' OR nit = {nit:String}) ORDER BY nit`,
+          FROM v_proveedores_publico
+          WHERE emergencia_id = {e:String} AND ({nit:String} = '' OR (nit_interno = {nit:String} AND persona_natural_efectiva = 0))
+          ORDER BY persona_natural_efectiva, nit_interno`,
       { e, nit }),
     leer(sql("14_score_proveedor.sql"), { emergencia_id: e, nit }),
     leer<{ entidad_id: string; detalle: string }>(sql("09_s5_vinculos.sql"), { emergencia_id: e, nit }),
+    documentosPN(),
   ]);
   if (nit && !base.length) throw new ErrorApi(404, `proveedor NIT ${nit} no existe en ${e}`);
-  const s5Por = new Map(s5.map((x) => [x.entidad_id, s5Publico(x.detalle)]));
+  const s5Por = new Map(s5.map((x) => [x.entidad_id, ocultarPN(s5Publico(x.detalle), pn)]));
   const datos = base.map((p) => {
-    const mias = senales.filter((s) => s.nit === p.nit).map((s) =>
+    const mias = senales.filter((s) => s.nit === p.nit_interno).map((s): Fila =>
       // S5: el valor guardado puede ser un dato de contacto; sale solo el texto con tipo de vínculo y NIT.
-      s.senal === "S5" ? { ...s, valor: "", detalle: s5Por.get(String(p.nit)) ?? textoS5([]) } : s);
+      s.senal === "S5" ? { ...s, valor: "", detalle: s5Por.get(String(p.nit_interno)) ?? textoS5([]) } : { ...s, ...textoPN(s, pn, "detalle") });
     return { ...p, score_total: mias[0]?.score_total ?? null, decision_calculada: mias[0]?.decision_calculada ?? null,
       senales: proyectar("senales", mias) };
   });
@@ -220,7 +254,9 @@ export async function auditoria(e: string, sp: URLSearchParams) {
       hasta: fecha(sp.get("hasta"), "hasta", new Date("2999-01-01")), limite: pg.limite + 1, offset: pg.offset }),
     roles(e),
   ]);
-  const datos = proyectar("auditoria", filas.slice(0, pg.limite)).map((f) => ({ ...f, usuario: persona(String(f.usuario ?? ""), r) }));
+  const pn = await documentosPN();
+  const datos = proyectar("auditoria", filas.slice(0, pg.limite))
+    .map((f) => ({ ...f, ...textoPN(f, pn, "motivo", "detalle"), usuario: persona(String(f.usuario ?? ""), r) }));
   return { emergencia_id: e, pagina: pg.pagina, limite: pg.limite, hay_mas: filas.length > pg.limite, datos };
 }
 
@@ -228,4 +264,167 @@ export async function integridad(e: string) {
   await existe(e);
   const filas = proyectar("integridad", await leer(sql("13_integridad_libro.sql"), { emergencia_id: e }));
   return { emergencia_id: e, ok: filas.every((f) => Boolean(f.ok)), chequeos: filas };
+}
+
+// Score de auditoría de cada contrato SECOP (ADR 0010, PARAMETROS §21): embudo, tabla con desglose y detalle por contrato.
+// Lee la última corrida de db/auditoria/correr.sh; el desglose suma exactamente puntos_brutos (score = tope de eso).
+const PERIODOS = ["", "CRISIS", "PRE_CRISIS", "OTRO"];
+const NIVELES = ["", "CRITICO", "ALTO", "MEDIO", "BAJO", "SIN_HALLAZGOS"];
+// Ley 1581 (ADR 0024): nit_proveedor y proveedor salen de v_score_contrato ya ocultos si es persona natural efectiva.
+
+export async function auditoriaContratos(sp: URLSearchParams) {
+  const pg = pagina(sp);
+  const periodo = texto(sp, "periodo").toUpperCase();
+  if (!PERIODOS.includes(periodo)) throw new ErrorApi(400, `periodo debe ser uno de ${PERIODOS.filter(Boolean).join(", ")}`);
+  const nivel = texto(sp, "nivel").toUpperCase();
+  if (!NIVELES.includes(nivel)) throw new ErrorApi(400, `nivel debe ser uno de ${NIVELES.filter(Boolean).join(", ")}`);
+  const regla = texto(sp, "regla").toUpperCase();
+  if (regla && !/^A\d{1,2}$/.test(regla)) throw new ErrorApi(400, "regla debe tener la forma A<n>");
+  const [embudo, corrida, filas] = await Promise.all([
+    leer(sql("35_embudo_auditoria.sql")),
+    // Última corrida y créditos de Croma gastados en la auditoría de contratistas (ledger croma_llamadas, emergencia 'auditoria').
+    leer(`SELECT corrida_id, ts, contratos, hallazgos, version_parametros,
+                 (SELECT sum(creditos) FROM croma_llamadas WHERE emergencia_id = 'auditoria') AS creditos_croma
+          FROM auditoria_corridas ORDER BY ts DESC LIMIT 1`),
+    leer(`SELECT * FROM v_score_contrato WHERE ({periodo:String} = '' OR periodo = {periodo:String})
+            AND ({nivel:String} = '' OR nivel = {nivel:String})
+            AND ({regla:String} = '' OR has(reglas, {regla:String}))
+          ORDER BY score DESC, valor DESC, id_contrato LIMIT {limite:UInt32} OFFSET {offset:UInt32}`,
+      { periodo, nivel, regla, limite: pg.limite + 1, offset: pg.offset }),
+  ]);
+  return { periodo: periodo || null, nivel: nivel || null, regla: regla || null, corrida: proyectar("corrida_auditoria", corrida)[0] ?? null,
+    embudo: proyectar("embudo_auditoria", embudo), pagina: pg.pagina, limite: pg.limite,
+    hay_mas: filas.length > pg.limite, datos: proyectar("score_contrato", filas.slice(0, pg.limite)) };
+}
+
+export async function auditoriaContrato(id: string) {
+  if (!/^[\w.-]{1,64}$/.test(id)) throw new ErrorApi(400, "id de contrato inválido");
+  const filas = await leer(`SELECT * FROM v_score_contrato WHERE id_contrato = {id:String}`, { id });
+  if (!filas.length) throw new ErrorApi(404, `contrato ${id} no existe`);
+  return proyectar("score_contrato", filas)[0];
+}
+
+// Qué cambió desde la corrida anterior (v_auditoria_delta y db/queries/44, ADR 0022): resumen con las cifras y una página
+// de cambios, filtrable por tipo y por periodo. CRITICO nuevos primero, después por valor.
+export const TIPOS_DELTA = ["", "ENTRA_MEDIO_O_MAS", "SALE_MEDIO_O_MAS", "CAMBIO_NIVEL", "HALLAZGO_NUEVO", "HALLAZGO_DESAPARECIDO", "CONTRATISTA_AUDITADO"];
+export async function auditoriaDelta(sp: URLSearchParams) {
+  const pg = pagina(sp);
+  const tipo = texto(sp, "tipo").toUpperCase();
+  if (!TIPOS_DELTA.includes(tipo)) throw new ErrorApi(400, `tipo debe ser uno de ${TIPOS_DELTA.filter(Boolean).join(", ")}`);
+  const periodo = texto(sp, "periodo").toUpperCase();
+  if (!PERIODOS.includes(periodo)) throw new ErrorApi(400, `periodo debe ser uno de ${PERIODOS.filter(Boolean).join(", ")}`);
+  const critico = sp.get("critico_nuevo") === "1";
+  const [resumen, filas] = await Promise.all([
+    leer(sql("44_auditoria_delta_resumen.sql")),
+    leer(`SELECT * FROM v_auditoria_delta WHERE ({tipo:String} = '' OR tipo = {tipo:String})
+            AND ({periodo:String} = '' OR periodo = {periodo:String}) AND (NOT {critico:Bool} OR critico_nuevo)
+          ORDER BY critico_nuevo DESC, valor DESC, id_contrato, regla, nit_proveedor LIMIT {limite:UInt32} OFFSET {offset:UInt32}`,
+      { tipo, periodo, critico, limite: pg.limite + 1, offset: pg.offset }),
+  ]);
+  return { tipo: tipo || null, periodo: periodo || null, resumen: proyectar("delta_resumen", resumen)[0] ?? null,
+    pagina: pg.pagina, limite: pg.limite, hay_mas: filas.length > pg.limite, datos: proyectar("delta_auditoria", filas.slice(0, pg.limite)) };
+}
+
+// S10 (ADR 0026): cuántos contratistas de la crisis pedirían segunda firma en la compuerta por su historial en SECOP, con
+// el valor global de gate_historial_nivel_min. Una fila (db/queries/45), sin PII.
+export async function auditoriaGate() {
+  return proyectar("gate_historial", await leer(sql("45_gate_historial.sql"), { emergencia_id: "*" }))[0] ?? null;
+}
+
+// Destilado de la última corrida (v_auditoria_destilado, AUDITORIA_CRISIS §9): de lo ingestado a lo que la compuerta frena,
+// con contratos y valor en COP por periodo, y lo que no se revisó (NO_AUDITADO, EVIDENCIA_VENCIDA) como cubetas aparte.
+export async function auditoriaDestilado() {
+  return proyectar("destilado_auditoria", await leer(`SELECT * FROM v_auditoria_destilado ORDER BY orden`));
+}
+
+// Cobertura por tipo de irregularidad (tipos_irregularidad, AUDITORIA_CRISIS §9): estado declarado (COBERTURA, PARCIAL o
+// SIN_COBERTURA, con el motivo) y lo que deja hoy cada regla. A23, A29 y A30 no son de grano contrato ni se guardan por corrida:
+// v_cobertura_regla los deja en NULL y aquí se cuentan con db/queries/36 y 37, las mismas consultas de AUDITORIA_CRISIS §3.
+type Entidades = { q36: Fila | undefined; q37: Fila | undefined };
+export function completarReglasEntidad(reglas: Fila[], { q36, q37 }: Entidades): Fila[] {
+  const tasa = (h: unknown, u: unknown) => (Number(u) > 0 ? Math.round((10000 * Number(h)) / Number(u)) / 100 : null);
+  const cuenta: Record<string, [unknown, unknown] | undefined> = {
+    A23: q36 && [q36.procesos_sin_contrato, q36.procesos],
+    A29: q36 && [q36.entidades_sin_publicar, q36.entidades],
+    A30: q37 && [q37.entidades_nomina, q37.entidades],
+  };
+  return reglas.map((r) => {
+    const c = cuenta[String(r.regla)];
+    if (!c || r.hallazgos !== null) return r;
+    return { ...r, hallazgos: Number(c[0]), universo: Number(c[1]), tasa_pct: tasa(c[0], c[1]) };
+  });
+}
+
+export async function auditoriaCobertura() {
+  const [tipos, reglas, [q36], [q37]] = await Promise.all([
+    leer(`SELECT * FROM v_cobertura_irregularidad ORDER BY orden`),
+    leer(`SELECT * FROM v_cobertura_regla`),
+    leer(`SELECT count() AS entidades, countIf(cumple = 0) AS entidades_sin_publicar, sum(vencidos) AS procesos,
+                 sum(n_sin_contrato) AS procesos_sin_contrato FROM (\n${sql("36_publicidad_entidades.sql")}\n)`),
+    leer(`SELECT count() AS entidades, countIf(cumple = 0) AS entidades_nomina FROM (\n${sql("37_urgencia_nomina_entidades.sql")}\n)`),
+  ]);
+  const porRegla = new Map(proyectar("cobertura_regla", completarReglasEntidad(reglas, { q36, q37 })).map((r) => [String(r.regla), r]));
+  return proyectar("cobertura_tipo", tipos).map((t): Fila & { detalle: Fila[] } => ({ ...t, detalle: (t.reglas as string[]).map((r) => porRegla.get(r) ?? { regla: r }) }));
+}
+
+// Resumen por regla de la última corrida: cuántos contratos incumplen, cuántos suman puntos y cuántos quedaron en 0
+// porque el régimen exceptúa el procedimiento (el contraste ingenuo vs correcto, regla por regla).
+export async function auditoriaReglas(sp: URLSearchParams) {
+  const periodo = texto(sp, "periodo").toUpperCase();
+  if (!PERIODOS.includes(periodo)) throw new ErrorApi(400, `periodo debe ser uno de ${PERIODOS.filter(Boolean).join(", ")}`);
+  // nombre_regla y base_legal vienen de PARAMETROS §21 (aud_nombre_A<n>, aud_base_legal_A<n>). evaluados_croma: contratos del
+  // periodo cuyo contratista se verificó con Croma; solo las reglas CONTRATISTA dependen de eso.
+  const filas = await leer(`
+    WITH (SELECT CAST((groupArray(clave), groupArray(valor_txt)), 'Map(String, String)')
+          FROM parametros_vigentes(emergencia_id = 'auditoria', a_fecha = now64(3))) AS pt,
+         (SELECT count() FROM v_score_contrato WHERE ({periodo:String} = '' OR periodo = {periodo:String})) AS universo,
+         (SELECT countIf(cobertura_contratista = 'AUDITADO') FROM v_score_contrato WHERE ({periodo:String} = '' OR periodo = {periodo:String})) AS auditados
+    SELECT h.regla AS regla, pt[concat('aud_nombre_', h.regla)] AS nombre_regla, pt[concat('aud_base_legal_', h.regla)] AS base_legal,
+           any(h.tipo_regla) AS tipo_regla, any(h.aplicacion) AS aplicacion, toString(max(h.severidad)) AS severidad,
+           uniqExact(h.id_contrato) AS contratos, uniqExactIf(h.id_contrato, h.puntos > 0) AS con_puntos,
+           uniqExactIf(h.id_contrato, h.puntos = 0 AND h.puntos_ordinario > 0) AS exceptuados, max(h.puntos_ordinario) AS puntos_max,
+           if(any(h.tipo_regla) = 'CONTRATISTA', auditados, universo) AS evaluados, universo
+    FROM hallazgos_contrato AS h
+    INNER JOIN (SELECT id_contrato FROM v_score_contrato WHERE {periodo:String} = '' OR periodo = {periodo:String}) AS k USING (id_contrato)
+    WHERE h.corrida_id = (SELECT argMax(corrida_id, ts) FROM auditoria_corridas)
+    GROUP BY h.regla ORDER BY toUInt8OrZero(substring(h.regla, 2))`, { periodo });
+  return proyectar("reglas_auditoria", filas);
+}
+
+// A19 priorizada por un modelo System One (docs/JEV.md, ADR 0020): última corrida del caso 'vinculacion' en
+// evaluaciones_semanticas. Modo OBSERVACION: no cambia score ni hallazgos; ordena la cola del auditor. Cada fila trae la
+// elección del modelo, su distribución completa y la regla de código que la convirtió en prioridad.
+export async function auditoriaA19(sp: URLSearchParams) {
+  const pg = pagina(sp);
+  const prioridad = texto(sp, "prioridad").toUpperCase();
+  if (prioridad && !(ORDEN_PRIORIDAD as string[]).includes(prioridad)) throw new ErrorApi(400, `prioridad debe ser una de ${ORDEN_PRIORIDAD.join(", ")}`);
+  const ultima = `(SELECT argMax(corrida_id, ts) FROM evaluaciones_semanticas WHERE caso = 'vinculacion')`;
+  const base = `
+    WITH e AS (SELECT * FROM evaluaciones_semanticas WHERE caso = 'vinculacion' AND corrida_id = ${ultima}),
+         c AS (SELECT id_contrato, url, entidad_std AS entidad, departamento_std_nombre AS departamento, fecha_firma, valor, objeto
+               FROM v_contratos_std WHERE id_contrato IN (SELECT id_contrato FROM e))`;
+  const [corrida, resumen, filas] = await Promise.all([
+    leer(`SELECT corrida_id, max(ts) AS ts, any(version_preguntas) AS version_preguntas, any(proveedor) AS proveedor, any(modelo) AS modelo,
+                 count() AS contratos
+          FROM evaluaciones_semanticas WHERE caso = 'vinculacion' AND corrida_id = ${ultima} GROUP BY corrida_id`),
+    leer(`${base} SELECT e.prioridad AS prioridad, count() AS contratos, uniqExact(e.objeto_hash) AS objetos, sum(c.valor) AS valor
+          FROM e INNER JOIN c USING (id_contrato) GROUP BY prioridad`),
+    leer(`${base} SELECT e.id_contrato AS id_contrato, c.url AS url, c.entidad AS entidad, c.departamento AS departamento, c.fecha_firma AS fecha_firma,
+                 c.valor AS valor, c.objeto AS objeto, e.eleccion AS eleccion, e.probabilidad AS probabilidad, e.probabilidades AS probabilidades,
+                 e.prioridad AS prioridad, e.motivo AS motivo, e.efecto_operativo AS efecto_operativo
+          FROM e INNER JOIN c USING (id_contrato)
+          WHERE {prioridad:String} = '' OR e.prioridad = {prioridad:String}
+          ORDER BY indexOf({orden:Array(String)}, e.prioridad), c.valor DESC, e.id_contrato
+          LIMIT {limite:UInt32} OFFSET {offset:UInt32}`,
+      { prioridad, orden: ORDEN_PRIORIDAD, limite: pg.limite + 1, offset: pg.offset }),
+  ]);
+  const regla = (f: Record<string, unknown>) => ({ ...f, regla: REGLA_PRIORIDAD[f.prioridad as keyof typeof REGLA_PRIORIDAD] ?? "" });
+  const orden = (f: Record<string, unknown>) => ORDEN_PRIORIDAD.indexOf(f.prioridad as (typeof ORDEN_PRIORIDAD)[number]);
+  return {
+    modo: "OBSERVACION", efecto_operativo: "NINGUNO", prioridad: prioridad || null,
+    corrida: proyectar("a19_corrida", corrida)[0] ?? null,
+    resumen: proyectar("a19_resumen", resumen.map(regla).sort((a, b) => orden(a) - orden(b))),
+    pagina: pg.pagina, limite: pg.limite, hay_mas: filas.length > pg.limite,
+    datos: proyectar("a19_priorizada", filas.slice(0, pg.limite).map(regla)),
+  };
 }

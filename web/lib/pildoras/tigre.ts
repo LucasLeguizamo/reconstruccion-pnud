@@ -1,4 +1,4 @@
-// «Tigre Vigía»: presentador de las píldoras (ADR 0009, «Presentador»). Puro: devuelve HTML, CSS y líneas de GSAP.
+// «Tigre Vigía»: presentador de las píldoras (ADR 0036, «Presentador»). Puro: devuelve HTML, CSS y líneas de GSAP.
 // Es un personaje dibujado aquí (SVG propio, sin fotos ni marcas de terceros) y no imita a ninguna persona real.
 // Se sienta en un lugar distinto según el estilo de la noticia (tema.ts) y mueve la mandíbula con la voz:
 //   1. con la envolvente de volumen de la voz grabada (`boca`, la calcula quien tiene el MP3 y ffmpeg), o

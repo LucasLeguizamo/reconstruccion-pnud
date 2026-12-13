@@ -1,0 +1,22 @@
+name: Proponer una mejora
+description: Describe una necesidad antes de implementar una solución.
+title: "[Propuesta]: "
+body:
+  - type: textarea
+    id: necesidad
+    attributes:
+      label: Qué problema quieres resolver y para quién
+    validations:
+      required: true
+  - type: textarea
+    id: propuesta
+    attributes:
+      label: Propuesta, alternativas y límites
+      description: Indica si afecta al libro, las reglas, la API, la privacidad o el alcance de la demo.
+    validations:
+      required: true
+  - type: textarea
+    id: evidencia
+    attributes:
+      label: Cómo verificarías la mejora
+      description: Usa ejemplos sintéticos. Una alerta sobre un contrato no prueba una irregularidad.

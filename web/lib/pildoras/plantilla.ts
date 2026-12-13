@@ -17,7 +17,7 @@ const KICKER: Record<Datos["tipo"], string> = {
 // Tamaño de la cifra para que quepa en una línea del ancho útil (90 % del cuadro).
 export const tamCifra = (cifra: string) => Math.min(180, Math.floor((PILDORA.ancho * 0.78) / (Math.max(cifra.length, 1) * 0.6)));
 
-// Voz en off (ADR 0009): archivo dentro del proyecto de render y su duración. Sin voz, el video dura PILDORA.duracion_s.
+// Voz en off (ADR 0036): archivo dentro del proyecto de render y su duración. Sin voz, el video dura PILDORA.duracion_s.
 export type Audio = { src: string; duracion_s: number };
 
 // Con voz, el video dura lo que la voz más un margen, nunca menos que la píldora muda ni más que el tope.

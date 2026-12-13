@@ -1,4 +1,4 @@
-# ADR-0009: Voz en off de las píldoras con ElevenLabs: la cifra se dice en palabras desde el libro, nunca desde un modelo
+# ADR-0036: Voz en off de las píldoras con ElevenLabs: la cifra se dice en palabras desde el libro, nunca desde un modelo
 
 **Estado**: Propuesta
 **Fecha**: 2026-12-12

@@ -1,0 +1,1801 @@
+[
+ {
+  "ids": [
+   "CO1.PCCNTR.10165429",
+   "CO1.PCCNTR.10165497",
+   "CO1.PCCNTR.10165669",
+   "CO1.PCCNTR.10165672",
+   "CO1.PCCNTR.10165712",
+   "CO1.PCCNTR.10165739",
+   "CO1.PCCNTR.10166435",
+   "CO1.PCCNTR.10166440",
+   "CO1.PCCNTR.10166756",
+   "CO1.PCCNTR.10168065",
+   "CO1.PCCNTR.10174578",
+   "CO1.PCCNTR.10174677",
+   "CO1.PCCNTR.10175028",
+   "CO1.PCCNTR.10175039",
+   "CO1.PCCNTR.10175049",
+   "CO1.PCCNTR.10175066",
+   "CO1.PCCNTR.10175077",
+   "CO1.PCCNTR.10175083",
+   "CO1.PCCNTR.10175119",
+   "CO1.PCCNTR.10175150",
+   "CO1.PCCNTR.10175187",
+   "CO1.PCCNTR.10175194",
+   "CO1.PCCNTR.10175331",
+   "CO1.PCCNTR.10175334",
+   "CO1.PCCNTR.10175343",
+   "CO1.PCCNTR.10175344",
+   "CO1.PCCNTR.10175361",
+   "CO1.PCCNTR.10175363",
+   "CO1.PCCNTR.10175377",
+   "CO1.PCCNTR.10175379",
+   "CO1.PCCNTR.10175427",
+   "CO1.PCCNTR.10175432",
+   "CO1.PCCNTR.10175434",
+   "CO1.PCCNTR.10175439",
+   "CO1.PCCNTR.10175441",
+   "CO1.PCCNTR.10175448",
+   "CO1.PCCNTR.10175507",
+   "CO1.PCCNTR.10175604",
+   "CO1.PCCNTR.10175607",
+   "CO1.PCCNTR.10175608",
+   "CO1.PCCNTR.10176216",
+   "CO1.PCCNTR.10176226",
+   "CO1.PCCNTR.10176521",
+   "CO1.PCCNTR.10176723",
+   "CO1.PCCNTR.10176745",
+   "CO1.PCCNTR.10176823",
+   "CO1.PCCNTR.10176838",
+   "CO1.PCCNTR.10185973",
+   "CO1.PCCNTR.10189173",
+   "CO1.PCCNTR.10189189",
+   "CO1.PCCNTR.10189261",
+   "CO1.PCCNTR.10189265",
+   "CO1.PCCNTR.10189360",
+   "CO1.PCCNTR.10189388",
+   "CO1.PCCNTR.10189392",
+   "CO1.PCCNTR.10189449",
+   "CO1.PCCNTR.10189706",
+   "CO1.PCCNTR.10189902",
+   "CO1.PCCNTR.10195597",
+   "CO1.PCCNTR.10196258",
+   "CO1.PCCNTR.10196262",
+   "CO1.PCCNTR.10196272",
+   "CO1.PCCNTR.10196275",
+   "CO1.PCCNTR.10196402",
+   "CO1.PCCNTR.10196403",
+   "CO1.PCCNTR.10196414",
+   "CO1.PCCNTR.10196416",
+   "CO1.PCCNTR.10196417",
+   "CO1.PCCNTR.10196425",
+   "CO1.PCCNTR.10197159",
+   "CO1.PCCNTR.10199113",
+   "CO1.PCCNTR.10205601",
+   "CO1.PCCNTR.10206564",
+   "CO1.PCCNTR.10206587",
+   "CO1.PCCNTR.10207781",
+   "CO1.PCCNTR.10209182",
+   "CO1.PCCNTR.10209187",
+   "CO1.PCCNTR.10209196",
+   "CO1.PCCNTR.10209489",
+   "CO1.PCCNTR.10211607",
+   "CO1.PCCNTR.10211723",
+   "CO1.PCCNTR.10211837",
+   "CO1.PCCNTR.10212008",
+   "CO1.PCCNTR.10212031",
+   "CO1.PCCNTR.10216176",
+   "CO1.PCCNTR.10216268",
+   "CO1.PCCNTR.10216274",
+   "CO1.PCCNTR.10216331",
+   "CO1.PCCNTR.10216608",
+   "CO1.PCCNTR.10220962",
+   "CO1.PCCNTR.10221129",
+   "CO1.PCCNTR.10228690",
+   "CO1.PCCNTR.10228968"
+  ],
+  "prioridad": "REVISAR_ESTUDIOS_PREVIOS",
+  "n": 93,
+  "valor": 943930000,
+  "relacion": "GENERICO_RIESGO",
+  "p": 0.9995686411857605
+ },
+ {
+  "ids": [
+   "CO1.PCCNTR.10094663",
+   "CO1.PCCNTR.10094685",
+   "CO1.PCCNTR.10094688",
+   "CO1.PCCNTR.10094694",
+   "CO1.PCCNTR.10095086",
+   "CO1.PCCNTR.10095098",
+   "CO1.PCCNTR.10095166",
+   "CO1.PCCNTR.10095174",
+   "CO1.PCCNTR.10095175",
+   "CO1.PCCNTR.10095181",
+   "CO1.PCCNTR.10095194",
+   "CO1.PCCNTR.10095237",
+   "CO1.PCCNTR.10095282",
+   "CO1.PCCNTR.10095411",
+   "CO1.PCCNTR.10095419",
+   "CO1.PCCNTR.10095443",
+   "CO1.PCCNTR.10095601",
+   "CO1.PCCNTR.10095611",
+   "CO1.PCCNTR.10095618",
+   "CO1.PCCNTR.10095627",
+   "CO1.PCCNTR.10095653",
+   "CO1.PCCNTR.10096828",
+   "CO1.PCCNTR.10097257",
+   "CO1.PCCNTR.10097429",
+   "CO1.PCCNTR.10097503",
+   "CO1.PCCNTR.10101657",
+   "CO1.PCCNTR.10111652",
+   "CO1.PCCNTR.10111660",
+   "CO1.PCCNTR.10111676",
+   "CO1.PCCNTR.10111689",
+   "CO1.PCCNTR.10111797",
+   "CO1.PCCNTR.10111871",
+   "CO1.PCCNTR.10112060",
+   "CO1.PCCNTR.10112406",
+   "CO1.PCCNTR.10112415",
+   "CO1.PCCNTR.10112466",
+   "CO1.PCCNTR.10112485",
+   "CO1.PCCNTR.10112491",
+   "CO1.PCCNTR.10112494",
+   "CO1.PCCNTR.10112679",
+   "CO1.PCCNTR.10112688",
+   "CO1.PCCNTR.10112773",
+   "CO1.PCCNTR.10112806",
+   "CO1.PCCNTR.10112841",
+   "CO1.PCCNTR.10112849",
+   "CO1.PCCNTR.10113095",
+   "CO1.PCCNTR.10123900",
+   "CO1.PCCNTR.10124223",
+   "CO1.PCCNTR.10124267",
+   "CO1.PCCNTR.10124346",
+   "CO1.PCCNTR.10124352",
+   "CO1.PCCNTR.10124364",
+   "CO1.PCCNTR.10124373",
+   "CO1.PCCNTR.10124388",
+   "CO1.PCCNTR.10124395",
+   "CO1.PCCNTR.10124445",
+   "CO1.PCCNTR.10124495",
+   "CO1.PCCNTR.10124676",
+   "CO1.PCCNTR.10124708",
+   "CO1.PCCNTR.10124772",
+   "CO1.PCCNTR.10124908",
+   "CO1.PCCNTR.10125048",
+   "CO1.PCCNTR.10125131",
+   "CO1.PCCNTR.10125133",
+   "CO1.PCCNTR.10126287",
+   "CO1.PCCNTR.10126611",
+   "CO1.PCCNTR.10126629",
+   "CO1.PCCNTR.10126643",
+   "CO1.PCCNTR.10126811",
+   "CO1.PCCNTR.10126912",
+   "CO1.PCCNTR.10128944",
+   "CO1.PCCNTR.10128997",
+   "CO1.PCCNTR.10129183",
+   "CO1.PCCNTR.10129243",
+   "CO1.PCCNTR.10129529",
+   "CO1.PCCNTR.10130156",
+   "CO1.PCCNTR.10130258",
+   "CO1.PCCNTR.10130347",
+   "CO1.PCCNTR.10130537",
+   "CO1.PCCNTR.10130547",
+   "CO1.PCCNTR.10131111",
+   "CO1.PCCNTR.10132613",
+   "CO1.PCCNTR.10135167",
+   "CO1.PCCNTR.10135527"
+  ],
+  "prioridad": "REVISAR_ESTUDIOS_PREVIOS",
+  "n": 84,
+  "valor": 1339109500,
+  "relacion": "GENERICO_RIESGO",
+  "p": 0.9790697693824768
+ },
+ {
+  "ids": [
+   "CO1.PCCNTR.10165512",
+   "CO1.PCCNTR.10166154",
+   "CO1.PCCNTR.10166288",
+   "CO1.PCCNTR.10166557",
+   "CO1.PCCNTR.10166738",
+   "CO1.PCCNTR.10166744",
+   "CO1.PCCNTR.10166750",
+   "CO1.PCCNTR.10166855",
+   "CO1.PCCNTR.10174761",
+   "CO1.PCCNTR.10174767",
+   "CO1.PCCNTR.10174886",
+   "CO1.PCCNTR.10174888",
+   "CO1.PCCNTR.10175171",
+   "CO1.PCCNTR.10175179",
+   "CO1.PCCNTR.10175188",
+   "CO1.PCCNTR.10175198",
+   "CO1.PCCNTR.10175383",
+   "CO1.PCCNTR.10175387",
+   "CO1.PCCNTR.10175442",
+   "CO1.PCCNTR.10175444",
+   "CO1.PCCNTR.10176264",
+   "CO1.PCCNTR.10176562",
+   "CO1.PCCNTR.10176828",
+   "CO1.PCCNTR.10177001",
+   "CO1.PCCNTR.10189362",
+   "CO1.PCCNTR.10189458",
+   "CO1.PCCNTR.10189610",
+   "CO1.PCCNTR.10189901",
+   "CO1.PCCNTR.10189909",
+   "CO1.PCCNTR.10189915",
+   "CO1.PCCNTR.10192875",
+   "CO1.PCCNTR.10193460",
+   "CO1.PCCNTR.10193707",
+   "CO1.PCCNTR.10193718",
+   "CO1.PCCNTR.10195848",
+   "CO1.PCCNTR.10195853",
+   "CO1.PCCNTR.10196163",
+   "CO1.PCCNTR.10196287",
+   "CO1.PCCNTR.10196440",
+   "CO1.PCCNTR.10196523",
+   "CO1.PCCNTR.10201789",
+   "CO1.PCCNTR.10205602",
+   "CO1.PCCNTR.10206084",
+   "CO1.PCCNTR.10209184",
+   "CO1.PCCNTR.10209785",
+   "CO1.PCCNTR.10210391",
+   "CO1.PCCNTR.10210392",
+   "CO1.PCCNTR.10210397",
+   "CO1.PCCNTR.10210565",
+   "CO1.PCCNTR.10210691",
+   "CO1.PCCNTR.10211401",
+   "CO1.PCCNTR.10211708",
+   "CO1.PCCNTR.10211839",
+   "CO1.PCCNTR.10211903",
+   "CO1.PCCNTR.10216168",
+   "CO1.PCCNTR.10216264",
+   "CO1.PCCNTR.10216406",
+   "CO1.PCCNTR.10216408",
+   "CO1.PCCNTR.10216420"
+  ],
+  "prioridad": "REVISAR_ESTUDIOS_PREVIOS",
+  "n": 59,
+  "valor": 368010500,
+  "relacion": "GENERICO_RIESGO",
+  "p": 0.9991310238838196
+ },
+ {
+  "ids": [
+   "CO1.PCCNTR.10165426",
+   "CO1.PCCNTR.10165510",
+   "CO1.PCCNTR.10165694",
+   "CO1.PCCNTR.10165721",
+   "CO1.PCCNTR.10166206",
+   "CO1.PCCNTR.10166282",
+   "CO1.PCCNTR.10166416",
+   "CO1.PCCNTR.10166848",
+   "CO1.PCCNTR.10174880",
+   "CO1.PCCNTR.10174882",
+   "CO1.PCCNTR.10175052",
+   "CO1.PCCNTR.10175132",
+   "CO1.PCCNTR.10175184",
+   "CO1.PCCNTR.10175351",
+   "CO1.PCCNTR.10175358",
+   "CO1.PCCNTR.10175367",
+   "CO1.PCCNTR.10175370",
+   "CO1.PCCNTR.10175390",
+   "CO1.PCCNTR.10175429",
+   "CO1.PCCNTR.10175449",
+   "CO1.PCCNTR.10175508",
+   "CO1.PCCNTR.10176285",
+   "CO1.PCCNTR.10176432",
+   "CO1.PCCNTR.10176633",
+   "CO1.PCCNTR.10185995",
+   "CO1.PCCNTR.10189172",
+   "CO1.PCCNTR.10189175",
+   "CO1.PCCNTR.10189178",
+   "CO1.PCCNTR.10189184",
+   "CO1.PCCNTR.10189704",
+   "CO1.PCCNTR.10189907",
+   "CO1.PCCNTR.10193724",
+   "CO1.PCCNTR.10195582",
+   "CO1.PCCNTR.10195588",
+   "CO1.PCCNTR.10196234",
+   "CO1.PCCNTR.10196240",
+   "CO1.PCCNTR.10201573",
+   "CO1.PCCNTR.10205106",
+   "CO1.PCCNTR.10206098",
+   "CO1.PCCNTR.10206559",
+   "CO1.PCCNTR.10211403",
+   "CO1.PCCNTR.10216416",
+   "CO1.PCCNTR.10216419",
+   "CO1.PCCNTR.10216605",
+   "CO1.PCCNTR.10220968",
+   "CO1.PCCNTR.10229202"
+  ],
+  "prioridad": "REVISAR_ESTUDIOS_PREVIOS",
+  "n": 46,
+  "valor": 679589000,
+  "relacion": "GENERICO_RIESGO",
+  "p": 0.9995042085647583
+ },
+ {
+  "ids": [
+   "CO1.PCCNTR.10094678",
+   "CO1.PCCNTR.10094875",
+   "CO1.PCCNTR.10095198",
+   "CO1.PCCNTR.10095289",
+   "CO1.PCCNTR.10095294",
+   "CO1.PCCNTR.10095438",
+   "CO1.PCCNTR.10095467",
+   "CO1.PCCNTR.10095606",
+   "CO1.PCCNTR.10095615",
+   "CO1.PCCNTR.10095628",
+   "CO1.PCCNTR.10095645",
+   "CO1.PCCNTR.10095652",
+   "CO1.PCCNTR.10095654",
+   "CO1.PCCNTR.10095801",
+   "CO1.PCCNTR.10096061",
+   "CO1.PCCNTR.10096292",
+   "CO1.PCCNTR.10099919",
+   "CO1.PCCNTR.10099935",
+   "CO1.PCCNTR.10101907",
+   "CO1.PCCNTR.10112675",
+   "CO1.PCCNTR.10126395",
+   "CO1.PCCNTR.10129761",
+   "CO1.PCCNTR.10130543"
+  ],
+  "prioridad": "REVISAR_ESTUDIOS_PREVIOS",
+  "n": 23,
+  "valor": 208386000,
+  "relacion": "GENERICO_RIESGO",
+  "p": 0.9668271541595459
+ },
+ {
+  "ids": [
+   "CO1.PCCNTR.10098959",
+   "CO1.PCCNTR.10113286",
+   "CO1.PCCNTR.10113349",
+   "CO1.PCCNTR.10122501",
+   "CO1.PCCNTR.10131097",
+   "CO1.PCCNTR.10131187",
+   "CO1.PCCNTR.10131199",
+   "CO1.PCCNTR.10131375",
+   "CO1.PCCNTR.10131409",
+   "CO1.PCCNTR.10135294"
+  ],
+  "prioridad": "REVISAR_ESTUDIOS_PREVIOS",
+  "n": 10,
+  "valor": 162940500,
+  "relacion": "GENERICO_RIESGO",
+  "p": 0.9778881072998047
+ },
+ {
+  "ids": [
+   "CO1.PCCNTR.10004927",
+   "CO1.PCCNTR.10008742",
+   "CO1.PCCNTR.10122085",
+   "CO1.PCCNTR.10122192",
+   "CO1.PCCNTR.10130981",
+   "CO1.PCCNTR.10131089",
+   "CO1.PCCNTR.10132611",
+   "CO1.PCCNTR.10132909",
+   "CO1.PCCNTR.10135433"
+  ],
+  "prioridad": "REVISAR_ESTUDIOS_PREVIOS",
+  "n": 9,
+  "valor": 101428000,
+  "relacion": "GENERICO_RIESGO",
+  "p": 0.9802899956703186
+ },
+ {
+  "ids": [
+   "CO1.PCCNTR.10191220",
+   "CO1.PCCNTR.10191429",
+   "CO1.PCCNTR.10191713",
+   "CO1.PCCNTR.10191719",
+   "CO1.PCCNTR.10225892"
+  ],
+  "prioridad": "PRIORIDAD_ALTA",
+  "n": 5,
+  "valor": 50660000,
+  "relacion": "FUNCIONAMIENTO",
+  "p": 0.9953557252883911
+ },
+ {
+  "ids": [
+   "CO1.PCCNTR.10203496",
+   "CO1.PCCNTR.10208953",
+   "CO1.PCCNTR.10208966",
+   "CO1.PCCNTR.10209512"
+  ],
+  "prioridad": "PRIORIDAD_ALTA",
+  "n": 4,
+  "valor": 45512000,
+  "relacion": "FUNCIONAMIENTO",
+  "p": 0.9876936078071594
+ },
+ {
+  "ids": [
+   "CO1.PCCNTR.10099401",
+   "CO1.PCCNTR.10113635",
+   "CO1.PCCNTR.10132874"
+  ],
+  "prioridad": "REVISAR_ESTUDIOS_PREVIOS",
+  "n": 3,
+  "valor": 48393000,
+  "relacion": "GENERICO_RIESGO",
+  "p": 0.9683367013931274
+ },
+ {
+  "ids": [
+   "CO1.PCCNTR.10191416",
+   "CO1.PCCNTR.10210542",
+   "CO1.PCCNTR.10233987"
+  ],
+  "prioridad": "PRIORIDAD_ALTA",
+  "n": 3,
+  "valor": 41136000,
+  "relacion": "FUNCIONAMIENTO",
+  "p": 0.9962959885597229
+ },
+ {
+  "ids": [
+   "CO1.PCCNTR.10203013",
+   "CO1.PCCNTR.10204055",
+   "CO1.PCCNTR.10224054"
+  ],
+  "prioridad": "PRIORIDAD_ALTA",
+  "n": 3,
+  "valor": 28282000,
+  "relacion": "FUNCIONAMIENTO",
+  "p": 0.9807400703430176
+ },
+ {
+  "ids": [
+   "CO1.PCCNTR.10051412",
+   "CO1.PCCNTR.10129245"
+  ],
+  "prioridad": "PRIORIDAD_ALTA",
+  "n": 2,
+  "valor": 54123667,
+  "relacion": "FUNCIONAMIENTO",
+  "p": 0.8808378577232361
+ },
+ {
+  "ids": [
+   "CO1.PCCNTR.10191435",
+   "CO1.PCCNTR.10192206"
+  ],
+  "prioridad": "PRIORIDAD_ALTA",
+  "n": 2,
+  "valor": 28146000,
+  "relacion": "FUNCIONAMIENTO",
+  "p": 0.9913485646247864
+ },
+ {
+  "ids": [
+   "CO1.PCCNTR.10204037",
+   "CO1.PCCNTR.10205120"
+  ],
+  "prioridad": "PRIORIDAD_ALTA",
+  "n": 2,
+  "valor": 22652000,
+  "relacion": "FUNCIONAMIENTO",
+  "p": 0.9873008728027344
+ },
+ {
+  "ids": [
+   "CO1.PCCNTR.10203004",
+   "CO1.PCCNTR.10218349"
+  ],
+  "prioridad": "PRIORIDAD_ALTA",
+  "n": 2,
+  "valor": 19220000,
+  "relacion": "FUNCIONAMIENTO",
+  "p": 0.9867112040519714
+ },
+ {
+  "ids": [
+   "CO1.PCCNTR.10202115",
+   "CO1.PCCNTR.10206821"
+  ],
+  "prioridad": "REVISAR_ESTUDIOS_PREVIOS",
+  "n": 2,
+  "valor": 19220000,
+  "relacion": "GENERICO_RIESGO",
+  "p": 0.9995636343955994
+ },
+ {
+  "ids": [
+   "CO1.PCCNTR.10202897",
+   "CO1.PCCNTR.10234070"
+  ],
+  "prioridad": "PRIORIDAD_ALTA",
+  "n": 2,
+  "valor": 14204000,
+  "relacion": "FUNCIONAMIENTO",
+  "p": 0.9947541952133179
+ },
+ {
+  "ids": [
+   "CO1.PCCNTR.10152342",
+   "CO1.PCCNTR.10175868"
+  ],
+  "prioridad": "REVISAR_ESTUDIOS_PREVIOS",
+  "n": 2,
+  "valor": 13150000,
+  "relacion": "GENERICO_RIESGO",
+  "p": 0.8469361662864685
+ },
+ {
+  "ids": [
+   "CO1.PCCNTR.10208924",
+   "CO1.PCCNTR.10209556"
+  ],
+  "prioridad": "PRIORIDAD_ALTA",
+  "n": 2,
+  "valor": 12686000,
+  "relacion": "FUNCIONAMIENTO",
+  "p": 0.991262674331665
+ },
+ {
+  "ids": [
+   "CO1.PCCNTR.10179986",
+   "CO1.PCCNTR.10180788"
+  ],
+  "prioridad": "REVISAR_ESTUDIOS_PREVIOS",
+  "n": 2,
+  "valor": 10066666,
+  "relacion": "GENERICO_RIESGO",
+  "p": 0.8058012127876282
+ },
+ {
+  "ids": [
+   "CO1.PCCNTR.10021074"
+  ],
+  "prioridad": "CONEXIDAD_PLAUSIBLE",
+  "n": 1,
+  "valor": 12221820000,
+  "relacion": "ATENCION_DESASTRE",
+  "p": 0.9487337470054626
+ },
+ {
+  "ids": [
+   "CO1.PCCNTR.10021803"
+  ],
+  "prioridad": "CONEXIDAD_PLAUSIBLE",
+  "n": 1,
+  "valor": 5227550751,
+  "relacion": "ATENCION_DESASTRE",
+  "p": 0.9370988607406616
+ },
+ {
+  "ids": [
+   "CO1.PCCNTR.10013510"
+  ],
+  "prioridad": "CONEXIDAD_PLAUSIBLE",
+  "n": 1,
+  "valor": 3521207595,
+  "relacion": "ATENCION_DESASTRE",
+  "p": 0.9777017831802368
+ },
+ {
+  "ids": [
+   "CO1.PCCNTR.10089134"
+  ],
+  "prioridad": "CONEXIDAD_PLAUSIBLE",
+  "n": 1,
+  "valor": 3473016198,
+  "relacion": "ATENCION_DESASTRE",
+  "p": 0.9571511745452881
+ },
+ {
+  "ids": [
+   "CO1.PCCNTR.10154028"
+  ],
+  "prioridad": "CONEXIDAD_PLAUSIBLE",
+  "n": 1,
+  "valor": 2970000000,
+  "relacion": "ATENCION_DESASTRE",
+  "p": 0.9932621121406555
+ },
+ {
+  "ids": [
+   "CO1.PCCNTR.10013073"
+  ],
+  "prioridad": "CONEXIDAD_PLAUSIBLE",
+  "n": 1,
+  "valor": 2621881588,
+  "relacion": "ATENCION_DESASTRE",
+  "p": 0.9918896555900574
+ },
+ {
+  "ids": [
+   "CO1.PCCNTR.9995131"
+  ],
+  "prioridad": "REVISAR_ESTUDIOS_PREVIOS",
+  "n": 1,
+  "valor": 2400000000,
+  "relacion": "GENERICO_RIESGO",
+  "p": 0.7923665642738342
+ },
+ {
+  "ids": [
+   "CO1.PCCNTR.10251155"
+  ],
+  "prioridad": "PRIORIDAD_ALTA",
+  "n": 1,
+  "valor": 2200000000,
+  "relacion": "FUNCIONAMIENTO",
+  "p": 0.8705475330352783
+ },
+ {
+  "ids": [
+   "CO1.PCCNTR.10013182"
+  ],
+  "prioridad": "CONEXIDAD_PLAUSIBLE",
+  "n": 1,
+  "valor": 2180978500,
+  "relacion": "ATENCION_DESASTRE",
+  "p": 0.9285270571708679
+ },
+ {
+  "ids": [
+   "CO1.PCCNTR.10081133"
+  ],
+  "prioridad": "REVISAR_REGIMEN",
+  "n": 1,
+  "valor": 1923912686,
+  "relacion": "OTRO_EVENTO",
+  "p": 0.9879240393638611
+ },
+ {
+  "ids": [
+   "CO1.PCCNTR.10017107"
+  ],
+  "prioridad": "REVISAR_REGIMEN",
+  "n": 1,
+  "valor": 1800000000,
+  "relacion": "OTRO_EVENTO",
+  "p": 0.45486995577812195
+ },
+ {
+  "ids": [
+   "CO1.PCCNTR.10108593"
+  ],
+  "prioridad": "REVISAR_REGIMEN",
+  "n": 1,
+  "valor": 1300431659,
+  "relacion": "OTRO_EVENTO",
+  "p": 0.9955129027366638
+ },
+ {
+  "ids": [
+   "CO1.PCCNTR.10158484"
+  ],
+  "prioridad": "CONEXIDAD_PLAUSIBLE",
+  "n": 1,
+  "valor": 1267382453,
+  "relacion": "ATENCION_DESASTRE",
+  "p": 0.9006780385971069
+ },
+ {
+  "ids": [
+   "CO1.PCCNTR.10015420"
+  ],
+  "prioridad": "CONEXIDAD_PLAUSIBLE",
+  "n": 1,
+  "valor": 1125264000,
+  "relacion": "ATENCION_DESASTRE",
+  "p": 0.9539976119995117
+ },
+ {
+  "ids": [
+   "CO1.PCCNTR.10215245"
+  ],
+  "prioridad": "REVISAR_REGIMEN",
+  "n": 1,
+  "valor": 1112538242,
+  "relacion": "OTRO_EVENTO",
+  "p": 0.9859904050827026
+ },
+ {
+  "ids": [
+   "CO1.PCCNTR.10035007"
+  ],
+  "prioridad": "CONEXIDAD_PLAUSIBLE",
+  "n": 1,
+  "valor": 1075069800,
+  "relacion": "ATENCION_DESASTRE",
+  "p": 0.7849888801574707
+ },
+ {
+  "ids": [
+   "CO1.PCCNTR.10043649"
+  ],
+  "prioridad": "REVISAR_REGIMEN",
+  "n": 1,
+  "valor": 1002999999,
+  "relacion": "OTRO_EVENTO",
+  "p": 0.9968534111976624
+ },
+ {
+  "ids": [
+   "CO1.PCCNTR.9967114"
+  ],
+  "prioridad": "CONEXIDAD_PLAUSIBLE",
+  "n": 1,
+  "valor": 1000000000,
+  "relacion": "ATENCION_DESASTRE",
+  "p": 0.9968315958976746
+ },
+ {
+  "ids": [
+   "CO1.PCCNTR.9994676"
+  ],
+  "prioridad": "CONEXIDAD_PLAUSIBLE",
+  "n": 1,
+  "valor": 989536973,
+  "relacion": "ATENCION_DESASTRE",
+  "p": 0.9876000881195068
+ },
+ {
+  "ids": [
+   "CO1.PCCNTR.10051339"
+  ],
+  "prioridad": "CONEXIDAD_PLAUSIBLE",
+  "n": 1,
+  "valor": 968498868,
+  "relacion": "ATENCION_DESASTRE",
+  "p": 0.6385884881019592
+ },
+ {
+  "ids": [
+   "CO1.PCCNTR.10042231"
+  ],
+  "prioridad": "CONEXIDAD_PLAUSIBLE",
+  "n": 1,
+  "valor": 806493593,
+  "relacion": "ATENCION_DESASTRE",
+  "p": 0.4551684558391571
+ },
+ {
+  "ids": [
+   "CO1.PCCNTR.10082979"
+  ],
+  "prioridad": "REVISAR_REGIMEN",
+  "n": 1,
+  "valor": 600000000,
+  "relacion": "OTRO_EVENTO",
+  "p": 0.9613215327262878
+ },
+ {
+  "ids": [
+   "CO1.PCCNTR.10206020"
+  ],
+  "prioridad": "CONEXIDAD_PLAUSIBLE",
+  "n": 1,
+  "valor": 500000000,
+  "relacion": "ATENCION_DESASTRE",
+  "p": 0.7550612092018127
+ },
+ {
+  "ids": [
+   "CO1.PCCNTR.10079966"
+  ],
+  "prioridad": "PRIORIDAD_ALTA",
+  "n": 1,
+  "valor": 491241378,
+  "relacion": "FUNCIONAMIENTO",
+  "p": 0.9988296627998352
+ },
+ {
+  "ids": [
+   "CO1.PCCNTR.10081127"
+  ],
+  "prioridad": "PRIORIDAD_ALTA",
+  "n": 1,
+  "valor": 353662580,
+  "relacion": "FUNCIONAMIENTO",
+  "p": 0.9990517497062683
+ },
+ {
+  "ids": [
+   "CO1.PCCNTR.10050902"
+  ],
+  "prioridad": "CONEXIDAD_PLAUSIBLE",
+  "n": 1,
+  "valor": 298137297,
+  "relacion": "ATENCION_DESASTRE",
+  "p": 0.7961851358413696
+ },
+ {
+  "ids": [
+   "CO1.PCCNTR.10210507"
+  ],
+  "prioridad": "REVISAR_REGIMEN",
+  "n": 1,
+  "valor": 224670000,
+  "relacion": "OTRO_EVENTO",
+  "p": 0.9280004501342773
+ },
+ {
+  "ids": [
+   "CO1.PCCNTR.10076903"
+  ],
+  "prioridad": "CONEXIDAD_PLAUSIBLE",
+  "n": 1,
+  "valor": 200000000,
+  "relacion": "ATENCION_DESASTRE",
+  "p": 0.5457818508148193
+ },
+ {
+  "ids": [
+   "CO1.PCCNTR.10080090"
+  ],
+  "prioridad": "CONEXIDAD_PLAUSIBLE",
+  "n": 1,
+  "valor": 160251035,
+  "relacion": "ATENCION_DESASTRE",
+  "p": 0.6118490099906921
+ },
+ {
+  "ids": [
+   "CO1.PCCNTR.10250591"
+  ],
+  "prioridad": "PRIORIDAD_ALTA",
+  "n": 1,
+  "valor": 159054858,
+  "relacion": "FUNCIONAMIENTO",
+  "p": 0.9717095494270325
+ },
+ {
+  "ids": [
+   "CO1.PCCNTR.10004783"
+  ],
+  "prioridad": "CONEXIDAD_PLAUSIBLE",
+  "n": 1,
+  "valor": 156198000,
+  "relacion": "ATENCION_DESASTRE",
+  "p": 0.5904232263565063
+ },
+ {
+  "ids": [
+   "CO1.PCCNTR.10043434"
+  ],
+  "prioridad": "REVISAR_REGIMEN",
+  "n": 1,
+  "valor": 130900000,
+  "relacion": "OTRO_EVENTO",
+  "p": 0.9227792620658875
+ },
+ {
+  "ids": [
+   "CO1.PCCNTR.10053938"
+  ],
+  "prioridad": "REVISAR_REGIMEN",
+  "n": 1,
+  "valor": 128000000,
+  "relacion": "OTRO_EVENTO",
+  "p": 0.9973690509796143
+ },
+ {
+  "ids": [
+   "CO1.PCCNTR.10180159"
+  ],
+  "prioridad": "CONEXIDAD_PLAUSIBLE",
+  "n": 1,
+  "valor": 127292296,
+  "relacion": "ATENCION_DESASTRE",
+  "p": 0.9447970986366272
+ },
+ {
+  "ids": [
+   "CO1.PCCNTR.9978904"
+  ],
+  "prioridad": "CONEXIDAD_PLAUSIBLE",
+  "n": 1,
+  "valor": 120000000,
+  "relacion": "ATENCION_DESASTRE",
+  "p": 0.977754533290863
+ },
+ {
+  "ids": [
+   "CO1.PCCNTR.10037031"
+  ],
+  "prioridad": "PRIORIDAD_ALTA",
+  "n": 1,
+  "valor": 120000000,
+  "relacion": "FUNCIONAMIENTO",
+  "p": 0.9991395473480225
+ },
+ {
+  "ids": [
+   "CO1.PCCNTR.9950668"
+  ],
+  "prioridad": "CONEXIDAD_PLAUSIBLE",
+  "n": 1,
+  "valor": 120000000,
+  "relacion": "ATENCION_DESASTRE",
+  "p": 0.9560328722000122
+ },
+ {
+  "ids": [
+   "CO1.PCCNTR.10051983"
+  ],
+  "prioridad": "REVISAR_REGIMEN",
+  "n": 1,
+  "valor": 104298319,
+  "relacion": "OTRO_EVENTO",
+  "p": 0.9988162517547607
+ },
+ {
+  "ids": [
+   "CO1.PCCNTR.10033681"
+  ],
+  "prioridad": "CONEXIDAD_PLAUSIBLE",
+  "n": 1,
+  "valor": 100000000,
+  "relacion": "ATENCION_DESASTRE",
+  "p": 0.9985686540603638
+ },
+ {
+  "ids": [
+   "CO1.PCCNTR.10122230"
+  ],
+  "prioridad": "REVISAR_REGIMEN",
+  "n": 1,
+  "valor": 98198324,
+  "relacion": "OTRO_EVENTO",
+  "p": 0.9929764866828918
+ },
+ {
+  "ids": [
+   "CO1.PCCNTR.10135615"
+  ],
+  "prioridad": "PRIORIDAD_ALTA",
+  "n": 1,
+  "valor": 70000000,
+  "relacion": "FUNCIONAMIENTO",
+  "p": 0.9918091893196106
+ },
+ {
+  "ids": [
+   "CO1.PCCNTR.10095144"
+  ],
+  "prioridad": "REVISAR_REGIMEN",
+  "n": 1,
+  "valor": 65551200,
+  "relacion": "OTRO_EVENTO",
+  "p": 0.9816888570785522
+ },
+ {
+  "ids": [
+   "CO1.PCCNTR.10131629"
+  ],
+  "prioridad": "REVISAR_REGIMEN",
+  "n": 1,
+  "valor": 64998901,
+  "relacion": "OTRO_EVENTO",
+  "p": 0.9991812109947205
+ },
+ {
+  "ids": [
+   "CO1.PCCNTR.10097437"
+  ],
+  "prioridad": "PRIORIDAD_ALTA",
+  "n": 1,
+  "valor": 59834864,
+  "relacion": "FUNCIONAMIENTO",
+  "p": 0.49422183632850647
+ },
+ {
+  "ids": [
+   "CO1.PCCNTR.9972327"
+  ],
+  "prioridad": "REVISAR_REGIMEN",
+  "n": 1,
+  "valor": 54000000,
+  "relacion": "OTRO_EVENTO",
+  "p": 0.9814537763595581
+ },
+ {
+  "ids": [
+   "CO1.PCCNTR.9929949"
+  ],
+  "prioridad": "CONEXIDAD_PLAUSIBLE",
+  "n": 1,
+  "valor": 49999635,
+  "relacion": "ATENCION_DESASTRE",
+  "p": 0.7834984660148621
+ },
+ {
+  "ids": [
+   "CO1.PCCNTR.10137326"
+  ],
+  "prioridad": "CONEXIDAD_PLAUSIBLE",
+  "n": 1,
+  "valor": 49767500,
+  "relacion": "ATENCION_DESASTRE",
+  "p": 0.9417086839675903
+ },
+ {
+  "ids": [
+   "CO1.PCCNTR.9965627"
+  ],
+  "prioridad": "REVISAR_REGIMEN",
+  "n": 1,
+  "valor": 49000000,
+  "relacion": "OTRO_EVENTO",
+  "p": 0.8935064077377319
+ },
+ {
+  "ids": [
+   "CO1.PCCNTR.10185285"
+  ],
+  "prioridad": "REVISAR_ESTUDIOS_PREVIOS",
+  "n": 1,
+  "valor": 44456617,
+  "relacion": "GENERICO_RIESGO",
+  "p": 0.36930909752845764
+ },
+ {
+  "ids": [
+   "CO1.PCCNTR.10165869"
+  ],
+  "prioridad": "REVISAR_REGIMEN",
+  "n": 1,
+  "valor": 39775050,
+  "relacion": "OTRO_EVENTO",
+  "p": 0.9816734790802002
+ },
+ {
+  "ids": [
+   "CO1.PCCNTR.10241537"
+  ],
+  "prioridad": "CONEXIDAD_PLAUSIBLE",
+  "n": 1,
+  "valor": 35433000,
+  "relacion": "ATENCION_DESASTRE",
+  "p": 0.9230554699897766
+ },
+ {
+  "ids": [
+   "CO1.PCCNTR.9971892"
+  ],
+  "prioridad": "REVISAR_REGIMEN",
+  "n": 1,
+  "valor": 32130000,
+  "relacion": "OTRO_EVENTO",
+  "p": 0.9858274459838867
+ },
+ {
+  "ids": [
+   "CO1.PCCNTR.10225534"
+  ],
+  "prioridad": "REVISAR_REGIMEN",
+  "n": 1,
+  "valor": 31510108,
+  "relacion": "OTRO_EVENTO",
+  "p": 0.6308131814002991
+ },
+ {
+  "ids": [
+   "CO1.PCCNTR.10192999"
+  ],
+  "prioridad": "PRIORIDAD_ALTA",
+  "n": 1,
+  "valor": 31491152,
+  "relacion": "FUNCIONAMIENTO",
+  "p": 0.9992971420288086
+ },
+ {
+  "ids": [
+   "CO1.PCCNTR.10004000"
+  ],
+  "prioridad": "REVISAR_REGIMEN",
+  "n": 1,
+  "valor": 28609620,
+  "relacion": "OTRO_EVENTO",
+  "p": 0.9628483057022095
+ },
+ {
+  "ids": [
+   "CO1.PCCNTR.10207441"
+  ],
+  "prioridad": "PRIORIDAD_ALTA",
+  "n": 1,
+  "valor": 27647667,
+  "relacion": "FUNCIONAMIENTO",
+  "p": 0.9993426203727722
+ },
+ {
+  "ids": [
+   "CO1.PCCNTR.10204860"
+  ],
+  "prioridad": "CONEXIDAD_PLAUSIBLE",
+  "n": 1,
+  "valor": 25000000,
+  "relacion": "ATENCION_DESASTRE",
+  "p": 0.43894606828689575
+ },
+ {
+  "ids": [
+   "CO1.PCCNTR.10207534"
+  ],
+  "prioridad": "REVISAR_ESTUDIOS_PREVIOS",
+  "n": 1,
+  "valor": 20748000,
+  "relacion": "GENERICO_RIESGO",
+  "p": 0.9993886947631836
+ },
+ {
+  "ids": [
+   "CO1.PCCNTR.10208976"
+  ],
+  "prioridad": "PRIORIDAD_ALTA",
+  "n": 1,
+  "valor": 20748000,
+  "relacion": "FUNCIONAMIENTO",
+  "p": 0.9948381781578064
+ },
+ {
+  "ids": [
+   "CO1.PCCNTR.9960923"
+  ],
+  "prioridad": "REVISAR_REGIMEN",
+  "n": 1,
+  "valor": 20000090,
+  "relacion": "OTRO_EVENTO",
+  "p": 0.9981624484062195
+ },
+ {
+  "ids": [
+   "CO1.PCCNTR.10072286"
+  ],
+  "prioridad": "CONEXIDAD_PLAUSIBLE",
+  "n": 1,
+  "valor": 19999626,
+  "relacion": "ATENCION_DESASTRE",
+  "p": 0.9947687387466431
+ },
+ {
+  "ids": [
+   "CO1.PCCNTR.10041855"
+  ],
+  "prioridad": "REVISAR_REGIMEN",
+  "n": 1,
+  "valor": 18376875,
+  "relacion": "OTRO_EVENTO",
+  "p": 0.9992557168006897
+ },
+ {
+  "ids": [
+   "CO1.PCCNTR.10209722"
+  ],
+  "prioridad": "PRIORIDAD_ALTA",
+  "n": 1,
+  "valor": 16756000,
+  "relacion": "FUNCIONAMIENTO",
+  "p": 0.9933266639709473
+ },
+ {
+  "ids": [
+   "CO1.PCCNTR.10191623"
+  ],
+  "prioridad": "PRIORIDAD_ALTA",
+  "n": 1,
+  "valor": 16756000,
+  "relacion": "FUNCIONAMIENTO",
+  "p": 0.9968491196632385
+ },
+ {
+  "ids": [
+   "CO1.PCCNTR.10191721"
+  ],
+  "prioridad": "PRIORIDAD_ALTA",
+  "n": 1,
+  "valor": 16756000,
+  "relacion": "FUNCIONAMIENTO",
+  "p": 0.995752215385437
+ },
+ {
+  "ids": [
+   "CO1.PCCNTR.10191716"
+  ],
+  "prioridad": "PRIORIDAD_ALTA",
+  "n": 1,
+  "valor": 16756000,
+  "relacion": "FUNCIONAMIENTO",
+  "p": 0.9948186278343201
+ },
+ {
+  "ids": [
+   "CO1.PCCNTR.10204889"
+  ],
+  "prioridad": "PRIORIDAD_ALTA",
+  "n": 1,
+  "valor": 15652000,
+  "relacion": "FUNCIONAMIENTO",
+  "p": 0.9828053116798401
+ },
+ {
+  "ids": [
+   "CO1.PCCNTR.10128928"
+  ],
+  "prioridad": "PRIORIDAD_ALTA",
+  "n": 1,
+  "valor": 15000000,
+  "relacion": "FUNCIONAMIENTO",
+  "p": 0.9992870688438416
+ },
+ {
+  "ids": [
+   "CO1.PCCNTR.9992495"
+  ],
+  "prioridad": "PRIORIDAD_ALTA",
+  "n": 1,
+  "valor": 14101500,
+  "relacion": "FUNCIONAMIENTO",
+  "p": 0.860059916973114
+ },
+ {
+  "ids": [
+   "CO1.PCCNTR.10201029"
+  ],
+  "prioridad": "PRIORIDAD_ALTA",
+  "n": 1,
+  "valor": 14072000,
+  "relacion": "FUNCIONAMIENTO",
+  "p": 0.9913994073867798
+ },
+ {
+  "ids": [
+   "CO1.PCCNTR.10191718"
+  ],
+  "prioridad": "PRIORIDAD_ALTA",
+  "n": 1,
+  "valor": 14072000,
+  "relacion": "FUNCIONAMIENTO",
+  "p": 0.9960392713546753
+ },
+ {
+  "ids": [
+   "CO1.PCCNTR.10203814"
+  ],
+  "prioridad": "PRIORIDAD_ALTA",
+  "n": 1,
+  "valor": 14072000,
+  "relacion": "FUNCIONAMIENTO",
+  "p": 0.9826503396034241
+ },
+ {
+  "ids": [
+   "CO1.PCCNTR.10209803"
+  ],
+  "prioridad": "PRIORIDAD_ALTA",
+  "n": 1,
+  "valor": 14072000,
+  "relacion": "FUNCIONAMIENTO",
+  "p": 0.9964840412139893
+ },
+ {
+  "ids": [
+   "CO1.PCCNTR.10191214"
+  ],
+  "prioridad": "PRIORIDAD_ALTA",
+  "n": 1,
+  "valor": 14072000,
+  "relacion": "FUNCIONAMIENTO",
+  "p": 0.9974417686462402
+ },
+ {
+  "ids": [
+   "CO1.PCCNTR.10191404"
+  ],
+  "prioridad": "PRIORIDAD_ALTA",
+  "n": 1,
+  "valor": 14072000,
+  "relacion": "FUNCIONAMIENTO",
+  "p": 0.9961768388748169
+ },
+ {
+  "ids": [
+   "CO1.PCCNTR.10185975"
+  ],
+  "prioridad": "CONEXIDAD_PLAUSIBLE",
+  "n": 1,
+  "valor": 12514952,
+  "relacion": "ATENCION_DESASTRE",
+  "p": 0.8711671829223633
+ },
+ {
+  "ids": [
+   "CO1.PCCNTR.10191432"
+  ],
+  "prioridad": "PRIORIDAD_ALTA",
+  "n": 1,
+  "valor": 12494000,
+  "relacion": "FUNCIONAMIENTO",
+  "p": 0.9950022101402283
+ },
+ {
+  "ids": [
+   "CO1.PCCNTR.10200227"
+  ],
+  "prioridad": "PRIORIDAD_ALTA",
+  "n": 1,
+  "valor": 12494000,
+  "relacion": "FUNCIONAMIENTO",
+  "p": 0.9955523610115051
+ },
+ {
+  "ids": [
+   "CO1.PCCNTR.10175440"
+  ],
+  "prioridad": "REVISAR_ESTUDIOS_PREVIOS",
+  "n": 1,
+  "valor": 12494000,
+  "relacion": "GENERICO_RIESGO",
+  "p": 0.9992567896842957
+ },
+ {
+  "ids": [
+   "CO1.PCCNTR.10221681"
+  ],
+  "prioridad": "PRIORIDAD_ALTA",
+  "n": 1,
+  "valor": 11326000,
+  "relacion": "FUNCIONAMIENTO",
+  "p": 0.9946050047874451
+ },
+ {
+  "ids": [
+   "CO1.PCCNTR.10207884"
+  ],
+  "prioridad": "PRIORIDAD_ALTA",
+  "n": 1,
+  "valor": 11326000,
+  "relacion": "FUNCIONAMIENTO",
+  "p": 0.9935116171836853
+ },
+ {
+  "ids": [
+   "CO1.PCCNTR.10191413"
+  ],
+  "prioridad": "PRIORIDAD_ALTA",
+  "n": 1,
+  "valor": 11326000,
+  "relacion": "FUNCIONAMIENTO",
+  "p": 0.993909478187561
+ },
+ {
+  "ids": [
+   "CO1.PCCNTR.10204008"
+  ],
+  "prioridad": "PRIORIDAD_ALTA",
+  "n": 1,
+  "valor": 11326000,
+  "relacion": "FUNCIONAMIENTO",
+  "p": 0.99631667137146
+ },
+ {
+  "ids": [
+   "CO1.PCCNTR.10191213"
+  ],
+  "prioridad": "PRIORIDAD_ALTA",
+  "n": 1,
+  "valor": 11326000,
+  "relacion": "FUNCIONAMIENTO",
+  "p": 0.9973311424255371
+ },
+ {
+  "ids": [
+   "CO1.PCCNTR.10191608"
+  ],
+  "prioridad": "PRIORIDAD_ALTA",
+  "n": 1,
+  "valor": 11326000,
+  "relacion": "FUNCIONAMIENTO",
+  "p": 0.9958527088165283
+ },
+ {
+  "ids": [
+   "CO1.PCCNTR.10218265"
+  ],
+  "prioridad": "PRIORIDAD_ALTA",
+  "n": 1,
+  "valor": 11326000,
+  "relacion": "FUNCIONAMIENTO",
+  "p": 0.9957146048545837
+ },
+ {
+  "ids": [
+   "CO1.PCCNTR.10203181"
+  ],
+  "prioridad": "PRIORIDAD_ALTA",
+  "n": 1,
+  "valor": 11326000,
+  "relacion": "FUNCIONAMIENTO",
+  "p": 0.9903886914253235
+ },
+ {
+  "ids": [
+   "CO1.PCCNTR.10098780"
+  ],
+  "prioridad": "REVISAR_ESTUDIOS_PREVIOS",
+  "n": 1,
+  "valor": 10653000,
+  "relacion": "GENERICO_RIESGO",
+  "p": 0.9793901443481445
+ },
+ {
+  "ids": [
+   "CO1.PCCNTR.9982283"
+  ],
+  "prioridad": "CONEXIDAD_PLAUSIBLE",
+  "n": 1,
+  "valor": 10500000,
+  "relacion": "ATENCION_DESASTRE",
+  "p": 0.9401471614837646
+ },
+ {
+  "ids": [
+   "CO1.PCCNTR.10042226"
+  ],
+  "prioridad": "REVISAR_REGIMEN",
+  "n": 1,
+  "valor": 10440000,
+  "relacion": "OTRO_EVENTO",
+  "p": 0.9990412592887878
+ },
+ {
+  "ids": [
+   "CO1.PCCNTR.10191602"
+  ],
+  "prioridad": "PRIORIDAD_ALTA",
+  "n": 1,
+  "valor": 9610000,
+  "relacion": "FUNCIONAMIENTO",
+  "p": 0.994170606136322
+ },
+ {
+  "ids": [
+   "CO1.PCCNTR.10191441"
+  ],
+  "prioridad": "PRIORIDAD_ALTA",
+  "n": 1,
+  "valor": 9610000,
+  "relacion": "FUNCIONAMIENTO",
+  "p": 0.9948450326919556
+ },
+ {
+  "ids": [
+   "CO1.PCCNTR.10109720"
+  ],
+  "prioridad": "PRIORIDAD_ALTA",
+  "n": 1,
+  "valor": 8542630,
+  "relacion": "FUNCIONAMIENTO",
+  "p": 0.9944828748703003
+ },
+ {
+  "ids": [
+   "CO1.PCCNTR.10033011"
+  ],
+  "prioridad": "PRIORIDAD_ALTA",
+  "n": 1,
+  "valor": 8000000,
+  "relacion": "FUNCIONAMIENTO",
+  "p": 0.9953612685203552
+ },
+ {
+  "ids": [
+   "CO1.PCCNTR.10191407"
+  ],
+  "prioridad": "PRIORIDAD_ALTA",
+  "n": 1,
+  "valor": 7894000,
+  "relacion": "FUNCIONAMIENTO",
+  "p": 0.9983015060424805
+ },
+ {
+  "ids": [
+   "CO1.PCCNTR.10200224"
+  ],
+  "prioridad": "PRIORIDAD_ALTA",
+  "n": 1,
+  "valor": 7894000,
+  "relacion": "FUNCIONAMIENTO",
+  "p": 0.9960657954216003
+ },
+ {
+  "ids": [
+   "CO1.PCCNTR.10230963"
+  ],
+  "prioridad": "PRIORIDAD_ALTA",
+  "n": 1,
+  "valor": 7102000,
+  "relacion": "FUNCIONAMIENTO",
+  "p": 0.995926022529602
+ },
+ {
+  "ids": [
+   "CO1.PCCNTR.10192209"
+  ],
+  "prioridad": "PRIORIDAD_ALTA",
+  "n": 1,
+  "valor": 7102000,
+  "relacion": "FUNCIONAMIENTO",
+  "p": 0.9928590059280396
+ },
+ {
+  "ids": [
+   "CO1.PCCNTR.10201795"
+  ],
+  "prioridad": "REVISAR_ESTUDIOS_PREVIOS",
+  "n": 1,
+  "valor": 7102000,
+  "relacion": "GENERICO_RIESGO",
+  "p": 0.9988124370574951
+ },
+ {
+  "ids": [
+   "CO1.PCCNTR.10191207"
+  ],
+  "prioridad": "PRIORIDAD_ALTA",
+  "n": 1,
+  "valor": 7102000,
+  "relacion": "FUNCIONAMIENTO",
+  "p": 0.9945911765098572
+ },
+ {
+  "ids": [
+   "CO1.PCCNTR.10166801"
+  ],
+  "prioridad": "REVISAR_ESTUDIOS_PREVIOS",
+  "n": 1,
+  "valor": 7102000,
+  "relacion": "GENERICO_RIESGO",
+  "p": 0.9677760004997253
+ },
+ {
+  "ids": [
+   "CO1.PCCNTR.10236923"
+  ],
+  "prioridad": "PRIORIDAD_ALTA",
+  "n": 1,
+  "valor": 7102000,
+  "relacion": "FUNCIONAMIENTO",
+  "p": 0.9941699504852295
+ },
+ {
+  "ids": [
+   "CO1.PCCNTR.10192204"
+  ],
+  "prioridad": "PRIORIDAD_ALTA",
+  "n": 1,
+  "valor": 7102000,
+  "relacion": "FUNCIONAMIENTO",
+  "p": 0.9951234459877014
+ },
+ {
+  "ids": [
+   "CO1.PCCNTR.10191218"
+  ],
+  "prioridad": "PRIORIDAD_ALTA",
+  "n": 1,
+  "valor": 7102000,
+  "relacion": "FUNCIONAMIENTO",
+  "p": 0.99162757396698
+ },
+ {
+  "ids": [
+   "CO1.PCCNTR.10191411"
+  ],
+  "prioridad": "PRIORIDAD_ALTA",
+  "n": 1,
+  "valor": 6510000,
+  "relacion": "FUNCIONAMIENTO",
+  "p": 0.9975500702857971
+ },
+ {
+  "ids": [
+   "CO1.PCCNTR.10204348"
+  ],
+  "prioridad": "PRIORIDAD_ALTA",
+  "n": 1,
+  "valor": 6510000,
+  "relacion": "FUNCIONAMIENTO",
+  "p": 0.9960076808929443
+ },
+ {
+  "ids": [
+   "CO1.PCCNTR.10234087"
+  ],
+  "prioridad": "PRIORIDAD_ALTA",
+  "n": 1,
+  "valor": 6510000,
+  "relacion": "FUNCIONAMIENTO",
+  "p": 0.9970924854278564
+ },
+ {
+  "ids": [
+   "CO1.PCCNTR.10149670"
+  ],
+  "prioridad": "PRIORIDAD_ALTA",
+  "n": 1,
+  "valor": 6233333,
+  "relacion": "FUNCIONAMIENTO",
+  "p": 0.9989469647407532
+ },
+ {
+  "ids": [
+   "CO1.PCCNTR.10053928"
+  ],
+  "prioridad": "REVISAR_ESTUDIOS_PREVIOS",
+  "n": 1,
+  "valor": 6000000,
+  "relacion": "GENERICO_RIESGO",
+  "p": 0.813990592956543
+ },
+ {
+  "ids": [
+   "CO1.PCCNTR.10209409"
+  ],
+  "prioridad": "PRIORIDAD_ALTA",
+  "n": 1,
+  "valor": 5810000,
+  "relacion": "FUNCIONAMIENTO",
+  "p": 0.9944960474967957
+ },
+ {
+  "ids": [
+   "CO1.PCCNTR.10191812"
+  ],
+  "prioridad": "PRIORIDAD_ALTA",
+  "n": 1,
+  "valor": 5584000,
+  "relacion": "FUNCIONAMIENTO",
+  "p": 0.997992992401123
+ },
+ {
+  "ids": [
+   "CO1.PCCNTR.10203854"
+  ],
+  "prioridad": "PRIORIDAD_ALTA",
+  "n": 1,
+  "valor": 5584000,
+  "relacion": "FUNCIONAMIENTO",
+  "p": 0.9963582158088684
+ },
+ {
+  "ids": [
+   "CO1.PCCNTR.10191717"
+  ],
+  "prioridad": "PRIORIDAD_ALTA",
+  "n": 1,
+  "valor": 5584000,
+  "relacion": "FUNCIONAMIENTO",
+  "p": 0.9944248199462891
+ },
+ {
+  "ids": [
+   "CO1.PCCNTR.10041447"
+  ],
+  "prioridad": "PRIORIDAD_ALTA",
+  "n": 1,
+  "valor": 5416667,
+  "relacion": "FUNCIONAMIENTO",
+  "p": 0.9987127780914307
+ },
+ {
+  "ids": [
+   "CO1.PCCNTR.10180764"
+  ],
+  "prioridad": "REVISAR_ESTUDIOS_PREVIOS",
+  "n": 1,
+  "valor": 4686667,
+  "relacion": "GENERICO_RIESGO",
+  "p": 0.850789487361908
+ },
+ {
+  "ids": [
+   "CO1.PCCNTR.10185514"
+  ],
+  "prioridad": "PRIORIDAD_ALTA",
+  "n": 1,
+  "valor": 3749998,
+  "relacion": "FUNCIONAMIENTO",
+  "p": 0.9980687499046326
+ },
+ {
+  "ids": [
+   "CO1.PCCNTR.10041293"
+  ],
+  "prioridad": "REVISAR_REGIMEN",
+  "n": 1,
+  "valor": 3465000,
+  "relacion": "OTRO_EVENTO",
+  "p": 0.9993329644203186
+ },
+ {
+  "ids": [
+   "CO1.PCCNTR.10187651"
+  ],
+  "prioridad": "PRIORIDAD_ALTA",
+  "n": 1,
+  "valor": 2600000,
+  "relacion": "FUNCIONAMIENTO",
+  "p": 0.999363124370575
+ },
+ {
+  "ids": [
+   "CO1.PCCNTR.10118529"
+  ],
+  "prioridad": "REVISAR_REGIMEN",
+  "n": 1,
+  "valor": 0,
+  "relacion": "OTRO_EVENTO",
+  "p": 0.9370929598808289
+ },
+ {
+  "ids": [
+   "CO1.PCCNTR.10157152"
+  ],
+  "prioridad": "CONEXIDAD_PLAUSIBLE",
+  "n": 1,
+  "valor": 0,
+  "relacion": "ATENCION_DESASTRE",
+  "p": 0.8217333555221558
+ },
+ {
+  "ids": [
+   "CO1.PCCNTR.10107110"
+  ],
+  "prioridad": "PRIORIDAD_ALTA",
+  "n": 1,
+  "valor": 0,
+  "relacion": "FUNCIONAMIENTO",
+  "p": 0.9987044334411621
+ },
+ {
+  "ids": [
+   "CO1.PCCNTR.9960053"
+  ],
+  "prioridad": "CONEXIDAD_PLAUSIBLE",
+  "n": 1,
+  "valor": 0,
+  "relacion": "ATENCION_DESASTRE",
+  "p": 0.9597568511962891
+ },
+ {
+  "ids": [
+   "CO1.PCCNTR.10036908"
+  ],
+  "prioridad": "PRIORIDAD_ALTA",
+  "n": 1,
+  "valor": 0,
+  "relacion": "FUNCIONAMIENTO",
+  "p": 0.8514550924301147
+ },
+ {
+  "ids": [
+   "CO1.PCCNTR.10120517"
+  ],
+  "prioridad": "PRIORIDAD_ALTA",
+  "n": 1,
+  "valor": 0,
+  "relacion": "FUNCIONAMIENTO",
+  "p": 0.9925470948219299
+ },
+ {
+  "ids": [
+   "CO1.PCCNTR.10029139"
+  ],
+  "prioridad": "CONEXIDAD_PLAUSIBLE",
+  "n": 1,
+  "valor": 0,
+  "relacion": "ATENCION_DESASTRE",
+  "p": 0.41097307205200195
+ }
+]

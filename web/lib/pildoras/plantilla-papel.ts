@@ -3,7 +3,7 @@
 // ficha. Todo dibujado aquí (CSS y SVG propios): sin fotos ni imágenes de terceros.
 // Cuatro escenas que siguen el guion de la voz (guion.ts): hook (titular) → cifra → regla → cierre (frase y fuente).
 // Las cifras vienen de `Datos` y entran directo; el texto de Claude entra escapado y ya verificado (ADR 0004).
-// Con voz (ADR 0009): las escenas cambian cuando la voz empieza cada parte y hay subtítulos palabra por palabra.
+// Con voz (ADR 0036): las escenas cambian cuando la voz empieza cada parte y hay subtítulos palabra por palabra.
 // Todo el contenido queda dentro de la franja que no tapan las apps (168–1330 px de alto).
 import { PAPEL, PILDORA, SONIDO } from "./config.ts";
 import { RUBRO_CLARO, type Datos } from "./hechos.ts";

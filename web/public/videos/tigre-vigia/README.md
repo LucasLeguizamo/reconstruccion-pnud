@@ -1,6 +1,6 @@
 # Píldoras de muestra con el Tigre Vigía
 
-Cinco noticias reales de SECOP II grabadas con la plantilla de papel y el presentador (ADR 0009, «Presentador»),
+Cinco noticias reales de SECOP II grabadas con la plantilla de papel y el presentador (ADR 0036, «Presentador»),
 una por estilo. Se sirven en `/videos/tigre-vigia/<archivo>.mp4`.
 
 | Archivo | Señal | Estilo · dónde va el tigre |

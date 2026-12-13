@@ -13,10 +13,10 @@
 //                                                                ejemplo por tipo de hecho → public/pildoras/papel-<etiqueta>/<tipo>.html
 //                                                                (ábrelo con ?t=segundos para ver un instante); «voz» narra
 //                                                                con ElevenLabs y «mp4» renderiza con HyperFrames
-//   node scripts/pildoras.ts voz <etiqueta> [mp4]                SOLO prueba de la voz (ADR 0009), sin Claude ni base: un
+//   node scripts/pildoras.ts voz <etiqueta> [mp4]                SOLO prueba de la voz (ADR 0036), sin Claude ni base: un
 //                                                                hecho sintético → guion → ElevenLabs → public/pildoras/voz-<etiqueta>.mp3;
 //                                                                con «mp4» además renderiza el video con esa voz
-// npm run pildoras:diario -- <emergencia> [fecha]. Lee ../.env o $ENV_FILE; diario y evento exigen ANTHROPIC_API_KEY.
+// pnpm pildoras:diario <emergencia> [fecha]. Lee ../.env o $ENV_FILE; diario y evento exigen ANTHROPIC_API_KEY.
 import { resolve } from "node:path";
 
 const RAIZ = resolve(import.meta.dirname, "../..");
@@ -201,7 +201,7 @@ try { deps = depsReales(); } catch (err) { console.error((err as Error).message)
 const pedido = modo === "diario"
   ? { emergencia_id: e, fecha: extra ?? hoy, generada_por: "sistema" }
   : modo === "evento" && extra ? { emergencia_id: e, evento_id: extra, generada_por: "sistema" }
-  // SECOP (ADR 0009): «secop panorama [fecha]» o «secop <id de la señal>» (los ids los lista «secop senales»).
+  // SECOP (ADR 0036): «secop panorama [fecha]» o «secop <id de la señal>» (los ids los lista «secop senales»).
   : modo === "secop" && e === "panorama" ? { emergencia_id: PILDORA_SECOP.emergencia, fecha: extra ?? hoy, generada_por: "sistema" }
   : modo === "secop" ? { emergencia_id: PILDORA_SECOP.emergencia, evento_id: e, generada_por: "sistema" } : null;
 if (!pedido) { console.error(`modo desconocido o falta evento_id: ${modo}`); process.exit(2); }

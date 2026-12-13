@@ -1,5 +1,5 @@
 // Números en palabras, español de Colombia. Pura: test/voz.test.ts.
-// Por qué existe (ADR 0009): la voz nunca recibe una cifra en dígitos. Si se le pasa "$30.000.000" a un modelo de voz,
+// Por qué existe (ADR 0036): la voz nunca recibe una cifra en dígitos. Si se le pasa "$30.000.000" a un modelo de voz,
 // puede leer "treinta punto cero cero cero", "treinta mil" o cambiar de idioma. Aquí la cifra del libro se convierte
 // a palabras con una regla fija y probada; ElevenLabs solo pronuncia texto.
 

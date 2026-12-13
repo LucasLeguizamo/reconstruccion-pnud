@@ -1,5 +1,5 @@
 // Generar una píldora: hecho del libro (vía la API pública, ya redactado) → Claude redacta → verificación de cifras y
-// nombres → voz en off opcional (ADR 0009) → render MP4 con la plantilla de papel → BORRADOR en `pildoras`. Si la verificación falla, queda RECHAZADA por «verificador» con el
+// nombres → voz en off opcional (ADR 0036) → render MP4 con la plantilla de papel → BORRADOR en `pildoras`. Si la verificación falla, queda RECHAZADA por «verificador» con el
 // motivo y sin MP4 (regla 5: lo que el sistema bloquea también se registra).
 // Todo lo que toca red o disco entra por `Deps`, así los tests usan fuentes, redactor y renderizador falsos.
 import { datosDeEvento, datosDeResumen, numerosDe, type Datos, type DiaLibro, type EntradaClaude, type EventoPublico } from "./hechos.ts";
@@ -79,7 +79,7 @@ export async function generar(p: Pedido, d: Deps): Promise<Resultado> {
   const proveedores = prohibidos ?? await d.fuente.proveedores(e);
   const permitido = { numeros: numerosDe(datos), proveedores };
   const problemas = verificarTexto(texto, permitido);
-  // Hook (ADR 0009): el primero de los tres que pasa la verificación; las tres propuestas quedan en `datos` para auditar.
+  // Hook (ADR 0036): el primero de los tres que pasa la verificación; las tres propuestas quedan en `datos` para auditar.
   // Si el texto base no pasó, igual se guardan las propuestas con la fila rechazada.
   const hook = problemas.length ? { hooks: texto.hooks ?? [] } : elegirHook(texto.hooks, datos, permitido);
   datos = { ...datos, ...hook };
@@ -93,7 +93,7 @@ export async function generar(p: Pedido, d: Deps): Promise<Resultado> {
     await d.insertar(filaNueva({ ...base, estado: "RECHAZADA", usuario: VERIFICADOR, motivo }));
     return { ok: false, id, motivo, problemas };
   }
-  // Voz en off (ADR 0009): lee el texto ya verificado y la cifra en palabras. Si falla (red, cuota, guion largo), la
+  // Voz en off (ADR 0036): lee el texto ya verificado y la cifra en palabras. Si falla (red, cuota, guion largo), la
   // píldora sale muda y el aviso lo dice: la voz mejora la píldora, nunca la bloquea.
   let audio: VozPapel | undefined, adjuntos: Adjunto[] = [];
   const avisos: string[] = [];

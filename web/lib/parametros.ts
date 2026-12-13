@@ -2,6 +2,7 @@
 // la server action de /parametros les pasa los valores vigentes de la emergencia y la mayor versión existente.
 // Probadas en test/parametros.test.ts. Los rangos de abajo son la tabla «Tipo y rango por unidad» de §16; si cambian
 // allá, cambian acá en el mismo PR.
+// Sin imports: /parametros/formularios.tsx (cliente) la usa; compuerta.ts (que trae node:crypto) importa de aquí, no al revés.
 
 export type Vigente = { clave: string; valor_num: number; valor_txt: string; unidad: string; version_max: number };
 export type Cambio = { clave: string; valor: string };
@@ -46,7 +47,8 @@ const DECIMALES_MAX = 6;
 export function noEditable(clave: string, unidad: string, valor_txt = ""): string | null {
   if (clave.startsWith("peso_inicial_") || clave === "rubro_reserva")
     return "los pesos de rubro se cambian con una REPROGRAMACION en el libro (§1), no aquí";
-  if (valor_txt) return "clave de texto: no se edita desde la pantalla";
+  // Una clave de texto vacía (gate_historial_reglas_firma = '') sigue siendo de texto: no cae en la validación numérica.
+  if (valor_txt || AFLOJA_TEXTO.some((x) => x.clave === clave)) return "clave de texto: no se edita desde la pantalla";
   if (!FACTORES.includes(clave) && !POR_UNIDAD[unidad]) return `unidad «${unidad || "sin unidad"}» sin regla en PARAMETROS §16`;
   return null;
 }
@@ -185,6 +187,26 @@ export const AFLOJA: Afloja[] = [
   { patron: "oc_monto_multiplo", afloja: "sube", porque: "más monto antes de alertar C4" },
   { patron: "oc_monto_min_n", afloja: "sube", porque: "menos categorías con mediana para comparar" },
   { patron: "oc_monto_severidad_alta", afloja: "sube", porque: "menos alertas C4 se muestran primero" },
+  { patron: "aud_puntos_*", afloja: "baja", porque: "cada regla de auditoría suma menos al score del contrato" },
+  { patron: "aud_nivel_*_min", afloja: "sube", porque: "hace falta más score para llegar a cada nivel de auditoría" },
+  { patron: "aud_evidencia_vigencia_meses", afloja: "sube", porque: "más antigua puede ser la evidencia de RUES antes de pasar a `EVIDENCIA_VENCIDA` (A17, A27, A21)" },
+  { patron: "aud_score_tope", afloja: "baja", porque: "el score de un contrato se corta antes" },
+  { patron: "aud_*_desastre_meses", afloja: "sube", porque: "más contratos caben dentro de la vigencia del desastre (A4)" },
+  { patron: "aud_plazo_max_dias", afloja: "sube", porque: "plazos más largos antes de A3" },
+  { patron: "aud_adicion_max", afloja: "sube", porque: "adiciones más grandes antes de A1" },
+  { patron: "aud_monto_percentil", afloja: "sube", porque: "más monto antes de A10" },
+  { patron: "aud_matricula_min_dias", afloja: "baja", porque: "menos empresas cuentan como de matrícula reciente (A12)" },
+  { patron: "aud_capacidad_multiplo", afloja: "sube", porque: "más adjudicado frente al patrimonio antes de A17" },
+  { patron: "aud_capacidad_multiplo_grave", afloja: "sube", porque: "más adjudicado frente al patrimonio antes de A27" },
+  { patron: "aud_experiencia_multiplo", afloja: "sube", porque: "contratos más grandes frente al historial antes de A15" },
+  { patron: "aud_nomina_salto_min", afloja: "sube", porque: "hace falta un salto mayor de contratos de servicios por urgencia antes de A30" },
+  { patron: "aud_proceso_sin_contrato_dias", afloja: "sube", porque: "un proceso tarda más en contar como sin contrato en A23 y A29" },
+  { patron: "aud_publicidad_max_sin_contrato", afloja: "sube", porque: "una entidad tolera más procesos sin contrato antes de A29" },
+  { patron: "aud_socio_participacion_min", afloja: "sube", porque: "menos socios cuentan como vínculo compartido en A16" },
+  { patron: "aud_nomina_min_contratos_mes", afloja: "sube", porque: "hacen falta más contratos en el mes antes de A30" },
+  { patron: "aud_smmlv_cop", afloja: "sube", porque: "más monto en contratación directa antes de A18" },
+  { patron: "aud_pn_cuantia_min_cop", afloja: "sube", porque: "una persona natural puede firmar más monto antes de A32" },
+  { patron: "amp_iva_max", afloja: "sube", porque: "referencia del Acuerdo Marco más alta: más sobreprecio pasa (A14)" },
 ];
 // Claves editables que no aflojan ningún control en una dirección: cambiarlas no pide segunda firma. Misma tabla en §16.
 export const SIN_DIRECCION: { clave: string; porque: string }[] = [
@@ -193,7 +215,48 @@ export const SIN_DIRECCION: { clave: string; porque: string }[] = [
   { clave: "ventana_referencia_meses", porque: "más ancha suma precios viejos, más angosta deja más ítems sin referencia" },
   { clave: "croma_creditos_tope_demo", porque: "límite de gasto en Croma, no un control" },
   { clave: "croma_per_page", porque: "paginación" },
+  { clave: "hist_valor_absurdo_cop", porque: "decide qué contrato sale de la línea base por error de digitación; no dispara ni retiene nada" },
+  { clave: "hist_ref_min_obs", porque: "más bajo da líneas base menos estables, más alto deja más categorías sin referencia (`suficiente = 0`)" },
+  { clave: "hist_ref_min_proveedores", porque: "idem, por diversidad de proveedores" },
+  { clave: "hist_croma_presupuesto", porque: "límite de gasto en Croma del histórico, no un control" },
+  { clave: "hist_procesos_croma_presupuesto", porque: "límite de gasto en Croma de la muestra de procesos, no un control" },
+  { clave: "ciclo_croma_presupuesto", porque: "límite de gasto en Croma por ciclo de auditoría; lo que no entra queda NO_AUDITADO y a la vista, no limpio" },
+  { clave: "aud_reputacion_croma_presupuesto", porque: "límite de gasto en Croma de la reputación de los contratistas, no un control (con menos, más contratistas quedan NO_AUDITADO, visibles)" },
+  { clave: "aud_reputacion_cache_ttl_horas", porque: "cada cuánto se vuelve a pagar una consulta de la reputación, no un control" },
+  { clave: "aud_reputacion_corrida_presupuesto", porque: "límite de gasto en Croma de una corrida nombrada de la reputación, no un control (lo que no entra queda NO_AUDITADO, visible)" },
+  { clave: "aud_reputacion_historico_top_empresas", porque: "alcance de gasto en Croma de la reputación histórica, no un control (las que quedan fuera siguen NO_AUDITADO, visibles)" },
+  { clave: "aud_reputacion_historico_croma_presupuesto", porque: "límite de gasto en Croma de la reputación de los contratistas históricos, no un control (con menos, más quedan NO_AUDITADO, visibles)" },
+  { clave: "aud_regla_ruidosa_pct", porque: "solo marca en `v_tasa_regla` qué reglas no discriminan, no es un control" },
+  { clave: "aud_nomina_base_meses", porque: "más larga suaviza la línea base de A30, más corta la vuelve sensible a meses atípicos" },
 ];
+// Claves de texto de la compuerta (PARAMETROS §16 «Claves de texto»). No se editan desde /parametros: cambian por
+// semilla o migración revisada, en el mismo PR que PARAMETROS.md. También aflojan en una dirección, que queda escrita
+// aquí y en el md (test/parametros.test.ts compara las dos) para quien revise ese PR.
+// gate_historial_reglas_firma (ADR 0033): «A32» o «A32, A17» → ["A32", "A17"]. Vacío → []. La compuerta la reexporta;
+// libro.ts rechaza al leer un código que no tenga la forma A<n> (falla cerrado).
+export const reglasFirma = (txt: string | undefined) => (txt ?? "").split(/[\s,;]+/).map((x) => x.trim().toUpperCase()).filter(Boolean);
+// Orden de los niveles de auditoría, el mismo de NIVELES_AUDITORIA en compuerta.ts.
+const NIVELES = ["SIN_HALLAZGOS", "BAJO", "MEDIO", "ALTO", "CRITICO"];
+
+export type AflojaTexto = { clave: string; afloja: string; porque: string };
+export const AFLOJA_TEXTO: AflojaTexto[] = [
+  { clave: "gate_historial_nivel_min", afloja: "sube de nivel (MEDIO → ALTO → CRITICO)", porque: "menos contratistas con historial en SECOP piden segunda firma al asignarles (S10)" },
+  { clave: "gate_historial_reglas_firma", afloja: "se quita una regla de la lista (o queda vacía)", porque: "un contrato con esa regla deja de pedir segunda firma por sí solo; con la lista vacía, una persona natural con un contrato de cuantía atípica (A32, nivel MEDIO) recibe la asignación con una sola firma" },
+];
+
+// Motivos por los que un cambio de una clave de texto afloja su control (vacío = no afloja o la clave no tiene dirección).
+export function aflojamientoTexto(clave: string, antes: string, despues: string): string[] {
+  const r = AFLOJA_TEXTO.find((x) => x.clave === clave);
+  if (!r) return [];
+  if (clave === "gate_historial_nivel_min") {
+    const rango = (n: string) => NIVELES.indexOf(n);
+    // Un nivel desconocido la compuerta lo lee como BAJO (falla cerrado): pasar a uno desconocido no afloja.
+    return rango(despues) > rango(antes) && rango(antes) >= 0 ? [`${clave} sube de ${antes} a ${despues}: ${r.porque}`] : [];
+  }
+  const quitadas = reglasFirma(antes).filter((x) => !reglasFirma(despues).includes(x));
+  return quitadas.length ? [`${clave} quita ${quitadas.join(", ")} («${antes}» → «${despues}»): ${r.porque}`] : [];
+}
+
 // Y además, sin importar la dirección: un cambio que deja umbral_critico = umbral_bloqueo (desaparece el tramo CRITICO).
 export const IGUALDAD_AFLOJA = { a: "umbral_critico", b: "umbral_bloqueo" } as const;
 

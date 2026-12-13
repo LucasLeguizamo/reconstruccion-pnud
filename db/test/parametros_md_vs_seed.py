@@ -12,6 +12,9 @@ Que se lee del md (solo esto, el resto del documento es prosa):
     y no estan sembradas: no se leen.
   - §1 (tabla «Codigo | Rubro | % del presupuesto»): produce peso_inicial_<CODIGO> = porcentaje / 100.
   - §12 (tabla «Convencion | Valor»): solo `rubro_reserva` (texto).
+  - §21 (tabla «Regla | Nombre | Tipo | Aplicacion | Condicion | Umbral | Severidad | Puntos | Fuente legal»): por cada regla
+    `A<n>` produce aud_nombre_A<n> y aud_base_legal_A<n> (la celda tal cual), aud_tipo_A<n>, aud_aplicacion_A<n>,
+    aud_severidad_A<n> (texto entre `comillas`) y aud_puntos_A<n> (numero).
 
 Normalizacion minima del valor (lo demas se compara tal cual):
   - se descarta todo lo que sigue al primer numero/booleano («20.000.000 (≈ USD ...)» -> 20000000;
@@ -23,7 +26,7 @@ Normalizacion minima del valor (lo demas se compara tal cual):
   - filas con varias claves («`a` / `b` | 90 / 30», «`a`, `b` | 20, 15») se reparten uno a uno
     (y deben traer tantos valores como claves). Se quita antes el texto entre parentesis.
   - si la semilla guarda el valor en valor_txt (p. ej. rubro_reserva = RES) se compara el primer
-    token entre `comillas` del md con valor_txt.
+    token entre `comillas` del md con valor_txt. Un «\|» dentro de la celda es un «|» del valor (regex de §20).
 """
 import re
 import sys
@@ -56,7 +59,9 @@ def tablas(md):
     bloque = []
     for linea in md.splitlines() + [""]:
         if linea.lstrip().startswith("|"):
-            bloque.append([c.strip() for c in linea.strip().strip("|").split("|")])
+            # celdas separadas por «|» sin escapar: un «\|» dentro de una celda (p. ej. una expresion regular de §20) es texto
+            celdas = re.split(r"(?<!\\)\|", linea.strip().strip("|"))
+            bloque.append([c.strip().replace("\\|", "|") for c in celdas])
         else:
             if len(bloque) >= 2:
                 yield bloque[0], bloque[2:]
@@ -69,7 +74,7 @@ def leer_md(md):
         e = [c.lower().replace("á", "a").replace("ó", "o").replace("ç", "c") for c in enc]
         if e[:2] == ["parametro", "valor"] and len(e) == 2:
             for f in filas:
-                claves = re.findall(r"`([a-z0-9_]+)`", f[0])
+                claves = re.findall(r"`([a-zA-Z0-9_]+)`", f[0])
                 if not claves or "`" not in f[0]:
                     continue
                 val = f[1]
@@ -86,6 +91,16 @@ def leer_md(md):
                 cod = re.findall(r"`([A-Z]+)`", f[0])
                 if cod:
                     out[f"peso_inicial_{cod[0]}"] = f[2]
+        elif e == ["regla", "nombre", "tipo", "aplicacion", "condicion", "umbral", "severidad", "puntos", "fuente legal"]:
+            # §21 criterios de auditoria: una fila por regla A<n> -> aud_nombre_ y aud_base_legal_ (texto plano de la celda),
+            # aud_tipo_, aud_aplicacion_, aud_severidad_ (texto entre `comillas`) y aud_puntos_.
+            for f in filas:
+                cod = re.findall(r"`(A\d+)`", f[0])
+                if cod:
+                    r = cod[0]
+                    out[f"aud_nombre_{r}"], out[f"aud_base_legal_{r}"] = f"`{f[1]}`", f"`{f[8].replace('`', '')}`"
+                    out[f"aud_tipo_{r}"], out[f"aud_aplicacion_{r}"] = f[2], f[3]
+                    out[f"aud_severidad_{r}"], out[f"aud_puntos_{r}"] = f[6], f[7]
         elif e[:2] == ["convencion", "valor"]:
             for f in filas:
                 if f[0] == "`rubro_reserva`":

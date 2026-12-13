@@ -1,4 +1,4 @@
-// Render HTML → MP4 con la CLI de HyperFrames (npx hyperframes render), en un directorio temporal por píldora.
+// Render HTML → MP4 con la CLI de HyperFrames (pnpm dlx hyperframes render), en un directorio temporal por píldora.
 // ponytail: los MP4 van a web/public/pildoras/ (ignorado por git) y Next los sirve en /pildoras/<id>.mp4. Sirve en
 // local y en un servidor con disco. Producción en Vercel (sin disco persistente ni Chrome): renderizar en el script
 // o con `hyperframes cloud render`, subir el MP4 a Vercel Blob y guardar su URL en `pildoras.mp4` (la columna ya es
@@ -6,7 +6,7 @@
 import { execFile } from "node:child_process";
 import { copyFile, mkdir, mkdtemp, rm, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { dirname, join, resolve } from "node:path";
+import { dirname, join } from "node:path";
 import { promisify } from "node:util";
 
 const ejecutar = promisify(execFile);
@@ -17,11 +17,18 @@ const PREFIJO = process.env.PILDORAS_URL ?? "/pildoras";
 const HYPERFRAMES = "hyperframes@0.10.40";
 const TOPE_MS = 5 * 60_000;
 
-// Adjuntos: archivos que la plantilla referencia en ./assets/ (la voz en off, ADR 0009).
+// Adjuntos: archivos que la plantilla referencia en ./assets/ (la voz en off, ADR 0036).
 export type Adjunto = { nombre: string; datos: Uint8Array };
 export type Renderizador = (html: string, id: string, adjuntos?: Adjunto[]) => Promise<string>;
 
+// En una función de Vercel no hay Chrome ni `pnpm dlx`, y el disco (salvo /tmp) es de solo lectura y no persiste:
+// el render no puede correr ahí. Se avisa ANTES de gastar la llamada a Claude. Devuelve null si se puede renderizar.
+export const renderNoDisponible = (env: Record<string, string | undefined> = process.env): string | null =>
+  env.VERCEL ? "en Vercel no se renderizan MP4 (sin Chrome ni disco persistente): generá la píldora con `pnpm pildoras` en un equipo con disco y subí el MP4 (ADR 0031)" : null;
+
 export const renderizarMp4: Renderizador = async (html, id, adjuntos = []) => {
+  const no = renderNoDisponible();
+  if (no) throw new Error(no);
   if (!/^[\w-]{1,80}$/.test(id)) throw new Error(`id de píldora inválido: ${id}`);
   await mp4DesdeHtml(html, join(DIR_MP4, `${id}.mp4`), adjuntos);
   return `${PREFIJO}/${id}.mp4`;
@@ -39,10 +46,7 @@ export async function mp4DesdeHtml(html: string, destino: string, adjuntos: Adju
     }
     await writeFile(join(dir, "hyperframes.json"), JSON.stringify({ paths: { assets: "assets" } }));
     const salida = join(dir, "salida.mp4");
-    // Windows: npx es npx.cmd y Node solo lo lanza con shell (los argumentos son fijos y la ruta es un temporal propio).
-    const win = process.platform === "win32";
-    await ejecutar(win ? "npx.cmd" : "npx", ["--yes", HYPERFRAMES, "render", "--quality", "looks", "-o", win ? `"${salida}"` : salida],
-      { cwd: dir, timeout: TOPE_MS, maxBuffer: 16 * 1024 * 1024, shell: win });
+    await ejecutar("pnpm", ["dlx", "--allow-build=esbuild", HYPERFRAMES, "render", "--quality", "looks", "-o", salida], { cwd: dir, timeout: TOPE_MS, maxBuffer: 16 * 1024 * 1024 });
     if (!(await stat(salida)).size) throw new Error("HyperFrames produjo un MP4 vacío");
     await mkdir(dirname(destino), { recursive: true });
     await copyFile(salida, destino);

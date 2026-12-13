@@ -1,0 +1,20 @@
+resolucion,tipo,fecha,modifica,territorio,departamento,fic,valor,acumulado_declarado,hogares,cdp,rubro,fuente_url
+0767,TRANSFERENCIA,2026-08-27,,Quindío,63,001001067602,1282713003.00,,,26-1812,,http://portal.gestiondelriesgo.gov.co/Documents/Resoluciones/RESOLUCION-0952-DEL-28-DE-OCTUBRE-DE-2026.pdf
+0890,ADICION,2026-10-08,0767,Quindío,63,001001067602,11748747640.50,,,,,http://portal.gestiondelriesgo.gov.co/Documents/Resoluciones/RESOLUCION-0952-DEL-28-DE-OCTUBRE-DE-2026.pdf
+0952,ADICION,2026-10-28,0767,Quindío,63,001001067602,23135057946.00,36166518589.50,12934,,,http://portal.gestiondelriesgo.gov.co/Documents/Resoluciones/RESOLUCION-0952-DEL-28-DE-OCTUBRE-DE-2026.pdf
+0768,TRANSFERENCIA,2026-08-27,,Santiago de Cali,76,001001067586,12259836810.00,,,26-1808,,https://repositorio.gestiondelriesgo.gov.co/handle/20.500.11762/41876
+0891,ADICION,2026-10-08,0768,Santiago de Cali,76,001001067586,31337697690.00,,,26-1888,,http://portal.gestiondelriesgo.gov.co/Documents/Resoluciones/RESOLUCION-0953-DEL-28-DE-OCTUBRE-DEL-2026.pdf
+0953,ADICION,2026-10-28,0768,Santiago de Cali,76,001001067586,21704218380.00,65301752880.00,20720,,,http://portal.gestiondelriesgo.gov.co/Documents/Resoluciones/RESOLUCION-0953-DEL-28-DE-OCTUBRE-DEL-2026.pdf
+0769,TRANSFERENCIA,2026-08-27,,Valle del Cauca,76,001001067610,5993466864.00,,,26-1810,6A-PPAL9677001,http://portal.gestiondelriesgo.gov.co/Documents/Resoluciones/RESOLUCION-0769-DEL-27-DE-AGOSTO-DE-2026.pdf
+0887,CORRECCION,2026-10-08,0769,Valle del Cauca,76,001001067610,-60000000.00,,,,,https://repositorio.gestiondelriesgo.gov.co/handle/20.500.11762/41906
+0887,ADICION,2026-10-08,0769,Valle del Cauca,76,001001067610,22926525160.50,,,26-1887,,http://portal.gestiondelriesgo.gov.co/Documents/Resoluciones/RESOLUCION-0944-DEL-27-DE-OCTUBRE-DEL-2026.pdf
+0944,ADICION,2026-10-27,0769,Valle del Cauca,76,001001067610,57624122000.25,86484114024.75,32693,,,http://portal.gestiondelriesgo.gov.co/Documents/Resoluciones/RESOLUCION-0944-DEL-27-DE-OCTUBRE-DEL-2026.pdf
+0770,TRANSFERENCIA,2026-08-27,,Risaralda,66,001001067628,13694966094.00,,,26-1813,,http://portal.gestiondelriesgo.gov.co/Documents/Resoluciones/RESOLUCION-0943-DEL-27-DE-OCTUBRE-DEL-2026.pdf
+0943,ADICION,2026-10-27,0770,Risaralda,66,001001067628,95193290585.25,108888256679.25,,,,http://portal.gestiondelriesgo.gov.co/Documents/Resoluciones/RESOLUCION-0943-DEL-27-DE-OCTUBRE-DEL-2026.pdf
+0771,TRANSFERENCIA,2026-08-27,,Caldas,17,001001067594,3997053479.00,,,26-1811,,https://repositorio.gestiondelriesgo.gov.co/handle/20.500.11762/41879
+0888,ADICION,2026-10-08,0771,Caldas,17,001001067594,2876912005.50,,,26-1889,,https://repositorio.gestiondelriesgo.gov.co/handle/20.500.11762/41907
+0954,ADICION,2026-10-28,0771,Caldas,17,001001067594,13414646202.75,20288611687.25,7109,,,http://portal.gestiondelriesgo.gov.co/Documents/Resoluciones/RESOLUCION-0954-DEL-28-DE-OCTUBRE-DEL-2026.pdf
+0774,TRANSFERENCIA,2026-08-28,,Chocó,27,001001067636,5586174858.00,,,26-1809,6A-PPAL9677001,http://portal.gestiondelriesgo.gov.co/Documents/Resoluciones/RESOLUCION-0774-DEL-28-DE-AGOSTO-DEL-2026.pdf
+0889,ADICION,2026-10-08,0774,Chocó,27,001001067636,11190296490.75,,,26-1890,6A-PPAL9677001,http://portal.gestiondelriesgo.gov.co/Documents/Resoluciones/RESOLUCION-0889-DEL-08-DE-OCTUBRE-DEL-2026.pdf
+0945,ADICION,2026-10-27,0774,Chocó,27,001001067636,8318374564.50,25094845913.25,10052,26-2003,6W-SISMO 2026 9677023,http://portal.gestiondelriesgo.gov.co/Documents/Resoluciones/RESOLUCION-0945-DEL-27-DE-OCTUBRE-DEL-2026.pdf
+0898,TRANSFERENCIA,2026-10-09,,Cauca,19,001001067800,1289541532.50,1289541532.50,,26-1884,6A-PPAL9677001,http://portal.gestiondelriesgo.gov.co/Documents/Resoluciones/RESOLUCION-0898-DEL-09-DE-OCTUBRE-DEL-2026.pdf

@@ -1,4 +1,4 @@
-// Música y efectos de las píldoras (ADR 0009). Los MP3 se sintetizan con scripts/sonidos.ts (sin muestras de terceros)
+// Música y efectos de las píldoras (ADR 0036). Los MP3 se sintetizan con scripts/sonidos.ts (sin muestras de terceros)
 // y viajan como adjuntos del render, igual que la voz: la plantilla los nombra en ./assets/.
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";

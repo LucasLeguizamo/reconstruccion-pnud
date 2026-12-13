@@ -1,3 +1,4 @@
+import { metadatosPagina } from "@/lib/seo";
 import { Suspense } from "react";
 import { io } from "next/cache";
 import { Badge } from "@/components/ui/badge";
@@ -10,6 +11,8 @@ import { leer, sql } from "@/lib/publico/ch.ts";
 import { emergencias, parametros, proveedores } from "@/lib/publico/datos.ts";
 import { usuarioActual } from "@/lib/sesion.ts";
 import { Selector, Validar } from "./formularios";
+
+export const metadata = metadatosPagina("/proveedores");
 
 type SP = Record<string, string | string[] | undefined>;
 const uno = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v) ?? "";
@@ -74,12 +77,13 @@ async function Proveedores({ searchParams }: { searchParams: Promise<SP> }) {
       </section>
 
       <div className="mx-auto max-w-7xl space-y-6 px-6 py-8">
-        {prov.proveedores.map((x) => {
+        {prov.proveedores.map((x, i) => {
           const senales = (x.senales as Record<string, unknown>[] | undefined) ?? [];
+          // Persona natural efectiva (Ley 1581, ADR 0024): la API ya trae nit vacío y «Persona natural».
           return (
-            <Card key={String(x.nit)} className="py-0">
+            <Card key={x.nit ? String(x.nit) : `pn-${i}`} className="py-0">
               <div className="flex flex-wrap items-baseline justify-between gap-3 px-4 pt-4">
-                <h2 className="text-lg font-semibold">{String(x.razon_social)} <span className="font-mono text-sm text-muted-foreground">NIT {String(x.nit)}</span></h2>
+                <h2 className="text-lg font-semibold">{String(x.razon_social)}{x.nit ? <span className="font-mono text-sm text-muted-foreground"> NIT {String(x.nit)}</span> : <span className="text-sm text-muted-foreground"> · documento reservado (Ley 1581)</span>}</h2>
                 <div className="flex items-center gap-3 tabular-nums">
                   <span className="text-sm text-muted-foreground">score</span>
                   <span className="text-2xl font-semibold">{String(x.score_total ?? x.score)}</span>

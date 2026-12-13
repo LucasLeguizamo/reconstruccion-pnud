@@ -1,9 +1,9 @@
-// Validación de cambios de parámetros en vivo (PARAMETROS §16). Funciones puras. Correr: npm test.
+// Validación de cambios de parámetros en vivo (PARAMETROS §16). Funciones puras. Correr: pnpm test.
 // Los vigentes de prueba son los valores por defecto de PARAMETROS.md (§2, §4, §5) tal como los siembra db/schema.sql.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { AFLOJA, SIN_DIRECCION, aflojamientos, explicarP1, grupo, noEditable, reglaAfloja, unidadVisible, validarCambios, type Vigente } from "../lib/parametros.ts";
+import { AFLOJA, AFLOJA_TEXTO, SIN_DIRECCION, aflojamientoTexto, aflojamientos, explicarP1, grupo, noEditable, reglaAfloja, unidadVisible, validarCambios, type Vigente } from "../lib/parametros.ts";
 
 const v = (clave: string, valor_num: number, unidad: string, version_max = 1, valor_txt = ""): Vigente =>
   ({ clave, valor_num, valor_txt, unidad, version_max });
@@ -126,12 +126,27 @@ test("la tabla AFLOJA es la de PARAMETROS §16 (md y código dicen lo mismo)", (
   assert.deepEqual(sin, SIN_DIRECCION);
 });
 
+test("claves de texto (ADR 0033): la tabla AFLOJA_TEXTO es la de PARAMETROS §16 y quitar A32 o subir el nivel afloja", () => {
+  const md = readFileSync(new URL("../../docs/PARAMETROS.md", import.meta.url), "utf8");
+  const seccion = md.split("**Claves de texto.**")[1]?.split(/\n\n(?!\|)/)[0] ?? "";
+  const filas = [...seccion.matchAll(/^\| `([a-z0-9_]+)` \| ([^|`]+?) \| ([^|]+?) \|$/gm)].map((m) => ({ clave: m[1], afloja: m[2], porque: m[3] }));
+  assert.deepEqual(filas, AFLOJA_TEXTO);
+  assert.ok(noEditable("gate_historial_reglas_firma", "", ""), "vacía sigue siendo de texto, no numérica");
+  assert.match(aflojamientoTexto("gate_historial_reglas_firma", "A32", "")[0], /quita A32/);
+  assert.equal(aflojamientoTexto("gate_historial_reglas_firma", "A32", "A32, A17").length, 0, "sumar una regla endurece");
+  assert.equal(aflojamientoTexto("gate_historial_reglas_firma", "A32, A17", "a32").length, 1, "quitar A17 afloja");
+  assert.match(aflojamientoTexto("gate_historial_nivel_min", "ALTO", "CRITICO")[0], /sube de ALTO a CRITICO/);
+  assert.equal(aflojamientoTexto("gate_historial_nivel_min", "ALTO", "MEDIO").length, 0);
+  assert.equal(aflojamientoTexto("rubro_reserva", "RES", "AGUA").length, 0);
+});
+
 // Auditoría (ADR 0008): ninguna clave sembrada y editable queda sin dirección decidida. Una clave nueva en la semilla
 // sin fila en AFLOJA o SIN_DIRECCION hace fallar este test: así no vuelve a pasar que subir dias_inscripcion_temprana,
 // tolerancia_cantidad o fracc_umbral_cop aflojara un control sin pedir firma.
 test("toda clave sembrada editable tiene dirección (AFLOJA) o está declarada sin dirección", () => {
   const sql = readFileSync(new URL("../../db/schema.sql", import.meta.url), "utf8");
-  const semilla = sql.split("INSERT INTO parametros (")[1]?.split("WHERE clave NOT IN")[0] ?? "";
+  // todas las semillas: la de §1–§19 y las agregadas al final (p. ej. §20, histórico)
+  const semilla = sql.split("INSERT INTO parametros (").slice(1).map((b) => b.split(/WHERE clave NOT IN|WHERE \(/)[0]).join("\n");
   const claves = [...semilla.matchAll(/^\s*\('([a-z0-9_A-Z]+)', [^,]+, '([^']*)', '([^']*)'/gm)].map((m) => ({ clave: m[1], txt: m[2], unidad: m[3] }));
   assert.ok(claves.length > 60, `semilla leída: ${claves.length} claves`);
   const sinDecidir = claves.filter((k) => !noEditable(k.clave, k.unidad, k.txt) && !reglaAfloja(k.clave) && !SIN_DIRECCION.some((x) => x.clave === k.clave));

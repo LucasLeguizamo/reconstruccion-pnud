@@ -35,15 +35,21 @@ flowchart LR
 | `parametros` | MergeTree | `(emergencia_id, clave, vigente_desde, version)` | Todas las versiones se conservan (auditoría de umbrales y pesos). |
 | `roles_asignados` | MergeTree | `(usuario_id, emergencia_id, rol, vigente_desde)` | Quién puede hacer qué (solo protege escrituras). Append-only: `OTORGA` / `REVOCA` son filas, nunca `UPDATE`/`DELETE`. `rol` y `accion` son `Enum8`. |
 | `pildoras` (+ vista `pildoras_vigentes`) | MergeTree | `(emergencia_id, id, ts)` | Píldoras para la ciudadanía (ADR 0004). Append-only: cada estado (`BORRADOR`, `APROBADA`, `RECHAZADA`) es una fila con quién, cuándo y motivo; la vista toma el último. Guarda texto de Claude, datos usados (JSON con las cifras), modelo y ruta del MP4. |
+| `pqr` (+ vista `pqr_vigentes`) | MergeTree | `(emergencia_id, id, ts)` | PQR a la Contraloría preparadas desde una anomalía (ADR 0012). Append-only: `BORRADOR`, `FIRMADA`, `RADICADA`, `DESCARTADA`, cada uno una fila con quién, cuándo y por qué; la vista toma el último. Guarda origen (alerta o `RECHAZO`), regla, `causantes` (no pueden decidirla), ids de eventos como evidencia, texto del borrador (sin PII), canal y radicado. Constraints: descartar con motivo, firmar con firmante, radicar con número y fecha. |
 | `actores`, `proveedores`, `emergencias`, `rubros`, `catalogo_items`, `necesidades`, `personas_pii` | ReplacingMergeTree(`version`) | su clave natural | Cambian de estado sin `UPDATE`. Leer con `FINAL` (tablas chicas) o `argMax`. |
-| `proveedor_senales` | MergeTree | `(emergencia_id, nit, ts, codigo)` | Historial de evaluaciones, una fila por señal S1–S8 con fuente y `as_of`. |
+| `proveedor_senales` | MergeTree | `(emergencia_id, nit, ts, codigo)` | Historial de evaluaciones, una fila por señal S1–S8 con fuente y `as_of`; S9 (capacidad) una fila por asignación, con `evaluacion_id` = id del pedido (ADR 0014). |
 | `facturas` | MergeTree | `(nit, numero_factura, id)` | D2 = búsqueda por clave primaria; D1 y D3 con índice bloom en `cufe` y `sha256`. Inmutable: el estado se deriva (`v_facturas_estado`). |
 | `factura_items` | MergeTree | `(emergencia_id, item_catalogo, factura_id, linea)` | Mediana y MAD de un ítem leen un rango contiguo. |
 | `recibidos` | MergeTree | `(emergencia_id, factura_id, ts)` | Soporte de la constancia; lo causado entra al cuadre por el evento `RECIBIDO`. |
-| `precios_referencia` | ReplacingMergeTree(`ts`) | `(item_catalogo, region, fecha, fuente_id)` | Reingestar SECOP no duplica. |
+| `precios_referencia` | ReplacingMergeTree(`ts`) | `(item_catalogo, region, fecha, fuente_id)` | Reingestar no duplica. `fuente`: SECOP, TVEC o CCE_AMP_2026 (techos del Acuerdo Marco, ADR 0015). |
 | `alertas` | ReplacingMergeTree(`version`) | `(emergencia_id, regla, entidad_id, id)` | ABIERTA → RESUELTA sin `UPDATE`. |
 | `croma_cache` | ReplacingMergeTree(`ts`) | `(endpoint, request_hash)` | Última respuesta por consulta; JSON crudo con ZSTD. |
 | `croma_llamadas` | MergeTree | `(ts, id)` | Ledger por rango de tiempo (créditos). |
+| `divipola_departamentos`, `emergencia_ambito`, `precio_item_regla` | ReplacingMergeTree(`version`) | su clave natural | Histórico ([HISTORICO.md](HISTORICO.md)): departamentos DANE con sus alias, departamentos del ámbito de cada emergencia (con la norma) y reglas texto → ítem del catálogo. |
+| `tvec_ordenes` | ReplacingMergeTree(`ingestado_ts`) | `orden_id` | Órdenes de la Tienda Virtual del Estado (datos abiertos `rgxm-mmea`); sus líneas dan precios unitarios. |
+| `proveedor_historial` | ReplacingMergeTree(`version`) | `(nit, corte)` | Experiencia previa de cada contratista de la crisis en SECOP I y II (SECOP Integrado `rpmr-utcd`): contratos, mayor previo, primer contrato, atípicos descartados. A15 y A22 sin Croma (ADR 0015). |
+| `amp_producto`, `amp_region_departamento` | ReplacingMergeTree(`version`) | su clave natural | Productos del Acuerdo Marco de Ayudas Humanitarias 2026 (patrón de texto y presentación) y departamento → región con su distribución máxima. Vista `v_lineas_amp`: líneas de la TVEC y de factura llevadas a la presentación del AMP. |
+| `hallazgos_precio` | MergeTree | `(corrida_id, origen, documento_id, linea)` | A14 por línea de compra, append-only por corrida, como `hallazgos_contrato` (ADR 0015). |
 
 Vistas parametrizadas (se llaman con argumentos, `parametros_vigentes(emergencia_id = 'x', a_fecha = now64(3))`):
 
@@ -125,7 +131,7 @@ Verificado en 26.6.1.2708 sobre `SharedMergeTree` (`db/test/verificar.sh`, secci
 
 ## Observación externa (agentes de control)
 
-`contratos_observados` (ReplacingMergeTree por `id_contrato`) es el índice de contratos de urgencia manifiesta de SECOP II, fuera del libro. Lo llena `db/ingesta_secop.sh` (datos abiertos, 0 créditos de Croma, ~10 s para 9.295 contratos). `unspsc_rubro` + `v_contratos` le ponen el rubro sugerido. `db/agentes/C1..C5.sql` producen alertas con la misma forma que las del libro y `db/agentes/correr.sh` las guarda en `alertas` con `emergencia_id = 'observacion'` (una alerta que deja de salir pasa a `RESUELTA`). Ver [AGENTES_CONTROL.md](AGENTES_CONTROL.md).
+`contratos_observados` (ReplacingMergeTree por `id_contrato`) es el índice de contratos de urgencia manifiesta de SECOP II, fuera del libro. Lo llena `db/ingesta_secop.sh` (datos abiertos, 0 créditos de Croma, ~10 s para 9.295 contratos). `unspsc_rubro` + `v_contratos` le ponen el rubro sugerido. `v_contratos_std` lo estandariza (NIT sin dígito de verificación, nombre canónico de entidad, departamento DANE recuperado, marcas de calidad) y marca la crisis (`es_crisis`, `crisis_estado`, `crisis_motivo`); `v_linea_base_unspsc` da la línea base de valor por contrato. Ambas son contrato público ([HISTORICO.md](HISTORICO.md)). `db/agentes/C1..C5.sql` producen alertas con la misma forma que las del libro y `db/agentes/correr.sh` las guarda en `alertas` con `emergencia_id = 'observacion'` (una alerta que deja de salir pasa a `RESUELTA`). Ver [AGENTES_CONTROL.md](AGENTES_CONTROL.md).
 
 `ClickHouse url()` no sirve contra Socrata: el `HEAD` devuelve `Content-Length: 0` y ClickHouse da el archivo por vacío. Por eso la ingesta es `curl | INSERT ... FORMAT CSVWithNames`.
 

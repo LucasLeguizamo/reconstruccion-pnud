@@ -1,4 +1,4 @@
-// Sonidos de las píldoras (ADR 0009, «Música y efectos»): se SINTETIZAN aquí, sin muestras de terceros, así no hay
+// Sonidos de las píldoras (ADR 0036, «Música y efectos»): se SINTETIZAN aquí, sin muestras de terceros, así no hay
 // licencias que revisar. Escribe lib/pildoras/sonidos/*.mp3 (necesita FFmpeg en el PATH). Determinista: el mismo
 // script da los mismos archivos; si se cambia un sonido, se vuelve a correr y se suben los MP3.
 //

@@ -1,4 +1,4 @@
-// El vigía (ADR 0009): decide qué píldoras generar en cada ronda. Puro: test/vigia.test.ts. La lectura de candidatos
+// El vigía (ADR 0036): decide qué píldoras generar en cada ronda. Puro: test/vigia.test.ts. La lectura de candidatos
 // (fuente.ts: candidatosVigia) y la generación (generar.ts) entran por parámetro, así los tests y el modo demo no
 // necesitan ClickHouse ni Claude.
 //

@@ -1,4 +1,4 @@
-// Hooks (ADR 0009): la cifra la pone el código, las reglas de ADR 0004 aplican a cada hook, se elige el primero que
+// Hooks (ADR 0036): la cifra la pone el código, las reglas de ADR 0004 aplican a cada hook, se elige el primero que
 // pasa y la voz dice la cifra en palabras. También: Claude los pide en el esquema y generar() los guarda en `datos`.
 import { test } from "node:test";
 import assert from "node:assert/strict";

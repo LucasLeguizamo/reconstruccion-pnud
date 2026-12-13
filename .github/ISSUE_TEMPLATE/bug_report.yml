@@ -1,0 +1,27 @@
+name: Reportar un error
+description: Un problema reproducible usando datos sintéticos.
+title: "[Bug]: "
+body:
+  - type: markdown
+    attributes:
+      value: No adjuntes archivos .env, credenciales ni datos personales. Las vulnerabilidades van por el canal privado de SECURITY.md.
+  - type: textarea
+    id: problema
+    attributes:
+      label: Problema y resultado esperado
+    validations:
+      required: true
+  - type: textarea
+    id: reproduccion
+    attributes:
+      label: Pasos para reproducir
+      description: Usa una escena o fixture sintético e indica la ruta o comando.
+    validations:
+      required: true
+  - type: textarea
+    id: entorno
+    attributes:
+      label: Entorno y resultado observado
+      description: Commit, sistema operativo, Node.js, pnpm y logs mínimos revisados para quitar datos sensibles.
+    validations:
+      required: true

@@ -1,0 +1,18 @@
+name: Pedir ayuda
+description: Preguntas sobre instalación, uso o contribución.
+title: "[Ayuda]: "
+body:
+  - type: textarea
+    id: pregunta
+    attributes:
+      label: Qué intentas hacer y dónde te detienes
+      description: Consulta antes README, CONTRIBUTING y SUPPORT. No adjuntes .env, secretos ni datos personales.
+    validations:
+      required: true
+  - type: textarea
+    id: comprobaciones
+    attributes:
+      label: Qué probaste y con qué entorno
+      description: Comando, resultado y versiones de Node.js y pnpm. No se garantiza un plazo de respuesta.
+    validations:
+      required: true

@@ -37,7 +37,7 @@ Propuesta del MVP: un agente raíz `auditor-emergencia`, que cumple el rol de as
 |---|---|---|
 | Raíz `auditor-emergencia` | Leer expediente, consultar hallazgos, solicitar análisis durable | Explicación con citas y ejecución identificable |
 | Especialista `extractor` | Leer documento autorizado, devolver extracción estructurada al validador | Extracción propuesta; el servicio valida y persiste la nueva versión |
-| Especialista `comparabilidad` | Leer par/evidencia y solicitar evaluación Jev mediante adaptador acotado | Recomendación por atributo, sin modificar elegibilidad |
+| Especialista `comparabilidad` | Leer par/evidencia y solicitar evaluación Jev mediante adaptador acotado (`evaluarComparabilidad()` en `web/lib/jev/comparabilidad.ts`, ya implementado y medido por el arnés) | Recomendación por atributo, sin modificar elegibilidad |
 | Workflow de expediente | Ejecutar pasos obligatorios de extracción, validación y controles; esperar revisión cuando corresponda | Estado persistido y hallazgos reproducibles |
 | Ingesta programada | Consultar fuentes configuradas y registrar observaciones | Cobertura, candidatos y desfase |
 
@@ -114,7 +114,7 @@ El SDK de modelos, las credenciales y las consultas a ClickHouse permanecen en m
 
 Para el primer ensayo se conserva el despliegue persistente de SPEC, validando la integración Next.js/Eve y el almacenamiento durable elegido. Eve soporta ejecución durable, pero `eve dev` mantiene sesiones en memoria; no sirve para probar recuperación. [Modelo de ejecución](https://eve.dev/docs/concepts/execution-model-and-durability).
 
-Si se despliegan la web y Eve en Vercel, la compuerta actual se separará en un servicio Node persistente con una única instancia escritora, autenticación de servicio y los mismos permisos de usuario. La elección de Eve no convierte la cola en memoria en un lock distribuido. Este despliegue separado es una propuesta pendiente de implementación; no se habilitan escrituras presupuestales desde funciones sin esa garantía.
+La web y la compuerta corren en Vercel ([ADR 0031](adr/0031-compuerta-en-varias-instancias.md)). La exclusión por emergencia entre instancias la da un turno con plazo en ClickHouse (`compuerta_turnos`), y la relectura tras escribir revierte con eventos nuevos lo que pase el tope. Eve no reemplaza esa garantía: una herramienta de Eve que escriba el libro llama a `registrar()` y pasa por el mismo turno, con los mismos permisos de usuario.
 
 La ingesta y las inferencias se ejecutan fuera de la cola de cupos. No iniciar tareas sin esperar desde una respuesta HTTP ni confiar en la memoria para recuperar trabajo: persistir solicitudes y recuperar pendientes al reiniciar. No escalar réplicas de escritura sin rediseñar exclusión e idempotencia.
 
@@ -163,7 +163,7 @@ Comprobar aislamiento entre entidades, acceso por rol, fallos de proveedor/persi
 
 - Fijar versiones de Eve, Next.js, React y Node compatibles con el scaffold oficial y sus documentos instalados. La guía de inicio actual exige Node.js 24 o posterior y recomienda 26.x para instalación manual; verificar antes de fijar el runtime.
 - Fijar proveedor/modelo del extractor mediante evaluación; mantener Jev bajo el diseño aceptado.
-- Seleccionar y probar almacenamiento durable y despliegue. Si la web corre en Vercel, implementar primero la separación de la compuerta.
+- Seleccionar y probar almacenamiento durable y despliegue. La compuerta ya escribe desde funciones de Vercel (ADR 0031).
 - Definir identidad y roles operativos para el piloto; la demo con identidades sintéticas debe anunciar esa limitación.
 - Acordar metas de calidad y costos en PARAMETROS antes de habilitar automatización.
 

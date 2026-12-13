@@ -10,7 +10,7 @@ export type VistaPildora = {
 export const leerDatos = (s: string): VistaPildora["datos"] => { try { return JSON.parse(s); } catch { return {}; } };
 
 // Video vertical + su texto completo debajo (transcripción para quien no oye el video y para lectores de pantalla).
-// Con hook (ADR 0009) el video abre con él: va primero, y el titular queda como bajada.
+// Con hook (ADR 0036) el video abre con él: va primero, y el titular queda como bajada.
 export function Tarjeta({ p, estado, pie }: { p: VistaPildora; estado?: ReactNode; pie?: ReactNode }) {
   const desc = `t-${p.id}`;
   return (

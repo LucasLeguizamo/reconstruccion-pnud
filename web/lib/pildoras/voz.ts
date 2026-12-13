@@ -1,4 +1,4 @@
-// Voz en off de las píldoras con ElevenLabs (ADR 0009). Solo servidor y scripts: la API key nunca llega al navegador.
+// Voz en off de las píldoras con ElevenLabs (ADR 0036). Solo servidor y scripts: la API key nunca llega al navegador.
 // Usa /with-timestamps para saber cuánto dura el audio (último carácter alineado) y alargar el video a esa medida sin
 // depender de ffprobe. El Locutor es una interfaz para que los tests inyecten uno falso (sin red ni credenciales).
 import { VOZ } from "./config.ts";

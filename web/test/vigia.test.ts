@@ -1,4 +1,4 @@
-// El vigía (ADR 0009): qué genera en cada ronda, en qué orden, con qué topes, qué omite, y que un fallo no lo detiene.
+// El vigía (ADR 0036): qué genera en cada ronda, en qué orden, con qué topes, qué omite, y que un fallo no lo detiene.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { esHoraDeResumen, informeTexto, planear, ronda, type Candidatos } from "../lib/pildoras/vigia.ts";

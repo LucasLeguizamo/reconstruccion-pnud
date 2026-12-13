@@ -1,4 +1,4 @@
-// Voz en off de las píldoras (ADR 0009): números en palabras, guion sin dígitos, cliente de ElevenLabs con fetch falso,
+// Voz en off de las píldoras (ADR 0036): números en palabras, guion sin dígitos, cliente de ElevenLabs con fetch falso,
 // plantilla con pista de audio y generar() con locutor falso. Sin red ni credenciales. Correr: npm test.
 import { test } from "node:test";
 import assert from "node:assert/strict";

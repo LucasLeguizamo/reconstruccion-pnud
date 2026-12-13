@@ -1,6 +1,7 @@
 -- 08 · Sobreprecio por linea de factura. PARAMETROS §4.
 -- Referencia, en orden: (1) LOCAL = mediana del item en OTRAS facturas de la emergencia (sin las rechazadas) si n >= n_min_mediana_local,
--- (2) SECOP = mediana de precios_referencia de los ultimos ventana_referencia_meses (regional si hay, si no nacional),
+-- (2) EXTERNA = mediana de precios_referencia de los ultimos ventana_referencia_meses (regional si hay, si no nacional); el
+--     detalle nombra la fuente de esas filas (TVEC, CCE_AMP_2026, SECOP...): no todas vienen de SECOP (ADR 0015),
 -- (3) TECHO = precio_techo del catalogo. La referencia se multiplica por prima_emergencia antes de comparar.
 -- z_robusto = (precio - mediana) / (1.4826 x MAD), solo con referencia LOCAL y MAD > 0 (con MAD = 0 no hay z).
 -- BLOQUEA si ratio > sobreprecio_bloqueo o z > z_bloqueo. ALERTA si ratio > sobreprecio_alerta o z > z_alerta.
@@ -43,9 +44,10 @@ dev AS (
 secop AS (
     SELECT c.factura_id AS factura_id, c.linea AS linea,
            countIf(r.region = c.region) AS n_reg, quantileExactIf(0.5)(r.precio_unitario, r.region = c.region) AS med_reg,
-           count() AS n_nal, quantileExact(0.5)(r.precio_unitario) AS med_nal
+           count() AS n_nal, quantileExact(0.5)(r.precio_unitario) AS med_nal,
+           arrayStringConcat(arraySort(if(n_reg > 0, groupUniqArrayIf(r.fuente, r.region = c.region), groupUniqArray(r.fuente))), '+') AS fuentes
     FROM cand AS c
-    INNER JOIN (SELECT item_catalogo, region, precio_unitario, fecha FROM precios_referencia FINAL) AS r ON r.item_catalogo = c.item
+    INNER JOIN (SELECT item_catalogo, region, precio_unitario, fecha, fuente FROM precios_referencia FINAL) AS r ON r.item_catalogo = c.item
     WHERE r.fecha <= toDate({as_of:DateTime64(3, 'UTC')})
       AND r.fecha >= toDate({as_of:DateTime64(3, 'UTC')}) - toIntervalMonth(toUInt32((SELECT v FROM prm WHERE clave = 'ventana_referencia_meses')))
     GROUP BY c.factura_id, c.linea
@@ -54,12 +56,12 @@ cat AS (SELECT codigo, nombre, precio_techo FROM catalogo_items FINAL),
 x AS (
     SELECT
         c.factura_id AS factura_id, c.linea AS linea, c.item AS item, cat.nombre AS nombre, c.precio AS precio,
-        m.n AS n_local, m.mediana AS mediana_local, d.mad AS mad, s.n_reg AS n_reg, s.n_nal AS n_nal,
+        m.n AS n_local, m.mediana AS mediana_local, d.mad AS mad, s.n_reg AS n_reg, s.n_nal AS n_nal, s.fuentes AS fuentes_ext,
         multiIf(m.n >= (SELECT v FROM prm WHERE clave = 'n_min_mediana_local'), 'LOCAL',
-                s.n_nal > 0, 'SECOP',
+                s.n_nal > 0, 'EXTERNA',
                 cat.precio_techo IS NOT NULL, 'TECHO', 'SIN_REFERENCIA') AS fuente_ref,
         multiIf(fuente_ref = 'LOCAL', toFloat64(m.mediana),
-                fuente_ref = 'SECOP', toFloat64(if(s.n_reg > 0, s.med_reg, s.med_nal)),
+                fuente_ref = 'EXTERNA', toFloat64(if(s.n_reg > 0, s.med_reg, s.med_nal)),
                 fuente_ref = 'TECHO', toFloat64(cat.precio_techo), 0) AS referencia
     FROM cand AS c
     LEFT JOIN med AS m ON m.factura_id = c.factura_id AND m.linea = c.linea
@@ -87,7 +89,7 @@ SELECT
     round(pct_sobre_referencia, 1) AS pct_sobre_referencia, round(z_robusto, 2) AS z_robusto,
     concat(if(nombre = '', item, nombre), ' a $', cop(precio), '; ',
            multiIf(fuente_ref = 'LOCAL', concat('mediana de esta emergencia $', cop(referencia), ' (n=', n_local, ')'),
-                   fuente_ref = 'SECOP', concat('referencia SECOP $', cop(referencia)),
+                   fuente_ref = 'EXTERNA', concat('referencia ', fuentes_ext, if(n_reg > 0, ' regional', ' nacional'), ' $', cop(referencia)),
                    concat('precio techo $', cop(referencia))),
            ' (', if(pct_sobre_referencia >= 0, '+', ''), toString(round(pct_sobre_referencia)), ' %)',
            if(isNull(z_robusto), '', concat(', z robusto ', toString(round(z_robusto, 1)))),

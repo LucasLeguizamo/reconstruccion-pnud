@@ -1,4 +1,4 @@
-// Guion que lee la voz (ADR 0009). Puro y determinista: el mismo texto aprobado + los mismos datos dan siempre el mismo
+// Guion que lee la voz (ADR 0036). Puro y determinista: el mismo texto aprobado + los mismos datos dan siempre el mismo
 // guion, así que no hace falta guardarlo para auditarlo (se reconstruye desde la fila de `pildoras`).
 //   - Las palabras son las que Claude redactó y verificar.ts ya aprobó (sin cifras ni nombres).
 //   - La cifra la pone este archivo, en palabras, desde `Datos` (numeros.ts). Nunca pasa por Claude ni por ElevenLabs

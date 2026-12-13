@@ -1,4 +1,4 @@
-// Tema visual de cada píldora (ADR 0009, «Un tema por noticia»): para que cada tipo de hecho y cada señal se vea
+// Tema visual de cada píldora (ADR 0036, «Un tema por noticia»): para que cada tipo de hecho y cada señal se vea
 // distinto en el feed: color de papel, patrón de fondo, color de resaltado y una ilustración grande propia.
 // Las ilustraciones son SVG del código (viewBox 0 0 200 200): decorativas, no llevan cifras.
 import type { Datos } from "./hechos.ts";

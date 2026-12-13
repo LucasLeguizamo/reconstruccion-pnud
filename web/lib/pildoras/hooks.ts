@@ -1,4 +1,4 @@
-// Hooks de las píldoras (ADR 0009): la frase que abre el video y engancha. Pura: test/hooks.test.ts.
+// Hooks de las píldoras (ADR 0036): la frase que abre el video y engancha. Pura: test/hooks.test.ts.
 // Claude propone tres con patrones distintos y puede dejar el hueco «{CIFRA}», que llena este archivo con la cifra del
 // libro: corta en pantalla («$30 millones») y en palabras para la voz («treinta millones de pesos»). Así el hook puede
 // tener el número sin que un modelo lo escriba (ADR 0004). Cada hook pasa por las mismas reglas que el resto del texto.

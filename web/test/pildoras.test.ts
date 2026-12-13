@@ -1,5 +1,5 @@
 // Píldoras: verificación de cifras y de nombres, transición de estados, permisos COMUNICACIONES, generación con
-// redactor y renderizador falsos (sin red ni credenciales) y PII ausente en /api/v1/pildoras. Correr: npm test.
+// redactor y renderizador falsos (sin red ni credenciales) y PII ausente en /api/v1/pildoras. Correr: pnpm test.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import type Anthropic from "@anthropic-ai/sdk";

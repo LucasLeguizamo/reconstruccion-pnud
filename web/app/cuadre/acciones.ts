@@ -5,10 +5,11 @@ import { cliente } from "@/lib/ch.ts";
 import { PPM } from "@/lib/compuerta.ts";
 import { exigir, Rechazo, type Rol, type Usuario } from "@/lib/sesion.ts";
 import { ACCION_ROL } from "@/lib/permisos.ts";
-import { segundaFirma } from "@/lib/firma.ts";
+import { reenvioDe, segundaFirma } from "@/lib/firma.ts";
 
 // pideFirma: la compuerta exige una firma más; la UI abre el modal de segunda firma y reenvía con aprobador + PIN.
-export type Resultado = { aceptado: boolean; regla: string; motivo: string; pideFirma?: boolean } | null;
+// rechazo_id: el RECHAZO por falta de firma que ya quedó en el libro; el modal lo reenvía como `reenvio_de`.
+export type Resultado = { aceptado: boolean; regla: string; motivo: string; pideFirma?: boolean; rechazo_id?: string } | null;
 
 const entero = (v: FormDataEntryValue | null) => Number(String(v ?? "").replace(/\D/g, ""));
 const texto = (v: FormDataEntryValue | null) => String(v ?? "").trim();
@@ -33,7 +34,7 @@ export async function asignar(_: Resultado, f: FormData): Promise<Resultado> {
   const aprobador = texto(f.get("aprobador"));
   const pedido = (usuario: string, aprobaciones: string[] = aprobador ? [aprobador] : []): Pedido => ({
     emergencia_id: e, tipo: "ASIGNACION", id, rubro: texto(f.get("rubro")), monto: entero(f.get("monto")),
-    proveedor_nit: texto(f.get("nit")), usuario, aprobaciones, motivo: texto(f.get("motivo")) || "Asignación desde la app",
+    proveedor_nit: texto(f.get("nit")), usuario, aprobaciones, motivo: texto(f.get("motivo")) || "Asignación desde la app", reenvio_de: reenvioDe(f),
   });
   const u = await operador(ACCION_ROL.asignar, e, "asignar", pedido);
   if (!esUsuario(u)) return u;
@@ -64,7 +65,7 @@ export async function moverPeso(_: Resultado, f: FormData): Promise<Resultado> {
   const pedido = (usuario: string, aprobaciones: string[] = texto(f.get("aprobador")) ? [texto(f.get("aprobador"))] : []): Pedido => ({
     emergencia_id: e, tipo: "REPROGRAMACION", id, usuario, aprobaciones,
     pesos: de === a ? { ...estado.pesos } : { ...estado.pesos, [de]: (estado.pesos[de] ?? 0) - delta, [a]: (estado.pesos[a] ?? 0) + delta },
-    pesos_previos: estado.pesos, marcar_sobregiro: f.get("marcar") === "si" ? [de] : [],
+    pesos_previos: estado.pesos, marcar_sobregiro: f.get("marcar") === "si" ? [de] : [], reenvio_de: reenvioDe(f),
     motivo: texto(f.get("motivo")) || `Mover ${"$" + monto.toLocaleString("es-CO")} de cupo de ${de} a ${a}`,
   });
   const u = await operador(ACCION_ROL.reprogramar, e, "reprogramar pesos", pedido);
@@ -98,7 +99,7 @@ export async function aceptarSobregiro(_: Resultado, f: FormData): Promise<Resul
   const aprobador = texto(f.get("aprobador"));
   const pedido = (usuario: string): Pedido => ({
     emergencia_id: e, tipo: "ACEPTAR_SOBREGIRO", id, usuario, rubro: texto(f.get("rubro")), aprobaciones: aprobador ? [aprobador] : [],
-    motivo: texto(f.get("motivo")),
+    motivo: texto(f.get("motivo")), reenvio_de: reenvioDe(f),
   });
   const u = await operador(ACCION_ROL.resolver_sobregiro, e, "aceptar sobregiro", pedido);
   if (!esUsuario(u)) return u;
@@ -116,7 +117,7 @@ export async function presupuesto(_: Resultado, f: FormData): Promise<Resultado>
   const aprobador = texto(f.get("aprobador"));
   const pedido = (usuario: string): Pedido => ({
     emergencia_id: e, tipo, id, monto: entero(f.get("monto")), usuario, actor_id: texto(f.get("actor")), aprobaciones: aprobador ? [aprobador] : [],
-    motivo: texto(f.get("motivo")) || (tipo === "ADICION" ? "Adición" : "Recorte"),
+    motivo: texto(f.get("motivo")) || (tipo === "ADICION" ? "Adición" : "Recorte"), reenvio_de: reenvioDe(f),
   });
   const u = await operador(tipo === "ADICION" ? ACCION_ROL.adicion : ACCION_ROL.reduccion, e, tipo === "ADICION" ? "adición" : "reducción", pedido);
   if (!esUsuario(u)) return u;

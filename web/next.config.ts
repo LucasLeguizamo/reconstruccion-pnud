@@ -1,5 +1,6 @@
 import { join } from "node:path";
 import type { NextConfig } from "next";
+import { indexable } from "./lib/seo.ts";
 
 // Credenciales de ClickHouse en el .env de la raíz del repo (el mismo que usan los scripts de db/).
 try {
@@ -9,9 +10,13 @@ try {
 const nextConfig: NextConfig = {
   cacheComponents: true,
   partialPrefetching: true,
-  // La API pública lee las consultas de ../db/queries del disco: entran en el trazado del despliegue.
+  // Las consultas de ../db/queries entran en el trazado de toda función (en Vercel no hay otro disco que el del paquete).
+  // El cron del ciclo de auditoría (ADR 0032) lee además el SQL de las ingestas, agentes y auditoría, y las fuentes de db/.
   outputFileTracingRoot: join(import.meta.dirname, ".."),
-  outputFileTracingIncludes: { "/api/v1/**": ["../db/queries/*.sql"] },
+  outputFileTracingIncludes: {
+    "/**": ["../db/queries/*.sql"],
+    "/api/cron/**": ["../db/ingesta/*.sql", "../db/agentes/*.sql", "../db/auditoria/*.sql", "../db/fuentes/*.csv", "../db/precios/*.json"],
+  },
   // Lectura pública: CORS abierto solo para GET (también cubre el OPTIONS automático de Next).
   async headers() {
     const cors = [
@@ -20,7 +25,9 @@ const nextConfig: NextConfig = {
       { key: "Access-Control-Allow-Headers", value: "Content-Type" },
     ];
     return [
-      { source: "/api/v1/:path*", headers: cors },
+      // Los bots deben poder rastrear para leer noindex, incluso en un preview enlazado.
+      ...(!indexable() ? [{ source: "/:path*", headers: [{ key: "X-Robots-Tag", value: "noindex" }] }] : []),
+      { source: "/api/v1/:path*", headers: [...cors, { key: "X-Robots-Tag", value: "noindex" }] },
       { source: "/llms.txt", headers: cors },
     ];
   },

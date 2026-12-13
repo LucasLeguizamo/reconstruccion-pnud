@@ -13,7 +13,7 @@ export const PILDORA = {
   zona_horaria: "America/Bogota", // el «día» del resumen diario
 } as const;
 
-// Voz en off con ElevenLabs (ADR 0009). Copia de docs/PARAMETROS.md §19. Opcional: sin ELEVENLABS_API_KEY la píldora
+// Voz en off con ElevenLabs (ADR 0036). Copia de docs/PARAMETROS.md §19. Opcional: sin ELEVENLABS_API_KEY la píldora
 // sale muda, como antes. La voz se elige con ELEVENLABS_VOICE_ID (una voz en español de la Voice Library); el valor de
 // aquí es solo el respaldo para que la demo no falle si falta.
 export const VOZ = {
@@ -48,7 +48,7 @@ export const PAPEL = {
   presentador_zoom_escena: 0.72, // con presentador, la tarjeta se reduce para dejarle la parte de abajo
 } as const;
 
-// Píldoras desde SECOP II (ADR 0009, «Píldoras desde SECOP»). Copia de docs/PARAMETROS.md §19.
+// Píldoras desde SECOP II (ADR 0036, «Píldoras desde SECOP»). Copia de docs/PARAMETROS.md §19.
 export const PILDORA_SECOP = {
   emergencia: "observacion", // la pseudo-emergencia de los agentes C1–C5 (lib/publico/datos.ts OBSERVACION)
   mostrar_entidad: true, // la entidad pública que contrata aparece en el tiquete; el proveedor nunca
@@ -58,9 +58,9 @@ export const PILDORA_SECOP = {
   orden_reglas: ["C5", "C4", "C3", "C1", "C2"], // qué señales se proponen primero como píldora
 } as const;
 
-// Vigía (ADR 0009, «El vigía»): cada ronda busca hechos nuevos sin píldora y las genera como BORRADOR. Copia de PARAMETROS §19.
+// Vigía (ADR 0036, «El vigía»): cada ronda busca hechos nuevos sin píldora y las genera como BORRADOR. Copia de PARAMETROS §19.
 // Cada píldora gasta una llamada a Claude (y a ElevenLabs si hay voz): por eso hay topes por ronda.
-// Música y efectos (ADR 0009). Volúmenes de 0 a 1 en la mezcla del MP4; con voz, la música baja para no taparla.
+// Música y efectos (ADR 0036). Volúmenes de 0 a 1 en la mezcla del MP4; con voz, la música baja para no taparla.
 export const SONIDO = {
   musica_con_voz: 0.12,
   musica_sin_voz: 0.35,

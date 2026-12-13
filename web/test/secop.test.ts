@@ -1,4 +1,4 @@
-// Píldoras desde SECOP II (ADR 0009): de una señal C1–C5 sobre un contrato real a Datos y EntradaClaude, sin entidad ni
+// Píldoras desde SECOP II (ADR 0036): de una señal C1–C5 sobre un contrato real a Datos y EntradaClaude, sin entidad ni
 // proveedor para Claude, sin acusaciones, y generar() por la emergencia de observación con una fuente falsa.
 import { test } from "node:test";
 import assert from "node:assert/strict";

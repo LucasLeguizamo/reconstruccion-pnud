@@ -1,7 +1,8 @@
-// Tests de la compuerta pura. Correr: npm test (node --test, sin dependencias).
+// Tests de la compuerta pura. Correr: pnpm test (node --test, sin dependencias).
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { aplicar, evaluar, normNumero, pendienteDeResolver, semaforo, sobregiro, tope, PPM, type Actor, type AlertaGuardada, type Estado, type Linea, type Proveedor, type Solicitud } from "../lib/compuerta.ts";
+import { patrimonioDeRues, type Rues } from "../lib/croma/senales.ts";
+import { aplicar, capacidad, evaluar, historialSecop, type Historial, normNumero, pendienteDeResolver, pideFirma, reversoPorConcurrencia, semaforo, sobregiro, tope, PPM, type Actor, type AlertaGuardada, type Estado, type Linea, type Proveedor, type Solicitud } from "../lib/compuerta.ts";
 
 // Mismos valores que la semilla v1 de `parametros` (PARAMETROS §2, §3, §4, §5 y §8).
 const prm = {
@@ -10,6 +11,12 @@ const prm = {
   sobreprecio_alerta: 1.2, sobreprecio_bloqueo: 1.5, tolerancia_cantidad: 0, monto_max_temprano: 0.1, monto_max_tardio: 0.03, dias_inscripcion_temprana: 30, rubro_reserva: "RES",
   adicion_monto_segunda_firma: 200_000_000, aprobaciones_adicion: 2, dup_tolerancia_total: 0.01, dup_ventana_dias: 7, dup_similitud_items: 0.8,
   dup_tolerancia_cantidad: 0.01, dup_tolerancia_precio: 0.01, fracc_ventana_dias: 7, aprobaciones_fraccionamiento: 2, aprobaciones_resolver_alerta: 2,
+  // S9 capacidad: claves de A17/A27 (PARAMETROS §21), ADR 0014.
+  aud_capacidad_multiplo: 10, aud_capacidad_multiplo_grave: 50, aud_puntos_A17: 20, aud_puntos_A27: 40,
+  // S10 historial (PARAMETROS §5, ADR 0026).
+  gate_historial_nivel_min: "ALTO",
+  // S10 por regla, sin importar el nivel (PARAMETROS §5, ADR 0033).
+  gate_historial_reglas_firma: "A32",
 };
 const PESOS = { AGUA: 200000, ALB: 250000, SAL: 200000, ALI: 200000, LOG: 100000, RES: 50000 };
 // Actores (PARAMETROS §8): «coop» verificado con compromiso holgado para las adiciones de los tests de recálculo.
@@ -553,8 +560,9 @@ test("ataque 4: nueve asignaciones de 50 M al mismo NIT en ALB → desde la segu
   }
   assert.deepEqual(r, ["OK", "D5", "D5", "D5", "D5", "D5", "D5", "D5", "D5"]);
   const d = evaluar(e, asig("ALB", 50_000_000, { id: "g" }));
-  assert.match(d.motivo, /posible fraccionamiento \(D5\): 1 asignación\(es\) a 900 en ALB en los últimos 7 días suman \$50\.000\.000; con esta, \$100\.000\.000 > máximo por asignación \$50\.000\.000: exige 2 firmas distintas, hay 1/);
+  assert.match(d.motivo, /posible fraccionamiento \(D5\): 1 asignación\(es\) al mismo proveedor en ALB en los últimos 7 días suman \$50\.000\.000; con esta, \$100\.000\.000 > máximo por asignación \$50\.000\.000: exige 2 firmas distintas, hay 1/);
   assert.equal(d.eventos[0].tipo, "RECHAZO");
+  assert.ok(!/(^|\D)900(\D|$)/.test(d.motivo), "el motivo de D5 no lleva el NIT (puede ser una cédula, Ley 1581)");
   assert.ok(evaluar(e, asig("ALB", 50_000_000, { id: "g", aprobaciones: ["aprob1"] })).aceptado, "con segunda firma pasa");
   assert.ok(evaluar(e, asig("ALB", 50_000_000, { id: "g", proveedor: { ...prov(), nit: "901" } })).aceptado, "otro NIT no suma");
   assert.ok(evaluar(e, asig("ALI", 40_000_000, { id: "g" })).aceptado, "otro rubro no suma");
@@ -841,4 +849,499 @@ test("ataque B: D2 no junta números legítimos distintos (FE-10-01 ≠ FE-100-1
   const otra = evaluar(e, fac({ id: "ev-f2", factura_id: "f2", numero: "FE-100-1", cufe: "cufe-2", sha256: "", lineas: [carpa(3, 980_000)] }));
   assert.ok(otra.aceptado, otra.motivo);
   assert.equal(evaluar(e, fac({ id: "ev-f2", factura_id: "f2", numero: "fe 10 001", cufe: "cufe-2", sha256: "", lineas: [carpa(3, 980_000)] })).regla, "D2");
+});
+
+// ── S9 capacidad (PARAMETROS §5, NORMATIVA §7.6 X4, ADR 0014) ──────────────────────────────────────────────────────
+
+// Respuesta real de RUES (Croma rues/entity-by-nit, NIT 901894980) guardada en croma_cache el 2026-12-13: solo los
+// estados financieros. El año es el de la renovación: 2026 reporta el año fiscal 2025.
+const RUES_FUNDACION: Rues = { found: true, entity: { name: "FUNDACION PROSPERIDAD Y FUTURO DEL PACIFICO", registration_status: "ACTIVA", last_renewed_year: "2026" },
+  financials: [{ year: "2024", equity: 40_000_000, total_assets: 40_000_000 }, { year: "2026", equity: 89_110_704, total_assets: 123_442_004 },
+    { year: "2025", equity: 57_000_000, total_assets: 57_000_000 }] };
+const FUNDACION = "901894980";
+// Emergencia con cupo para el caso real: total 400.000 M; ALB tope 100.000 M (máximo por asignación 10.000 M) y AGUA
+// 80.000 M (máximo 8.000 M). Lo previo está en AGUA para que D5 (por rubro) no se mezcle con S9.
+const conFundacion = (previo = 6_050_000_000) => {
+  const e = base({ AGUA: previo });
+  e.total = 400_000_000_000;
+  e.asignaciones = { "secop-1": { rubro: "AGUA", proveedor_nit: FUNDACION, monto: previo, facturado: 0, causado: 0, pagado: 0, fecha: "2026-08-20" } };
+  return e;
+};
+const provF = (patrimonio = patrimonioDeRues(RUES_FUNDACION, "2026-12-13 02:59:47.539")): Proveedor =>
+  ({ nit: FUNDACION, estado: "VALIDADO", fecha_inscripcion: "2026-08-12", patrimonio });
+
+test("caso real: la Fundación Prosperidad y Futuro del Pacífico (10.100 M con 89 M de patrimonio, 113×) exige dos firmas (S9)", () => {
+  const pat = patrimonioDeRues(RUES_FUNDACION, "2026-12-13 02:59:47.539");
+  assert.deepEqual(pat, { valor: 89_110_704, anio_renovacion: 2026, as_of: "2026-12-13 02:59:47.539" }); // el último balance, no el primero
+
+  const e = conFundacion();
+  const pedido = { tipo: "ASIGNACION" as const, id: "a-fund", rubro: "ALB", monto: 4_050_000_000, proveedor: provF(), usuario: "coord1", motivo: "carrotanques" };
+  const d = evaluar(e, pedido);
+  assert.equal(d.aceptado, false);
+  assert.equal(d.regla, "S9", d.motivo);
+  assert.ok(pideFirma(d.regla), "la UI abre el modal de segunda firma");
+  assert.deepEqual(d.eventos.map((v) => v.tipo), ["RECHAZO"]); // el rechazo queda en el libro (regla 5)
+  assert.match(d.motivo, /\$6\.050\.000\.000 ya asignados en la emergencia \+ \$4\.050\.000\.000 de esta asignación = \$10\.100\.000\.000 = 113,3 veces el patrimonio de \$89\.110\.704 en RUES \(renovación 2026, año fiscal 2025\)/);
+  assert.match(d.motivo, /exige 2 firmas distintas, hay 1/);
+  const [s9] = d.senales ?? [];
+  assert.equal(s9.codigo, "S9");
+  assert.equal(s9.nivel, "ALTA");
+  assert.equal(s9.puntos, 40); // aud_puntos_A27
+  assert.equal(s9.umbral, 50);
+  assert.equal(s9.acumulado, 10_100_000_000);
+  assert.equal(Math.round(s9.razon * 10) / 10, 113.3);
+  assert.equal(d.alertas?.[0].regla, "S9");
+  assert.equal(d.alertas?.[0].entidad_id, "a-fund");
+
+  const ok = evaluar(e, { ...pedido, aprobaciones: ["aprob1"] });
+  assert.ok(ok.aceptado, ok.motivo);
+  assert.deepEqual(ok.eventos[0].aprobaciones, ["aprob1"]);
+  assert.equal(ok.senales?.[0].disparada, true);
+  assert.equal(ok.alertas?.[0].regla, "S9");
+  assert.equal(evaluar(e, { ...pedido, aprobaciones: ["coord1"] }).regla, "S9"); // la firma propia no cuenta
+});
+
+test("S9: ALERTA entre 10× y 50× (20 puntos), sin disparo hasta 10×, y sin patrimonio no dispara: «sin dato»", () => {
+  const pat = { valor: 100_000_000, anio_renovacion: 2026, as_of: null };
+  const e = conFundacion(500_000_000);
+  // 500 M previos + 499 M = 999 M = 9,99× → no dispara; una sola firma basta.
+  const bajo = evaluar(e, { tipo: "ASIGNACION", id: "b", rubro: "ALB", monto: 499_000_000, proveedor: provF(pat), usuario: "u1", motivo: "m" });
+  assert.ok(bajo.aceptado, bajo.motivo);
+  assert.equal(bajo.senales?.[0].disparada, false);
+  assert.equal(bajo.alertas, undefined);
+  // 500 M + 1.000 M = 15× → ALERTA, 20 puntos (aud_puntos_A17), segunda firma.
+  const medio = evaluar(e, { tipo: "ASIGNACION", id: "m", rubro: "ALB", monto: 1_000_000_000, proveedor: provF(pat), usuario: "u1", motivo: "m" });
+  assert.equal(medio.regla, "S9");
+  assert.equal(medio.senales?.[0].nivel, "ALERTA");
+  assert.equal(medio.senales?.[0].puntos, 20);
+  assert.match(medio.motivo, /15 veces .* umbral 10 veces \(aud_capacidad_multiplo\)/);
+  // Lo liberado no cuenta: con la asignación previa liberada a 0, 1.000 M = 10× exacto, no supera el umbral.
+  const lib = conFundacion(500_000_000); lib.asignaciones["secop-1"].monto = 0;
+  assert.ok(evaluar(lib, { tipo: "ASIGNACION", id: "l", rubro: "ALB", monto: 1_000_000_000, proveedor: provF(pat), usuario: "u1", motivo: "m" }).aceptado);
+  // Sin estados financieros, o patrimonio ≤ 0: no dispara, queda registrada como «sin dato» y no se inventa nada.
+  for (const p of [null, undefined, { valor: 0, anio_renovacion: 2026, as_of: null }, { valor: -5_000_000, anio_renovacion: 2025, as_of: null }]) {
+    const d = evaluar(e, { tipo: "ASIGNACION", id: "n", rubro: "ALB", monto: 9_000_000_000, proveedor: { ...provF(), patrimonio: p }, usuario: "u1", motivo: "m" });
+    assert.ok(d.aceptado, d.motivo);
+    assert.equal(d.senales?.[0].evaluada, false);
+    assert.equal(d.senales?.[0].valor, "sin dato");
+    assert.match(d.senales?.[0].detalle ?? "", /^Sin dato: /);
+  }
+  assert.equal(patrimonioDeRues({ found: true, financials: [] }), null);
+  assert.equal(patrimonioDeRues({ found: false }), null);
+  assert.equal(patrimonioDeRues({ found: true, financials: [{ year: "2026", equity: null }] }), null);
+  // Solo suma lo del mismo NIT.
+  const otro = conFundacion(); otro.asignaciones["secop-1"].proveedor_nit = "800";
+  assert.equal(capacidad(otro, FUNDACION, 1, pat).acumulado, 1);
+});
+
+test("S9 junto a otras reglas: si faltan firmas por varias, la regla es FIRMAS y el motivo nombra a todas", () => {
+  const e = conFundacion();
+  const d = evaluar(e, { tipo: "ASIGNACION", id: "x", rubro: "ALB", monto: 4_050_000_000, proveedor: { ...provF(), estado: "VALIDADO_CON_ALERTA" }, usuario: "u1", motivo: "m" });
+  assert.equal(d.regla, "FIRMAS");
+  assert.match(d.motivo, /proveedor validado con alerta; capacidad \(S9\)/);
+  assert.ok(evaluar(e, { tipo: "ASIGNACION", id: "x", rubro: "ALB", monto: 4_050_000_000, proveedor: { ...provF(), estado: "VALIDADO_CON_ALERTA" }, usuario: "u1", motivo: "m", aprobaciones: ["aprob1"] }).aceptado);
+});
+
+test("propiedad S9: 3.000 asignaciones al azar con patrimonios al azar nunca aceptan una S9 disparada con una firma ni rompen I1", () => {
+  let seed = 99;
+  const rnd = () => ((seed = (seed * 1103515245 + 12345) % 2 ** 31) / 2 ** 31);
+  const nits = ["n1", "n2", "n3"];
+  const pats: Record<string, Proveedor["patrimonio"]> = { n1: { valor: 5_000_000, anio_renovacion: 2026, as_of: null }, n2: null, n3: { valor: 400_000_000, anio_renovacion: 2025, as_of: null } };
+  let e = base();
+  let disparadas = 0, sinDato = 0, conDosFirmas = 0;
+  for (let i = 0; i < 3000; i++) {
+    const nit = nits[Math.floor(rnd() * nits.length)];
+    const rubro = ["AGUA", "ALB", "SAL", "ALI", "LOG"][Math.floor(rnd() * 5)];
+    const firmas = rnd() < 0.5 ? ["u2"] : [];
+    const s: Solicitud = { tipo: "ASIGNACION", id: `s${i}`, rubro, monto: 1 + Math.floor(rnd() * 40_000_000), usuario: "u1", motivo: "m", aprobaciones: firmas,
+      proveedor: { nit, estado: "VALIDADO", fecha_inscripcion: "2026-08-12", patrimonio: pats[nit] } };
+    const d = evaluar(e, s);
+    const s9 = d.senales?.[0];
+    if (s9) {
+      assert.equal(s9.nit, nit);
+      assert.equal(s9.disparada, s9.evaluada && s9.razon > prm.aud_capacidad_multiplo, `S9 coherente con su razón en ${s.id}`);
+      assert.equal(s9.puntos, !s9.disparada ? 0 : s9.razon > prm.aud_capacidad_multiplo_grave ? prm.aud_puntos_A27 : prm.aud_puntos_A17);
+      if (!s9.evaluada) sinDato++;
+    }
+    if (!d.aceptado) { assert.deepEqual(d.eventos.map((v) => v.tipo), ["RECHAZO"]); continue; }
+    if (s9?.disparada) { disparadas++; assert.ok(firmas.length > 0, `S9 disparada aceptada con una firma en ${s.id}`); conDosFirmas++; }
+    e = aplicar(e, d.eventos);
+    for (const r of Object.keys(PESOS)) assert.ok((e.comprometido[r] ?? 0) <= tope(e, r), `I1 en ${r} tras ${s.id}`);
+  }
+  assert.ok(disparadas > 10 && sinDato > 10 && conDosFirmas > 10, `cobertura: ${disparadas} disparadas, ${sinDato} sin dato`);
+});
+
+const vivoCH = Boolean(process.env.CLICKHOUSE_URL);
+test("en vivo: el patrimonio de la Fundación sale de croma_cache (89.110.704, renovación 2026) y S9 exige dos firmas", { skip: !vivoCH && "sin credenciales de ClickHouse" }, async () => {
+  const { cliente } = await import("../lib/ch.ts");
+  const c = cliente();
+  try {
+    const rs = await c.query({ query: `SELECT response_json, toString(as_of) AS as_of FROM croma_cache
+      WHERE endpoint = 'rues/entity-by-nit' AND status_code = 200 AND JSONExtractString(request_json, 'document_number') = {d:String}
+      ORDER BY ts DESC LIMIT 1`, query_params: { d: FUNDACION }, format: "JSONEachRow" });
+    const [r] = await rs.json<{ response_json: string; as_of: string }>();
+    assert.ok(r, "croma_cache tiene la respuesta de RUES del NIT 901894980");
+    const pat = patrimonioDeRues(JSON.parse(r.response_json) as Rues, r.as_of);
+    assert.equal(pat?.valor, 89_110_704);
+    assert.equal(pat?.anio_renovacion, 2026);
+    const d = evaluar(conFundacion(), { tipo: "ASIGNACION", id: "a-vivo", rubro: "ALB", monto: 4_050_000_000, proveedor: provF(pat), usuario: "coord1", motivo: "m" });
+    assert.equal(d.regla, "S9");
+    assert.match(d.motivo, /113,3 veces .* exige 2 firmas distintas, hay 1/);
+  } finally { await c.close(); }
+});
+
+// ── S10 historial en SECOP (PARAMETROS §5, ADR 0026) ─────────────────────────────────────────────────────────────
+
+// Cortes vigentes de la auditoría (aud_nivel_*_min, PARAMETROS §21) y el caso real de la corrida aud-1797155357179:
+// el peor contrato del contratista 901655627 en v_score_contrato.
+const CORTES = { MEDIO: 20, ALTO: 40, CRITICO: 60 };
+const HIST_CRITICO: Historial = { contratos: 1, persona_natural: false, corrida_id: "aud-1797155357179", cortes: CORTES,
+  marcados: [{ id_contrato: "CO1.PCCNTR.10044137", nivel: "CRITICO", score: 85, reglas: ["A15", "A21", "A27"], periodo: "CRISIS" }] };
+const hist = (marcados: Historial["marcados"], extra: Partial<Historial> = {}): Historial =>
+  ({ contratos: marcados.length + 3, persona_natural: false, corrida_id: "aud-x", cortes: CORTES, marcados, ...extra });
+const provH = (historial?: Historial, estado: Proveedor["estado"] = "VALIDADO"): Proveedor =>
+  ({ nit: "901655627", estado, fecha_inscripcion: "2026-08-12", historial });
+const asigH = (historial?: Historial, extra = {}): Extract<Solicitud, { tipo: "ASIGNACION" }> =>
+  ({ tipo: "ASIGNACION", id: "a-hist", rubro: "ALB", monto: 40_000_000, proveedor: provH(historial), usuario: "coord1", motivo: "carpas", ...extra });
+
+test("S10 caso real: proveedor con historial CRITICO en SECOP se bloquea sin segunda firma y pasa con ella", () => {
+  const e = base();
+  const d = evaluar(e, asigH(HIST_CRITICO));
+  assert.equal(d.aceptado, false);
+  assert.equal(d.regla, "S10", d.motivo);
+  assert.ok(pideFirma(d.regla), "la UI abre el modal de segunda firma");
+  // El rechazo queda en el libro (regla 5) con la regla y el número: contrato, nivel, score y reglas.
+  assert.deepEqual(d.eventos.map((v) => [v.tipo, v.regla, v.tipo_intentado]), [["RECHAZO", "S10", "ASIGNACION"]]);
+  assert.match(d.eventos[0].motivo, /historial \(S10\): Dispara: historial: CO1\.PCCNTR\.10044137 CRITICO 85 \(A15, A21, A27\)/);
+  assert.match(d.motivo, /nivel ≥ ALTO \(score ≥ 40\) \(gate_historial_nivel_min\)/);
+  assert.match(d.motivo, /exige 2 firmas distintas, hay 1/);
+  assert.doesNotMatch(d.motivo, /irregular/i);
+  const s10 = d.historial!;
+  assert.equal(s10.codigo, "S10");
+  assert.equal(s10.disparada, true);
+  assert.equal(s10.puntos, 0); // no se suma al score de validación
+  assert.equal(s10.resumen, "historial: CO1.PCCNTR.10044137 CRITICO 85 (A15, A21, A27)");
+  const [al] = d.alertas ?? [];
+  assert.equal(al.regla, "S10");
+  assert.equal(al.entidad_id, "a-hist");
+  assert.equal(al.valor, 85);
+  assert.equal(al.umbral, 40);
+  assert.equal(JSON.parse(al.evidencia ?? "{}").id_contrato, "CO1.PCCNTR.10044137");
+
+  assert.equal(evaluar(e, asigH(HIST_CRITICO, { aprobaciones: ["coord1"] })).regla, "S10"); // la firma propia no cuenta
+  assert.equal(evaluar(e, asigH(HIST_CRITICO, { aprobaciones: ["intruso"] })).regla, "R1"); // ni la de quien no es APROBADOR
+  const ok = evaluar(e, asigH(HIST_CRITICO, { aprobaciones: ["aprob1"] }));
+  assert.ok(ok.aceptado, ok.motivo);
+  assert.deepEqual(ok.eventos.map((v) => v.tipo), ["ASIGNACION"]);
+  assert.deepEqual(ok.eventos[0].aprobaciones, ["aprob1"]);
+  assert.equal(ok.historial?.disparada, true); // la señal y la alerta quedan aunque se acepte
+  assert.equal(ok.alertas?.[0].regla, "S10");
+  // El proveedor no cambia de estado ni la asignación queda distinta de cualquier otra: solo pidió dos firmas.
+  assert.equal(aplicar(e, ok.eventos).comprometido.ALB, 40_000_000);
+});
+
+test("S10: el umbral es el nivel de gate_historial_nivel_min; MEDIO no dispara con ALTO, sin historial no dispara", () => {
+  const e = base();
+  const medio = hist([{ id_contrato: "CO1.PCCNTR.1", nivel: "MEDIO", score: 35, reglas: ["A9"], periodo: "CRISIS" }]);
+  const alto = hist([{ id_contrato: "CO1.PCCNTR.2", nivel: "ALTO", score: 45, reglas: ["A22", "A27"], periodo: "CRISIS" }, ...medio.marcados]);
+  const d1 = evaluar(e, asigH(medio));
+  assert.ok(d1.aceptado, d1.motivo);
+  assert.equal(d1.historial?.disparada, false);
+  assert.match(d1.historial?.detalle ?? "", /^No dispara: historial: CO1\.PCCNTR\.1 MEDIO 35 \(A9\); 0 de 4 contrato/);
+  assert.equal(d1.alertas, undefined);
+  const d2 = evaluar(e, asigH(alto));
+  assert.equal(d2.regla, "S10");
+  assert.match(d2.motivo, /CO1\.PCCNTR\.2 ALTO 45 \(A22, A27\); 1 de 5 contrato/);
+  // Bajar el umbral a MEDIO endurece; subirlo a CRITICO afloja.
+  const eMedio = base(); eMedio.prm = { ...prm, gate_historial_nivel_min: "MEDIO" };
+  assert.equal(evaluar(eMedio, asigH(medio)).regla, "S10");
+  assert.match(evaluar(eMedio, asigH(medio)).motivo, /score ≥ 20/);
+  const eCrit = base(); eCrit.prm = { ...prm, gate_historial_nivel_min: "CRITICO" };
+  assert.ok(evaluar(eCrit, asigH(alto)).aceptado);
+  assert.equal(evaluar(eCrit, asigH(HIST_CRITICO)).regla, "S10");
+  // Un nivel mínimo que no existe falla cerrado: cuenta desde BAJO.
+  const eMal = base(); eMal.prm = { ...prm, gate_historial_nivel_min: "ALTISIMO" };
+  assert.equal(evaluar(eMal, asigH(medio)).regla, "S10");
+  // Sin contratos, sin ninguno marcado o sin leer el historial: no dispara y queda dicho por qué.
+  for (const [h, texto] of [[hist([], { contratos: 0 }), /ninguno en nivel MEDIO o más/], [hist([], { contratos: 7 }), /7 contrato/], [undefined, /^Sin dato: /]] as const) {
+    const d = evaluar(e, asigH(h));
+    assert.ok(d.aceptado, d.motivo);
+    assert.equal(d.historial?.disparada, false);
+    assert.equal(d.historial?.evaluada, h !== undefined);
+    assert.match(d.historial?.detalle ?? "", texto);
+  }
+  // El peor es el de mayor score, aunque llegue después en la lista.
+  assert.equal(historialSecop(e, "1", hist([...medio.marcados, ...HIST_CRITICO.marcados])).id_contrato, "CO1.PCCNTR.10044137");
+});
+
+test("S10 persona natural efectiva (ADR 0024): cruza por hash y ningún texto lleva cédula ni nombre", () => {
+  const e = base();
+  const cedula = "1077123456";
+  const h = hist([{ id_contrato: "CO1.PCCNTR.777", nivel: "CRITICO", score: 70, reglas: ["A21", "A27"], periodo: "CRISIS" }], { persona_natural: true });
+  const d = evaluar(e, { ...asigH(h), proveedor: { nit: cedula, estado: "VALIDADO", fecha_inscripcion: "2026-08-12", historial: h } });
+  assert.equal(d.regla, "S10");
+  assert.match(d.motivo, /la persona natural \(cruce por hash del documento\)/);
+  const textos = [d.motivo, d.eventos[0].motivo, d.historial!.detalle, d.historial!.valor, d.historial!.resumen, ...(d.alertas ?? []).flatMap((a) => [a.detalle, a.evidencia ?? ""])];
+  for (const t of textos) assert.ok(!t.includes(cedula), `sin cédula: ${t}`);
+  assert.ok(evaluar(e, { ...asigH(h, { aprobaciones: ["aprob2"] }), proveedor: { nit: cedula, estado: "VALIDADO", fecha_inscripcion: "2026-08-12", historial: h } }).aceptado);
+});
+
+test("S10 junto a S9 y a un proveedor con alerta: la regla es FIRMAS, el motivo nombra a todas y dos firmas bastan", () => {
+  const e = conFundacion();
+  const p = { ...provF(), estado: "VALIDADO_CON_ALERTA" as const, historial: HIST_CRITICO };
+  const pedido = { tipo: "ASIGNACION" as const, id: "x", rubro: "ALB", monto: 4_050_000_000, proveedor: p, usuario: "u1", motivo: "m" };
+  const d = evaluar(e, pedido);
+  assert.equal(d.regla, "FIRMAS");
+  assert.match(d.motivo, /proveedor validado con alerta; capacidad \(S9\).*; historial \(S10\): Dispara: historial: CO1\.PCCNTR\.10044137 CRITICO 85/);
+  assert.deepEqual(d.alertas?.map((a) => a.regla), ["S9", "S10"]);
+  assert.ok(evaluar(e, { ...pedido, aprobaciones: ["aprob1"] }).aceptado);
+});
+
+// ── S10 por regla: A32 pide segunda firma sin importar el nivel (PARAMETROS §5, ADR 0033) ──────────────────────────
+// Caso real de la corrida ciclo-1797170960702-dd67-aud: persona natural con un contrato de la crisis por $2.711 M, A32
+// (20 puntos, MEDIO). Con gate_historial_nivel_min = ALTO, sin la regla pasaba con una firma.
+const HIST_A32: Historial = { contratos: 1, persona_natural: true, corrida_id: "ciclo-1797170960702-dd67-aud", cortes: CORTES,
+  marcados: [{ id_contrato: "CO1.PCCNTR.10065113", nivel: "MEDIO", score: 20, reglas: ["A32"], periodo: "CRISIS", valor: 2_711_270_601 }] };
+const CEDULA_A32 = "1098765432";
+const asigPN = (h: Historial | undefined, extra = {}): Extract<Solicitud, { tipo: "ASIGNACION" }> =>
+  ({ ...asigH(h, extra), proveedor: { nit: CEDULA_A32, estado: "VALIDADO", fecha_inscripcion: "2026-08-12", historial: h } });
+
+test("S10 por A32: persona natural con solo un contrato A32 MEDIO se bloquea sin segunda firma y pasa con ella", () => {
+  const e = base();
+  const d = evaluar(e, asigPN(HIST_A32));
+  assert.equal(d.aceptado, false);
+  assert.equal(d.regla, "S10", d.motivo);
+  assert.ok(pideFirma(d.regla), "la UI abre el modal de segunda firma (#69)");
+  // El rechazo queda en el libro con el contrato, la regla y el valor (regla 5).
+  assert.deepEqual(d.eventos.map((v) => [v.tipo, v.regla, v.tipo_intentado]), [["RECHAZO", "S10", "ASIGNACION"]]);
+  assert.match(d.motivo, /historial \(S10\): Dispara: historial: CO1\.PCCNTR\.10065113 MEDIO 20 \(A32\); 0 de 1 contrato\(s\) de la persona natural/);
+  assert.match(d.motivo, /1 contrato\(s\) con A32 \(CO1\.PCCNTR\.10065113, valor \$2\.711\.270\.601\), regla que pide segunda firma sin importar el nivel \(gate_historial_reglas_firma\)/);
+  assert.match(d.motivo, /exige 2 firmas distintas, hay 1/);
+  const s10 = d.historial!;
+  assert.deepEqual([s10.disparada, s10.por_regla, s10.sobre_umbral, s10.reglas_halladas, s10.puntos], [true, 1, 1, ["A32"], 0]);
+  assert.equal(s10.umbral_txt, "nivel ≥ ALTO (score ≥ 40) o regla A32");
+  const [al] = d.alertas ?? [];
+  assert.equal(al.regla, "S10");
+  assert.deepEqual(JSON.parse(al.evidencia ?? "{}").reglas_firma, ["A32"]);
+  // Ningún texto lleva la cédula (ADR 0024): solo contrato, regla y valor.
+  for (const t of [d.motivo, d.eventos[0].motivo, s10.detalle, s10.valor, s10.resumen, s10.umbral_txt, al.detalle, al.evidencia ?? ""])
+    assert.ok(!t.includes(CEDULA_A32), `sin cédula: ${t}`);
+  // La firma propia no cuenta; la de un APROBADOR sí.
+  assert.equal(evaluar(e, asigPN(HIST_A32, { aprobaciones: ["coord1"] })).regla, "S10");
+  const ok = evaluar(e, asigPN(HIST_A32, { aprobaciones: ["aprob1"] }));
+  assert.ok(ok.aceptado, ok.motivo);
+  assert.deepEqual(ok.eventos.map((v) => v.tipo), ["ASIGNACION"]);
+  assert.equal(ok.historial?.disparada, true);
+  assert.equal(aplicar(e, ok.eventos).comprometido.ALB, 40_000_000);
+});
+
+test("S10 por A32: con gate_historial_reglas_firma vacío no dispara (queda solo el nivel)", () => {
+  const e = base(); e.prm = { ...prm, gate_historial_reglas_firma: "" };
+  const d = evaluar(e, asigPN(HIST_A32));
+  assert.ok(d.aceptado, d.motivo);
+  assert.equal(d.historial?.disparada, false);
+  assert.equal(d.historial?.por_regla, 0);
+  assert.equal(d.historial?.umbral_txt, "nivel ≥ ALTO (score ≥ 40)");
+  assert.match(d.historial?.detalle ?? "", /^No dispara: historial: CO1\.PCCNTR\.10065113 MEDIO 20 \(A32\); 0 de 1/);
+  assert.equal(d.alertas, undefined);
+  // Otra lista sin A32 tampoco dispara; separadores y minúsculas se aceptan.
+  assert.ok(evaluar({ ...e, prm: { ...prm, gate_historial_reglas_firma: "A17" } }, asigPN(HIST_A32)).aceptado);
+  assert.equal(evaluar({ ...e, prm: { ...prm, gate_historial_reglas_firma: " a17 ; a32 " } }, asigPN(HIST_A32)).regla, "S10");
+  // Un contrato ALTO sigue disparando por nivel con la lista vacía.
+  assert.equal(evaluar(e, asigH(HIST_CRITICO)).regla, "S10");
+});
+
+test("S10 por A32 y por nivel a la vez: cita el peor contrato y cuenta los dos", () => {
+  const e = base();
+  const h = hist([...HIST_CRITICO.marcados, ...HIST_A32.marcados]);
+  const s10 = historialSecop(e, "x", h);
+  assert.equal(s10.id_contrato, "CO1.PCCNTR.10044137");
+  assert.deepEqual([s10.sobre_umbral, s10.por_regla], [2, 1]);
+  assert.match(s10.detalle, /1 de 5 contrato.*; 1 contrato\(s\) con A32 \(CO1\.PCCNTR\.10065113, valor \$2\.711\.270\.601\)/);
+  // Un contrato BAJO con A32 (no llega a MEDIO) también dispara: la regla no mira el nivel.
+  const bajo = hist([{ id_contrato: "CO1.PCCNTR.9", nivel: "BAJO", score: 15, reglas: ["A32"], periodo: "CRISIS" }]);
+  assert.equal(evaluar(e, asigH(bajo)).regla, "S10");
+});
+
+test("propiedad S10 y las 4 invariantes: 3.000 pasos con historiales al azar nunca aceptan una S10 disparada con una firma", () => {
+  let seed = 2026;
+  const rnd = () => ((seed = (seed * 1103515245 + 12345) % 2 ** 31) / 2 ** 31);
+  const elegir = <T,>(xs: readonly T[]) => xs[Math.floor(rnd() * xs.length)];
+  const niveles = ["MEDIO", "ALTO", "CRITICO"] as const;
+  const historiales: Record<string, Historial | undefined> = {
+    n1: HIST_CRITICO, n2: hist([{ id_contrato: "CO1.PCCNTR.2", nivel: "MEDIO", score: 30, reglas: ["A9"], periodo: "CRISIS" }]), n3: undefined,
+    n4: hist([], { contratos: 0 }), n5: hist([{ id_contrato: "CO1.PCCNTR.5", nivel: "ALTO", score: 55, reglas: ["A15", "A27"], periodo: "CRISIS" }], { persona_natural: true }),
+    n6: HIST_A32, // ADR 0033: solo A32 MEDIO; dispara si A32 está en gate_historial_reglas_firma
+  };
+  const listas = ["A32", "", "A17", "A32, A17"];
+  const nits = Object.keys(historiales);
+  let e = base();
+  const lineasDe: Record<string, Linea[]> = {};
+  let disparadas = 0, rechazadasS10 = 0;
+  for (let i = 0; i < 3000; i++) {
+    const x = rnd();
+    const facs = Object.keys(e.facturas), asigs = Object.keys(e.asignaciones);
+    if (rnd() < 0.02) e = { ...e, prm: { ...e.prm, gate_historial_nivel_min: elegir(niveles) } };
+    if (rnd() < 0.02) e = { ...e, prm: { ...e.prm, gate_historial_reglas_firma: elegir(listas) } };
+    let s: Solicitud;
+    if (x < 0.35) {
+      const nit = elegir(nits);
+      s = asig(elegir(["AGUA", "ALB", "ALI", "LOG"]), 1 + Math.floor(rnd() * 30_000_000), { id: `a${i}`, aprobaciones: rnd() < 0.5 ? ["aprob1"] : [],
+        proveedor: { nit, estado: "VALIDADO", fecha_inscripcion: "2026-08-12", historial: historiales[nit] } });
+    } else if (x < 0.6 && asigs.length) {
+      const a = elegir(asigs);
+      const lineas = [carpa(1 + Math.floor(rnd() * 10), 500_000 + Math.floor(rnd() * 1_500_000))];
+      lineasDe[`f${i}`] = lineas;
+      s = fac({ id: `ef${i}`, factura_id: `f${i}`, asignacion_id: a, nit: rnd() < 0.9 ? e.asignaciones[a].proveedor_nit : elegir(nits),
+        numero: `N${i}`, cufe: `C${i}`, sha256: "", lineas });
+    } else if (x < 0.8 && facs.length) {
+      const f = elegir(facs);
+      s = rec({ 1: Math.floor(rnd() * 12) }, { id: `er${i}`, factura_id: f, lineas: lineasDe[f], usuario: "receptor1" });
+    } else if (facs.length) {
+      const f = elegir(facs);
+      s = pago(1 + Math.floor(rnd() * 15_000_000), { id: `ep${i}`, factura_id: f, lineas: lineasDe[f], usuario: "pagador1" });
+    } else continue;
+
+    const d = evaluar(e, s);
+    if (s.tipo === "ASIGNACION") {
+      const h = d.historial;
+      const min = ["SIN_HALLAZGOS", "BAJO", "MEDIO", "ALTO", "CRITICO"].indexOf(e.prm.gate_historial_nivel_min);
+      const lista = e.prm.gate_historial_reglas_firma.split(",").map((x) => x.trim()).filter(Boolean);
+      const debe = !!s.proveedor?.historial?.marcados.some((c) => ["SIN_HALLAZGOS", "BAJO", "MEDIO", "ALTO", "CRITICO"].indexOf(c.nivel) >= min
+        || c.reglas.some((r) => lista.includes(r)));
+      if (h) assert.equal(h.disparada, debe, `S10 coherente con el historial en ${s.id}`);
+      if (h?.disparada) { disparadas++; assert.ok(!d.aceptado || (s.aprobaciones ?? []).length > 0, `S10 disparada aceptada con una firma en ${s.id}`); }
+      if (d.regla === "S10") rechazadasS10++;
+    }
+    if (!d.aceptado) { assert.deepEqual(d.eventos.map((v) => v.tipo), ["RECHAZO"]); assert.ok(d.regla && d.motivo); continue; }
+    e = aplicar(e, d.eventos);
+    for (const r of Object.keys(PESOS)) assert.ok((e.comprometido[r] ?? 0) <= tope(e, r), `I1 comprometido ≤ tope en ${r} tras ${s.id}`);
+    for (const [id, a] of Object.entries(e.asignaciones)) {
+      assert.ok(a.causado <= a.monto, `I2 causado ≤ comprometido en ${id}`);
+      assert.ok(a.pagado <= a.causado, `I3 pagado ≤ causado en ${id}`);
+    }
+    for (const [id, f] of Object.entries(e.facturas)) {
+      const a = e.asignaciones[f.asignacion_id];
+      assert.ok(a && a.proveedor_nit === f.nit, `I4 factura → una asignación → su proveedor en ${id}`);
+    }
+  }
+  assert.ok(disparadas > 50 && rechazadasS10 > 20, `cobertura: ${disparadas} S10 disparadas, ${rechazadasS10} rechazadas por S10`);
+});
+
+test("en vivo: leerHistorial trae de v_score_contrato el peor contrato (con y sin dígito de verificación) y S10 exige dos firmas", { skip: !vivoCH && "sin credenciales de ClickHouse" }, async () => {
+  const [{ cliente }, { leerHistorial }] = await Promise.all([import("../lib/ch.ts"), import("../lib/libro.ts")]);
+  const c = cliente();
+  try {
+    const h = await leerHistorial(c, "901655627");
+    assert.ok(h.contratos >= 1 && h.corrida_id, "v_score_contrato tiene contratos de 901655627 y una corrida");
+    assert.deepEqual(h.cortes, CORTES, "cortes aud_nivel_*_min de PARAMETROS §21");
+    const peor = historialSecop(base(), "901655627", h);
+    assert.ok(["ALTO", "CRITICO"].includes(peor.nivel), `nivel ${peor.nivel}`);
+    const d = evaluar(base(), asigH(h));
+    assert.equal(d.regla, "S10");
+    assert.match(d.motivo, new RegExp(`historial: ${peor.id_contrato.replaceAll(".", "\\.")} ${peor.nivel} ${peor.score}`));
+    assert.ok(evaluar(base(), asigH(h, { aprobaciones: ["aprob1"] })).aceptado);
+    // SECOP trae el NIT 900827011 con dígito de verificación (9008270116): los dos cruzan con el mismo contrato.
+    const [sinDv, conDv] = await Promise.all([leerHistorial(c, "900827011"), leerHistorial(c, "9008270116")]);
+    assert.ok(sinDv.marcados.length > 0);
+    assert.deepEqual(sinDv.marcados, conDv.marcados);
+    // Un NIT sin contratos en SECOP no dispara.
+    const nadie = await leerHistorial(c, "999999999");
+    assert.equal(nadie.contratos, 0);
+    assert.equal(historialSecop(base(), "999999999", nadie).disparada, false);
+  } finally { await c.close(); }
+});
+
+test("en vivo: una persona natural con A32 en la última corrida cruza por su hash PN- y S10 le pide dos firmas (ADR 0033)", { skip: !vivoCH && "sin credenciales de ClickHouse" }, async () => {
+  const [{ cliente }, { leerHistorial }] = await Promise.all([import("../lib/ch.ts"), import("../lib/libro.ts")]);
+  const c = cliente();
+  try {
+    // El hash PN- es el seudónimo que guarda la ingesta (nunca la cédula); leerHistorial lo cruza tal cual.
+    const rs = await c.query({ query: `SELECT proveedor_id FROM v_score_contrato WHERE has(reglas, 'A32') AND startsWith(proveedor_id, 'PN-')
+      AND nivel IN ('MEDIO', 'BAJO') ORDER BY valor DESC LIMIT 1`, format: "JSONEachRow" });
+    const [r] = await rs.json<{ proveedor_id: string }>();
+    if (!r) return; // la corrida vigente no tiene A32 de persona natural en MEDIO
+    const h = await leerHistorial(c, r.proveedor_id, ["A32"]);
+    assert.ok(h.persona_natural && h.marcados.some((x) => x.reglas.includes("A32")), "el contrato A32 entra en marcados");
+    const d = evaluar(base(), asigH(h));
+    assert.equal(d.regla, "S10", d.motivo);
+    assert.match(d.motivo, /con A32 \(CO1\.PCCNTR\.\d+, valor \$[\d.]+\)/);
+    assert.ok(!d.motivo.includes(r.proveedor_id), "el motivo no lleva ni el seudónimo");
+    assert.ok(evaluar(base(), asigH(h, { aprobaciones: ["aprob1"] })).aceptado);
+    assert.ok(evaluar({ ...base(), prm: { ...prm, gate_historial_reglas_firma: "" } }, asigH(h)).aceptado, "con la lista vacía, una firma basta");
+  } finally { await c.close(); }
+});
+
+// ── Concurrencia (ADR 0027 y 0031) ─────────────────────────────────────────────────────────────────────
+test("sin la cola, dos asignaciones evaluadas sobre el mismo saldo pasan las dos y rompen I1; en serie, la segunda es CUPO", () => {
+  // AGUA: tope 400 M, comprometido 360 M; quedan 40 M y cada asignación pide 40 M (= máximo temprano, 10 % del tope).
+  const e = base({ AGUA: 360_000_000 });
+  const a1 = asig("AGUA", 40_000_000, { id: "x1", aprobaciones: ["aprob1"] }), a2 = asig("AGUA", 40_000_000, { id: "x2", aprobaciones: ["aprob1"] });
+  // Lo que pasaría con dos instancias que leen el saldo a la vez: cada una ve 40 M libres.
+  const [d1, d2] = [evaluar(e, a1), evaluar(e, a2)];
+  assert.ok(d1.aceptado && d2.aceptado, "las dos lecturas viejas aceptan");
+  const roto = aplicar(aplicar(e, d1.eventos), d2.eventos);
+  assert.ok(roto.comprometido.AGUA > tope(roto, "AGUA"), "por eso hace falta el turno: comprometido > tope");
+  // Con la cola por emergencia, la segunda se evalúa sobre el estado que dejó la primera.
+  const tras1 = aplicar(e, d1.eventos);
+  const s2 = evaluar(tras1, a2);
+  assert.equal(s2.regla, "CUPO", s2.motivo);
+  assert.equal(aplicar(tras1, s2.eventos).comprometido.AGUA, tope(e, "AGUA"));
+});
+
+// ── Defensa en profundidad entre instancias (ADR 0031) ───────────────────────────────────────────────────────────
+test("reverso por concurrencia: la asignación que, releída tras escribir, deja el rubro sobre el tope se revierte con LIBERACION + RECHAZO", () => {
+  const e = base({ AGUA: 360_000_000 });
+  const a1 = asig("AGUA", 40_000_000, { id: "x1", aprobaciones: ["aprob1"] }), a2 = asig("AGUA", 40_000_000, { id: "x2", aprobaciones: ["aprob1"] });
+  const [d1, d2] = [evaluar(e, a1), evaluar(e, a2)]; // dos instancias con el turno vencido leen el mismo saldo
+  // x1 confirma y relee primero: solo se ve a sí misma, no hay exceso.
+  const tras1 = aplicar(e, d1.eventos);
+  assert.equal(reversoPorConcurrencia(tras1, d1.eventos[0]), null);
+  // x2 confirma después y relee: ve las dos, el rubro pasa el tope y revierte la suya.
+  const tras2 = aplicar(tras1, d2.eventos);
+  const r = reversoPorConcurrencia(tras2, d2.eventos[0]);
+  assert.ok(r && !r.aceptado);
+  assert.equal(r.regla, "CONCURRENCIA");
+  assert.deepEqual(r.eventos.map((v) => [v.id, v.tipo, v.regla, v.monto, v.asignacion_id]),
+    [["x2:reverso", "LIBERACION", "CONCURRENCIA", 40_000_000, "x2"], ["x2:concurrencia", "RECHAZO", "CONCURRENCIA", 40_000_000, "x2"]]);
+  assert.match(r.motivo, /comprometido quedó en \$440\.000\.000 de un tope de \$400\.000\.000 \(\+\$40\.000\.000\)/, "explicable: regla y números");
+  const fin = aplicar(tras2, r.eventos);
+  assert.equal(fin.comprometido.AGUA, tope(fin, "AGUA"), "I1 recuperada: comprometido = tope");
+  assert.equal(fin.asignaciones.x2.monto, 0);
+  // Ni otro tipo de evento ni una asignación que cabe se tocan.
+  assert.equal(reversoPorConcurrencia(tras2, { ...d2.eventos[0], tipo: "FACTURA" }), null);
+  assert.equal(reversoPorConcurrencia(fin, d1.eventos[0]), null);
+});
+
+test("propiedad: N asignaciones que escriben sin turno, cada una relee después de confirmar y revierte si ve exceso → el tope se sostiene", () => {
+  let semilla = 7;
+  const azar = () => ((semilla = (semilla * 1103515245 + 12345) % 2 ** 31) / 2 ** 31);
+  let revertidas = 0;
+  for (let corrida = 0; corrida < 500; corrida++) {
+    const e = base({ AGUA: Math.floor(azar() * 400) * 1_000_000 });
+    // Todas leen el mismo saldo (el peor caso: ninguna tiene el turno) y evalúan; pasan las que caben solas.
+    const aceptadas = Array.from({ length: 2 + Math.floor(azar() * 6) }, (_, i) =>
+      evaluar(e, asig("AGUA", (1 + Math.floor(azar() * 40)) * 1_000_000, { id: `p${i}`, aprobaciones: ["aprob1"] }))).filter((d) => d.aceptado);
+    // Línea de tiempo al azar: cada instancia CONFIRMA su INSERT y, más tarde, RELEE (ve todo lo confirmado hasta ahí,
+    // reversos incluidos) y, si ve exceso, confirma su reverso.
+    const pasos = aceptadas.flatMap((_, i) => [{ i, paso: "confirma" }, { i, paso: "relee" }]);
+    const orden: typeof pasos = [];
+    const listo = new Set<number>();
+    while (orden.length < pasos.length) {
+      const posibles = pasos.filter((p) => !orden.includes(p) && (p.paso === "confirma" || listo.has(p.i)));
+      const p = posibles[Math.floor(azar() * posibles.length)];
+      orden.push(p);
+      if (p.paso === "confirma") listo.add(p.i);
+    }
+    let libro = e;
+    for (const { i, paso } of orden) {
+      const v = aceptadas[i].eventos[0];
+      if (paso === "confirma") { libro = aplicar(libro, aceptadas[i].eventos); continue; }
+      const r = reversoPorConcurrencia(libro, v);
+      if (r) { libro = aplicar(libro, r.eventos); revertidas++; }
+    }
+    assert.ok(libro.comprometido.AGUA <= tope(libro, "AGUA"), `corrida ${corrida}: comprometido ${libro.comprometido.AGUA} > tope ${tope(libro, "AGUA")}`);
+    for (const a of Object.values(libro.asignaciones)) assert.ok(a.monto >= 0 && a.causado <= a.monto && a.pagado <= a.causado);
+  }
+  assert.ok(revertidas > 0, "el generador produce carreras de verdad");
 });

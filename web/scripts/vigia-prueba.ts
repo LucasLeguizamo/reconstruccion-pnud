@@ -1,4 +1,4 @@
-// Modo --prueba del vigía (ADR 0009): una ronda con los hechos REALES de la base de la app (solo lectura) que escribe las
+// Modo --prueba del vigía (ADR 0036): una ronda con los hechos REALES de la base de la app (solo lectura) que escribe las
 // píldoras en OTRA base (por defecto pnud_prueba), para ensayar sin llenar la cola de la app.
 //   - Lee eventos, señales de SECOP y resúmenes de PNUD_DB (pnud) con el cliente de solo lectura.
 //   - Escribe y lee el historial de píldoras en la base de prueba: lo ya ensayado no se repite.
