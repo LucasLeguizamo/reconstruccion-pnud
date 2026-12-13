@@ -258,6 +258,9 @@ function Detalle({ c, cerrar, nombres }: { c: Fila; cerrar: string; nombres: Rec
             </TableRow>
           </TableBody>
         </Table>
+        {des.some((h) => h.regla === "A17" || h.regla === "A27") && (
+          <p className="mt-4 text-sm">En la compuerta esto exige segunda firma (S9): lo asignado al proveedor frente a su patrimonio en RUES, con los mismos umbrales, antes de firmar la asignación (PARAMETROS §5, ADR 0014).</p>
+        )}
       </CardContent>
     </Card>
   );

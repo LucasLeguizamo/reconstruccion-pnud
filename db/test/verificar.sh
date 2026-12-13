@@ -114,6 +114,25 @@ check "asignacion previa a la caida del proveedor no rompe I4b" "$(qs 13_integri
 ch "INSERT INTO eventos_libro (id,emergencia_id,rubro,tipo,monto,ts,usuario,motivo,proveedor_nit,asignacion_id) VALUES ('i4b-a2','i4b','ALB','ASIGNACION',10,'2026-07-01 10:00:00','u','asignada ya NO_VALIDADO','800','i4b-a2')" async_insert=0 >/dev/null
 check "asignacion con el proveedor ya NO_VALIDADO rompe I4b" "$(qs 13_integridad_libro "anyIf(concat(toString(valor),' ',toString(ok)), invariante='I4b')" emergencia_id=i4b)" "1 0"
 
+echo "== 7b. S9 capacidad (ADR 0014): se registra por asignacion y exige segunda firma en I5"
+check "proveedor_senales acepta S9 (Enum8 migrado, ALTER idempotente)" "$(ch "SELECT toInt8(CAST('S9' AS Enum8('S1' = 1, 'S2' = 2, 'S3' = 3, 'S4' = 4, 'S5' = 5, 'S6' = 6, 'S7' = 7, 'S8' = 8, 'S9' = 9))) * (SELECT count() FROM system.columns WHERE database='$T' AND table='proveedor_senales' AND name='codigo' AND position(type, 'S9') > 0)")" "9"
+ch "INSERT INTO proveedores (emergencia_id,nit,razon_social,fecha_inscripcion,estado,score,evaluacion_id,vinculos,version) VALUES ('s9','901894980','F','2026-08-12','VALIDADO',0,'ev-0',[],1)" >/dev/null
+# s9-a1: 113 x patrimonio con una firma (rompe I5); s9-a2: S9 con dos firmas (cumple); s9-a3: sin S9 y una firma (cumple: la
+# fila S9 de s9-a2, 40 puntos, no es una evaluacion del proveedor y no sube su score).
+ch "INSERT INTO proveedor_senales (emergencia_id,nit,evaluacion_id,codigo,disparada,puntos,valor,umbral,fuente,detalle,ts) VALUES
+  ('s9','901894980','ev-0','S1',0,0,'','','RUES','validado','2026-08-12 09:00:00'),
+  ('s9','901894980','s9-a1','S9',1,40,'113,3 × patrimonio','> 50 × patrimonio','RUES','asignado 10.100 M, patrimonio 89 M','2026-08-13 10:00:00'),
+  ('s9','901894980','s9-a2','S9',1,40,'113,4 × patrimonio','> 50 × patrimonio','RUES','con dos firmas','2026-08-13 11:00:00')" >/dev/null
+ch "INSERT INTO eventos_libro (id,emergencia_id,rubro,tipo,monto,ts,usuario,motivo,pesos,proveedor_nit,asignacion_id,aprobaciones) VALUES
+  ('s9-rep','s9','GLOBAL','REPROGRAMACION',0,'2026-08-12 09:00:00','u','m',map('A',1000000),'','',[]),
+  ('s9-add','s9','GLOBAL','ADICION',100000000000,'2026-08-12 09:00:00','u','m',map(),'','',[]),
+  ('s9-a1','s9','A','ASIGNACION',10100000000,'2026-08-13 10:00:00','u','m',map(),'901894980','s9-a1',[]),
+  ('s9-a2','s9','A','ASIGNACION',10000000,'2026-08-13 11:00:00','u','m',map(),'901894980','s9-a2',['u','aprob1']),
+  ('s9-a3','s9','A','ASIGNACION',10000000,'2026-08-13 12:00:00','u','m',map(),'901894980','s9-a3',[])" async_insert=0 >/dev/null
+check "I5 con S9: solo s9-a1 (S9 disparada con una firma)" "$(qs 13_integridad_libro "anyIf(entidad, invariante='I5')" emergencia_id=s9)" "s9-a1"
+check "I4b con S9: la fila S9 no cuenta como evaluacion del proveedor" "$(qs 13_integridad_libro "toString(anyIf(ok, invariante='I4b'))" emergencia_id=s9)" "1"
+check "14 score del proveedor no mezcla S9 (sigue la evaluacion vigente)" "$(qs 14_score_proveedor "concat(toString(count()),' ',toString(any(score_total)))" emergencia_id=s9 nit=901894980)" "1 0"
+
 echo "== 8. invariantes nuevas (regresion de los errores de logica)"
 L="INSERT INTO eventos_libro (id,emergencia_id,rubro,tipo,monto,ts,usuario,motivo,pesos,proveedor_nit,asignacion_id,factura_id,aprobaciones) VALUES"
 ch "INSERT INTO proveedores (emergencia_id,nit,razon_social,fecha_inscripcion,estado,score,vinculos,version) VALUES ('inv','P1','P','2026-01-01','VALIDADO',0,[],1)" >/dev/null

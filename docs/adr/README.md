@@ -17,6 +17,7 @@ Decisiones difíciles de revertir, con su contexto y las alternativas descartada
 | [0011](0011-regimen-especial-de-emergencia.md) | Las reglas se leen contra el régimen especial de emergencia: lo que la ley permite no alerta como irregular y solo la inhabilidad en firme bloquea por ley | Aceptada (implementada en ADR 0010) | 2026-12-12 |
 | [0012](0012-pqr-a-la-contraloria.md) | El sistema prepara la PQR a la Contraloría desde una anomalía; una persona la firma y otra la radica | Aceptada (demo) | 2026-12-12 |
 | [0013](0013-recalibracion-de-ruido-del-score.md) | Recalibración de ruido del score de auditoría, reglas por entidad y vocabulario | Aceptada (calibración preliminar) | 2026-12-12 |
+| [0014](0014-capacidad-en-la-compuerta.md) | Señal S9 «capacidad» en la compuerta: lo asignado frente al patrimonio en RUES pide segunda firma antes de girar | Aceptada | 2026-12-12 |
 | [0017](0017-pnpm.md) | pnpm como gestor de paquetes, con web/ y video/ como proyectos independientes | Aceptada | 2026-12-12 |
 | [0018](0018-fngrd-sismo-se-audita-por-transferencias.md) | La plata del FNGRD para el sismo se audita por transferencias, no por contratos | Aceptada | 2026-12-12 |
 

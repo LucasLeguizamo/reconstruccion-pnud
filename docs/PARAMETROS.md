@@ -178,6 +178,7 @@ Score de riesgo 0–100 = suma de señales. Se calcula al **validar** el proveed
 | S6 — Concentración: tendría > 30 % del rubro | 10 | libro |
 | S7 — Matrícula mercantil no renovada / cancelada | 40 | RUES |
 | S8 — Sanciones SECOP, responsable fiscal o antecedentes disciplinarios | 100 | Croma: `secop/profile`, `contraloria/fiscal-records`, `procuraduria/disciplinary-records` |
+| S9 — Capacidad: lo asignado al proveedor en la emergencia, con la asignación nueva, > 10× su patrimonio (ALERTA) o > 50× (ALTA) | 20 / 40 | RUES vía Croma (`croma_cache`, estados financieros) + libro |
 
 | Score | Decisión |
 |---|---|
@@ -191,6 +192,14 @@ Score de riesgo 0–100 = suma de señales. Se calcula al **validar** el proveed
 - S7: dispara si la matrícula no está `ACTIVA`, tiene fecha de cancelación, o su `last_renewed_year` es menor que el año exigible. Año exigible: la renovación vence el **31 de marzo** (Código de Comercio art. 33; fecha legal, no un parámetro): hasta esa fecha basta la renovación del año anterior. Un NIT sin matrícula en RUES también dispara S7.
 - S3 y S8: de `secop/profile` (contratos firmados; multas y sanciones SECOP). Contraloría y Procuraduría no se consultan todavía.
 - S2, S4, S5, S6 quedan «no evaluada» al validar (0 puntos y el motivo en la señal): S4 y S6 dependen de la asignación; S2 necesita la tabla CIIU → rubro; S5 sale de `09_s5_vinculos`.
+
+**S9 capacidad, al asignar** (`capacidad()` en `web/lib/compuerta.ts`; decisión en [ADR 0014](adr/0014-capacidad-en-la-compuerta.md); base legal en NORMATIVA §7.6 X4):
+
+- Razón = (Σ asignado − liberado al mismo NIT en la emergencia + monto de la asignación nueva) / patrimonio (`equity`) del último estado financiero de RUES, el del mayor año. Ese año es el de **renovación** y reporta el año fiscal anterior: el detalle dice los dos.
+- Umbrales y puntos: **los mismos de A17/A27** de §21, sin duplicar números. Razón > `aud_capacidad_multiplo` (10) → ALERTA con `aud_puntos_A17` (20); > `aud_capacidad_multiplo_grave` (50) → ALTA con `aud_puntos_A27` (40). Calibrados con los 15 mayores contratistas de la crisis (AUDITORIA_CRISIS.md); el caso de referencia es la Fundación Prosperidad y Futuro del Pacífico: $10.100 M con $89 M de patrimonio, 113×. Cambiarlos en una emergencia mueve la compuerta y no la auditoría, que lee `emergencia_id = 'auditoria'`; aflojan si suben y bajan los puntos (§16, ya listados).
+- Efecto: si dispara, la asignación exige `aprobaciones_proveedor_alerta` (2) firmas distintas, como un proveedor `VALIDADO_CON_ALERTA`; sin ellas se rechaza con regla `S9` (RECHAZO en el libro y alerta `S9`). **Nunca rechaza por sí sola ni cambia el estado guardado del proveedor**: NORMATIVA §7.6 propone ALERTA y segunda firma, y §7.8 reserva el bloqueo a lo que la ley prohíbe. Los puntos se registran como severidad de la señal; no se suman al score de validación.
+- Sin patrimonio en `croma_cache` (o patrimonio ≤ 0) no dispara: queda «sin dato» con 0 puntos. La compuerta no llama a Croma al asignar; validar el proveedor trae RUES.
+- Toda evaluación de S9 (también las que no disparan y las rechazadas por falta de firma) queda en `proveedor_senales` con `evaluacion_id` = id del pedido. `13_integridad_libro` (I5) exige las firmas a toda `ASIGNACION` con S9 disparada y no cuenta S9 como evaluación del proveedor.
 
 ### Inscripción tardía
 
@@ -671,8 +680,8 @@ Puntaje de auditoría de **cada** contrato de `contratos_observados` (no solo la
 | `aud_adicion_max` | 0.50 (Ley 80 art. 40 par.) |
 | `aud_monto_percentil` | 0.95 |
 | `aud_matricula_min_dias` | 90 (mismo valor que `s1_dias` de §5, medido a la fecha de firma) |
-| `aud_capacidad_multiplo` | 10 (adjudicado en la crisis frente al patrimonio; calibración preliminar con los 15 mayores contratistas) |
-| `aud_capacidad_multiplo_grave` | 50 |
+| `aud_capacidad_multiplo` | 10 (adjudicado en la crisis frente al patrimonio; calibración preliminar con los 15 mayores contratistas). También es el umbral de ALERTA de S9 en la compuerta (§5), con `aud_puntos_A17` |
+| `aud_capacidad_multiplo_grave` | 50 (también el umbral ALTA de S9 en la compuerta, §5, con `aud_puntos_A27`) |
 | `aud_experiencia_multiplo` | 10 (con 5, el valor de `s4_multiplo` de la compuerta, disparaba en el 69 % de los 15 mayores; entre 8,5 y 41,6 hay un salto natural) |
 | `aud_experiencia_min_anios` | 1 (años en SECOP desde el primer contrato hasta el decreto) |
 | `aud_nomina_salto_min` | 10 (veces el promedio mensual previo de contratos de servicios por urgencia de la entidad; A30) |

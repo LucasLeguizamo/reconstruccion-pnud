@@ -20,6 +20,9 @@ export type Prm = {
   fracc_ventana_dias: number; aprobaciones_fraccionamiento: number;
   // Resolver una alerta que retiene un pago (ADR 0007).
   aprobaciones_resolver_alerta: number;
+  // S9 capacidad (PARAMETROS §5, ADR 0014): mismas claves que A17/A27 de la auditoría (§21), para no duplicar números.
+  // Lo asignado al proveedor en la emergencia (con esta asignación) > multiplo × patrimonio en RUES → segunda firma.
+  aud_capacidad_multiplo: number; aud_capacidad_multiplo_grave: number; aud_puntos_A17: number; aud_puntos_A27: number;
   rubro_reserva: string;
 };
 
@@ -31,6 +34,18 @@ export type Proveedor = {
   nit: string;
   estado: "PENDIENTE" | "VALIDADO" | "VALIDADO_CON_ALERTA" | "NO_VALIDADO";
   fecha_inscripcion: string; // YYYY-MM-DD
+  // Patrimonio del último estado financiero en RUES (croma_cache, rues/entity-by-nit). Lo pone libro.ts; null o
+  // ausente = sin dato: S9 no dispara y queda «sin dato» (no se inventa).
+  patrimonio?: Patrimonio | null;
+};
+
+// `anio_renovacion` es el año que trae RUES: el de la renovación, que reporta el año fiscal anterior.
+export type Patrimonio = { valor: number; anio_renovacion: number; as_of: string | null };
+
+// Señal S9 «capacidad» de una asignación (PARAMETROS §5). Va a proveedor_senales con evaluacion_id = id del pedido.
+export type SenalCapacidad = {
+  codigo: "S9"; nit: string; evaluada: boolean; disparada: boolean; nivel: "" | "ALERTA" | "ALTA"; puntos: number;
+  acumulado: number; razon: number; umbral: number; valor: string; umbral_txt: string; as_of: string | null; detalle: string;
 };
 
 // Una asignación y lo que ya colgó de ella. `monto` es lo asignado menos lo liberado. `fecha` (YYYY-MM-DD) del evento
@@ -120,7 +135,7 @@ export type Alerta = {
   detalle: string; evidencia?: string; id?: string; estado?: AlertaGuardada["estado"]; resuelta_por?: string;
 };
 
-export type Decision = { aceptado: boolean; regla: string; motivo: string; eventos: Evento[]; alertas?: Alerta[] };
+export type Decision = { aceptado: boolean; regla: string; motivo: string; eventos: Evento[]; alertas?: Alerta[]; senales?: SenalCapacidad[] };
 
 export const tope = (e: Pick<Estado, "total" | "pesos">, rubro: string) =>
   Math.floor((e.total * (e.pesos[rubro] ?? 0)) / PPM);
@@ -147,7 +162,34 @@ const dias = (desde: string, hasta: string) => (Date.parse(hasta) - Date.parse(d
 const firmas = (usuario: string, aprobaciones: string[] = []) => new Set([usuario, ...aprobaciones]).size;
 
 // Reglas cuyo rechazo se resuelve con otra firma: la UI abre el modal del aprobador y reenvía el mismo pedido.
-export const pideFirma = (regla: string) => regla === "FIRMAS" || regla === "D5";
+export const pideFirma = (regla: string) => regla === "FIRMAS" || regla === "D5" || regla === "S9";
+
+const nVeces = (x: number) => x.toLocaleString("es-CO", { maximumFractionDigits: 1 });
+
+// S9 capacidad (PARAMETROS §5, NORMATIVA §7.6 X4): lo asignado al NIT en la emergencia (asignado − liberado) más esta
+// asignación, frente al patrimonio del último estado financiero en RUES. > aud_capacidad_multiplo: ALERTA
+// (aud_puntos_A17); > aud_capacidad_multiplo_grave: ALTA (aud_puntos_A27). Sin patrimonio (o ≤ 0) no dispara: «sin dato».
+// Dice cuántas veces el patrimonio es lo asignado, no que el proveedor no pueda cumplir (NORMATIVA §7.8).
+export function capacidad(e: Estado, nit: string, monto: number, pat: Patrimonio | null | undefined): SenalCapacidad {
+  const previo = Object.values(e.asignaciones).filter((a) => a.proveedor_nit === nit && a.monto > 0).reduce((x, a) => x + a.monto, 0);
+  const acumulado = previo + monto;
+  const base = { codigo: "S9" as const, nit, acumulado, as_of: pat?.as_of ?? null };
+  const suma = `${cop(previo)} ya asignados en la emergencia + ${cop(monto)} de esta asignación = ${cop(acumulado)}`;
+  if (!pat || !(pat.valor > 0))
+    return { ...base, evaluada: false, disparada: false, nivel: "", puntos: 0, razon: 0, umbral: e.prm.aud_capacidad_multiplo,
+      valor: "sin dato", umbral_txt: `> ${nVeces(e.prm.aud_capacidad_multiplo)} × patrimonio`,
+      detalle: `Sin dato: ${pat ? `RUES reporta patrimonio ${cop(pat.valor)} (renovación ${pat.anio_renovacion}), no se puede dividir`
+        : "RUES no trae estados financieros para este NIT en croma_cache"}; ${suma}. S9 no dispara` };
+  const razon = acumulado / pat.valor;
+  const alta = razon > e.prm.aud_capacidad_multiplo_grave, alerta = razon > e.prm.aud_capacidad_multiplo;
+  const umbral = alta ? e.prm.aud_capacidad_multiplo_grave : e.prm.aud_capacidad_multiplo;
+  const puntos = alta ? e.prm.aud_puntos_A27 : alerta ? e.prm.aud_puntos_A17 : 0;
+  return { ...base, evaluada: true, disparada: alerta, nivel: alta ? "ALTA" : alerta ? "ALERTA" : "", puntos, razon, umbral,
+    valor: `${nVeces(razon)} × patrimonio`, umbral_txt: `> ${nVeces(umbral)} × patrimonio`,
+    detalle: `${alerta ? `Dispara (${alta ? "ALTA" : "ALERTA"}, +${puntos} puntos)` : "No dispara"}: ${suma} = ${nVeces(razon)} veces el ` +
+      `patrimonio de ${cop(pat.valor)} en RUES (renovación ${pat.anio_renovacion}, año fiscal ${pat.anio_renovacion - 1}); ` +
+      `umbral ${nVeces(umbral)} veces (${alta ? "aud_capacidad_multiplo_grave" : "aud_capacidad_multiplo"})` };
+}
 
 export function evaluar(e: Estado, s: Solicitud): Decision {
   if ("monto" in s && (!Number.isSafeInteger(s.monto) || s.monto <= 0)) return rechazo(s, "MONTO", `monto inválido: ${s.monto}`);
@@ -213,6 +255,13 @@ function asignar(e: Estado, s: Extract<Solicitud, { tipo: "ASIGNACION" }>): Deci
     && dias(a.fecha, e.hoy) < e.prm.fracc_ventana_dias);
   const previo = ventana.reduce((x, a) => x + a.monto, 0);
   const fracc = previo + s.monto > max;
+  // S9 capacidad: lo asignado al NIT en toda la emergencia frente a su patrimonio en RUES. Por encima del umbral la
+  // asignación queda como la de un proveedor VALIDADO_CON_ALERTA: segunda firma. Nunca rechaza por sí sola (ADR 0014).
+  const s9 = capacidad(e, p.nit, s.monto, p.patrimonio);
+  const senales = [s9];
+  const alertas: Alerta[] = s9.disparada ? [{ regla: "S9", nivel: "ALERTA", entidad_tipo: "ASIGNACION", entidad_id: s.id, valor: s9.razon,
+    umbral: s9.umbral, unidad: "x patrimonio", detalle: `NIT ${p.nit}, ${s.rubro}: ${s9.detalle}. Exige ${e.prm.aprobaciones_proveedor_alerta} firmas distintas`,
+    evidencia: JSON.stringify({ croma_endpoint: "rues/entity-by-nit", as_of: s9.as_of, acumulado: s9.acumulado, nivel: s9.nivel, puntos: s9.puntos }) }] : [];
 
   // Firmas: el usuario cuenta como una; se exige la mayor de las reglas que apliquen (misma lógica que la invariante I5).
   const hay = firmas(s.usuario, s.aprobaciones);
@@ -223,12 +272,13 @@ function asignar(e: Estado, s: Extract<Solicitud, { tipo: "ASIGNACION" }>): Deci
     [p.estado === "VALIDADO_CON_ALERTA" ? e.prm.aprobaciones_proveedor_alerta : 1, "proveedor validado con alerta", "FIRMAS"],
     [fracc ? e.prm.aprobaciones_fraccionamiento : 1, `posible fraccionamiento (D5): ${ventana.length} asignación(es) a ${p.nit} en ${s.rubro} ` +
       `en los últimos ${e.prm.fracc_ventana_dias} días suman ${cop(previo)}; con esta, ${cop(previo + s.monto)} > máximo por asignación ${cop(max)}`, "D5"],
+    [s9.disparada ? e.prm.aprobaciones_proveedor_alerta : 1, `capacidad (S9): ${s9.detalle}`, "S9"],
   ];
   const faltan = exigencias.filter(([n]) => hay < n);
   if (faltan.length) {
     const requeridas = Math.max(...faltan.map(([n]) => n));
-    return rechazo(s, faltan.every((x) => x[2] === "D5") ? "D5" : "FIRMAS",
-      `${faltan.map(([, por]) => por).join("; ")}: exige ${requeridas} firmas distintas, hay ${hay}`);
+    return { ...rechazo(s, faltan.every((x) => x[2] === faltan[0][2]) ? faltan[0][2] : "FIRMAS",
+      `${faltan.map(([, por]) => por).join("; ")}: exige ${requeridas} firmas distintas, hay ${hay}`, {}, alertas.length ? alertas : undefined), senales };
   }
 
   return {
@@ -236,6 +286,7 @@ function asignar(e: Estado, s: Extract<Solicitud, { tipo: "ASIGNACION" }>): Deci
     eventos: [{ id: s.id, tipo: "ASIGNACION", rubro: s.rubro, monto: s.monto, usuario: s.usuario, motivo: s.motivo,
       actor_id: s.actor_id, proveedor_nit: p.nit, asignacion_id: s.id, municipio_dane: s.municipio_dane,
       item_catalogo: s.item_catalogo, cantidad: s.cantidad, aprobaciones: s.aprobaciones ?? [] }],
+    alertas: alertas.length ? alertas : undefined, senales,
   };
 }
 
