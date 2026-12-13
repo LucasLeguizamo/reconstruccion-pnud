@@ -93,7 +93,8 @@ El universo de cada regla son los contratos de su período. Las reglas que usan 
 | A22 sin historial en SECOP (< 1 año; Croma o datos abiertos, ADR 0015) | CONTRATISTA | 79 | 79 | 79 (5 de Croma, 74 de datos abiertos) |
 | A27 capacidad grave (> 50 × patrimonio) | CONTRATISTA | 3 | 3 | 3 |
 | A28 insolvencia activa (Ley 1116, indicador) | CONTRATISTA | 2 | 2 | 2 (5 puntos) |
-| A29 publicidad por entidad (`db/queries/36`) | PRINCIPIO | 4 entidades | — | — |
+| A29 publicidad por entidad: procesos sin contrato publicado (`db/queries/36`, ADR 0016) | PRINCIPIO | 2 de 9 entidades (FNGRD 99,7 %, Fiduprevisora 100 %) | — | — |
+| A23 proceso sin contrato publicado, por proceso (`db/queries/43`, ADR 0016) | PRINCIPIO | 378 procesos, $1,25 billones de precio base | — | — |
 | A30 urgencia usada para nómina de servicios, por entidad (`db/queries/37`) | PRINCIPIO | 2 entidades | — | — |
 
 **A14, precio unitario, por línea de compra (ADR 0015, `db/queries/41`, tabla `hallazgos_precio`).** De las 87 órdenes de la TVEC desde el 10 de agosto, 15 líneas nombran un producto del Acuerdo Marco de Ayudas Humanitarias 2026 y 11 se pueden evaluar (las otras no tienen departamento). Tres superan el umbral de retención, y las tres son café:
@@ -109,7 +110,6 @@ La referencia ajustada es el mínimo regional del AMP × (1 + distribución máx
 Reglas reservadas en 0, por falta de fuente:
 
 - A20: investigación abierta.
-- A23: contrato no publicado.
 - A24: art. 66 sin FNGRD.
 - A25: adición sin justificación.
 - A26: envío a la Contraloría.
@@ -164,10 +164,12 @@ Ninguno es prueba de un incumplimiento: son los casos que los datos públicos po
 4. **Secretaría de Gestión del Riesgo de Cali**, hallazgo por entidad (A30).
    - Pasó de 0,5 contratos de prestación de servicios por urgencia al mes a 270 en noviembre de 2026: 405 en la crisis, 394 con personas naturales.
    - La urgencia es para conjurar la crisis, no para la nómina de la entidad. Antes de ADR 0013 esto aparecía disperso en 405 contratos MEDIO por A19.
-5. **Fiduprevisora (FNGRD)**, hallazgo por entidad (A29).
-   - Tiene 1.011 contratos del régimen especial en SECOP II: 978 sin fecha de firma, ninguno del sismo, el último firmado el 1-jul-2026.
-   - El fondo que debía contratar la respuesta con el régimen del art. 66 no aparece contratando para el sismo.
-   - Ese régimen también está obligado a publicar (Ley 1150 art. 13 inc. 2, mod. Ley 2195 art. 53).
+5. **FNGRD y Fiduprevisora**, razón para revisar por entidad (A29) y por proceso (A23).
+   - El FNGRD publica procesos: 355 en la crisis. De los 333 que llevan 30 días, 332 no tienen contrato electrónico en SECOP II ($1,02 billones de precio base). La cuenta de contratación derivada de Fiduprevisora: 17 de 17.
+   - La brecha es de siempre: antes de la crisis, el FNGRD tampoco tenía contrato en 1.497 de 1.497 procesos.
+   - Casi nada es del sismo. 1 proceso nombra el sismo; la plata del sismo va por transferencias (ADR 0018). Muchos son órdenes de 2017 a 2025 publicadas ahora: 245 de los 332 traen referencia vieja.
+   - Una muestra de Croma de 153 créditos no encontró el contrato fuera de `jbjy-vk9h`. Puede estar como documento del proceso (HISTORICO §12).
+   - El régimen del art. 66 también está obligado a publicar (Ley 1150 art. 13 inc. 2, mod. Ley 2195 art. 53).
 
 Skyline (score 25) baja de ALTO a MEDIO: compartir representante legal con MT5 y con un consorcio no es una inhabilidad. Solo pesaría como incumplimiento si los vinculados coincidieran en un mismo proceso (NORMATIVA §7.6, X3).
 
@@ -186,7 +188,7 @@ Otros casos reales:
 - **Línea base.** Es la misma población de urgencia manifiesta (in-sample). Los cortes de A9 y A10 vienen de `v_linea_base_unspsc` PRE_CRISIS.
 - **RUES.** El año de los estados financieros es el de la renovación y reporta el año fiscal anterior. Uniones temporales y consorcios no tienen matrícula (Ley 80 art. 7).
 - **Supuestos de puntos.** Los puntos son una calibración preliminar (PARAMETROS §21). Los umbrales de contratista se calibraron con 15 casos.
-- **A29 por entidad.** Casanare, Valle y Cali también aparecen en A29, pero podrían estar fuera del ámbito del sismo. El hallazgo fuerte es el de Fiduprevisora.
+- **A29 y A23 miden procesos contra contratos** (ADR 0016). Las transferencias se cuentan aparte, y un proceso con menos de 30 días publicado no cuenta. Las entidades territoriales del SNGRD, la UNGRD y el Fondo Milagro cumplen. El precio base del FNGRD trae valores absurdos, así que las sumas sirven para ordenar.
 
 ## 8. Gasto de Croma
 

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Reconstruye el historico (docs/HISTORICO.md): relee SECOP (urgencia manifiesta) y la TVEC, y publica los precios
 # unitarios de la TVEC en precios_referencia (fuente 'TVEC'). 0 creditos de Croma: todo es datos abiertos.
-# Idempotente: las tres tablas son ReplacingMergeTree por su clave natural (reingestar no duplica).
+# Idempotente: las tablas son ReplacingMergeTree por su clave natural (reingestar no duplica).
 # Uso: db/historico.sh [base]      (aplicar antes db/schema.sql)
 set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -10,6 +10,7 @@ set -a; . "${ENV_FILE:-$ROOT/.env}"; set +a
 ch() { curl -sS --fail-with-body --max-time 300 --config <(printf 'user = "%s:%s"\n' "$CLICKHOUSE_USER" "$CLICKHOUSE_PASSWORD") \
   "$CLICKHOUSE_URL/?database=$DB&async_insert=0" --data-binary "$1"; }
 "$ROOT/db/ingesta_secop.sh" "$DB"
+"$ROOT/db/ingesta_procesos_secop.sh" "$DB"
 "$ROOT/db/ingesta_tvec.sh" "$DB"
 "$ROOT/db/ingesta_fngrd.sh" "$DB"
 # Lineas de la TVEC reconocidas por precio_item_regla -> precios_referencia. fuente_id = TVEC:orden:linea.

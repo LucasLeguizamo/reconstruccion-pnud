@@ -24,8 +24,8 @@ echo "== 0. base limpia"
 DB=default ch "DROP DATABASE IF EXISTS $T" >/dev/null
 "$ROOT/db/apply.sh" "$T" || exit 1
 "$ROOT/db/apply.sh" "$T" || exit 1   # idempotencia
-check "schema idempotente: 291 parametros, sin duplicar" "$(ch "SELECT count() FROM parametros")" "291"
-check "50 objetos (49 tablas y vistas + MV)" "$(ch "SELECT count() FROM system.tables WHERE database='$T'")" "50"
+check "schema idempotente: 302 parametros, sin duplicar" "$(ch "SELECT count() FROM parametros")" "302"
+check "52 objetos (51 tablas y vistas + MV)" "$(ch "SELECT count() FROM system.tables WHERE database='$T'")" "52"
 "$ROOT/db/apply.sh" "$T" "$ROOT/db/test/escenario.sql" || exit 1
 
 echo "== 1. cuadre"
@@ -241,6 +241,30 @@ ch "INSERT INTO contratos_observados (id_contrato,nit_entidad,entidad,departamen
 check "22 cuenta un contrato del SNGRD que nombra el sismo (el 0 de la base real no es un cero de construccion)" "$(qs 22_fngrd_sismo "toString(sumIf(contratos_sngrd_sismo_secop, territorio_o_total = 'TOTAL'))")" "1"
 check "v_contratos: rubro sugerido por UNSPSC (56 -> ALB, 80 -> OTRO)" "$(ch "SELECT arrayStringConcat(groupArray(rubro_sugerido),',') FROM (SELECT rubro_sugerido FROM v_contratos WHERE id_contrato IN ('k1','k4') ORDER BY id_contrato)")" "ALB,OTRO"
 
+echo "== 9c. regimen especial del sismo fuera del SNGRD y procesos contra contratos (ADR 0016)"
+ch "INSERT INTO contratos_observados (id_contrato,proceso_de_compra,nit_entidad,entidad,departamento,ciudad,estado_contrato,tipo_de_contrato,justificacion,modalidad,unspsc,objeto,fecha_firma,persona_natural,proveedor_id,proveedor,valor)
+  VALUES ('r3','','890801052','GOBERNACION DE CALDAS','Caldas','Manizales','Activo','Otro','Regla aplicable','Contratación régimen especial','72141100','Remocion de escombros por el sismo','2026-09-01',0,'N3','Prov 3',500000000),
+  ('r4','','890801052','GOBERNACION DE CALDAS','Caldas','Manizales','Activo','Otro','Decreto 092 de 2017','Contratación régimen especial','93131600','Convenio con fundacion para damnificados del sismo','2026-09-01',0,'N4','Fundacion 4',500000000),
+  ('r5','','800231235','E.S.E HOSPITAL UNIVERSITARIO SAN JORGE DE PEREIRA','Risaralda','Pereira','Activo','Otro','Regla aplicable','Contratación régimen especial','85101500','Atencion de heridos del sismo','2026-09-01',0,'N5','Prov 5',500000000),
+  ('r6','CO1.BDOS.6','830054060','PATRIMONIO AUTONOMO FONDO MILAGRO','Distrito Capital de Bogota','Bogota','Activo','Otro','Regla aplicable','Contratación régimen especial','72141100','Convenio de vivienda','2026-11-25',0,'N6','Prov 6',0),
+  ('c-p3','CO1.BDOS.P3','900978341','FONDO NACIONAL DE GESTION DEL RIESGO DE DESASTRES','Distrito Capital de Bogota','Bogota','Activo','Otro','Regla aplicable','Contratación régimen especial','78101800','Transporte de ayudas','2026-09-05',0,'N7','Prov 7',100)" >/dev/null
+check "regimen: gobernacion del ambito con objeto del sismo = art. 66; con Decreto 092 (ESAL) y una ESE = regimen propio; Fondo Milagro (DL 1379) = regimen propio" "$(ch "SELECT arrayStringConcat(groupArray(regimen),',') FROM (SELECT regimen FROM v_contratos_std WHERE id_contrato IN ('r3','r4','r5','r6') ORDER BY id_contrato)")" "ESPECIAL_DESASTRE,ESPECIAL_PROPIO,ESPECIAL_PROPIO,ESPECIAL_PROPIO"
+PRI="INSERT INTO procesos_observados (id_proceso,id_portafolio,referencia,nit_entidad,entidad,unidad_contratacion,descripcion,fecha_publicacion,precio_base,modalidad,justificacion,estado_procedimiento,url) VALUES"
+ch "$PRI ('p1','CO1.BDOS.P1','R1','900978341','FNGRD','Unidad De Contratacion','Transferencia de recursos por parte del FNGRD al Fondo Nacional de Vivienda por el Frente Frio','2026-09-01',1000,'Contratación régimen especial','Regla aplicable','Publicado','u1'),
+  ('p2','CO1.BDOS.P2','R2','900978341','FNGRD','Unidad De Contratacion','Suministro de kits por el sismo','2026-09-01',200,'Contratación régimen especial','Regla aplicable','Publicado','u2'),
+  ('p3','CO1.BDOS.P3','R3','900978341','FNGRD','Unidad De Contratacion','Transporte de ayudas','2026-09-01',100,'Contratación régimen especial','Regla aplicable','Seleccionado','u3'),
+  ('p4','CO1.BDOS.P4','R4','900978341','FNGRD','Unidad De Contratacion','Carrotanques','2024-03-01',50,'Contratación régimen especial','Regla aplicable','Publicado','u4'),
+  ('p5','CO1.BDOS.P5','R5','860525148','FIDUPREVISORA','FOMAG','Servicios de salud del magisterio','2026-09-01',900,'Contratación régimen especial','Regla aplicable','Publicado','u5'),
+  ('p6','CO1.BDOS.P6','R6','900978341','FNGRD','Unidad De Contratacion','Consulta de mercado','2026-09-01',0,'Solicitud de información a los Proveedores','','Publicado','u6'),
+  ('p7','CO1.BDOS.P7','R7','900978341','FNGRD','Unidad De Contratacion','Obra cancelada','2026-09-01',70,'Contratación régimen especial','Regla aplicable','Cancelado','u7'),
+  ('p8','CO1.BDOS.P8','R8','900978341','FNGRD','Unidad De Contratacion','Aunar esfuerzos con el municipio para la respuesta','2026-09-01',300,'Contratación régimen especial','Regla aplicable','Publicado','u8'),
+  ('p9','CO1.BDOS.6','R9','830054060','PATRIMONIO AUTONOMO FONDO MILAGRO','Unidad de Contratacion Fondo Milagro','Demolicion de edificio','2026-09-01',40,'Contratación régimen especial','Regla aplicable','Seleccionado','u9')" async_insert=0 >/dev/null
+check "v_procesos_std: clase y ambito (p1 transferencia, p2 compra, p5 FOMAG ajeno, p6 no contractual, p8 convenio, p9 ejecutora del sismo)" "$(ch "SELECT arrayStringConcat(groupArray(concat(id_proceso,':',ambito_proceso,':',clase_gasto,':',relacion_sismo)),',') FROM (SELECT * FROM v_procesos_std WHERE id_proceso IN ('p1','p2','p5','p6','p8','p9') ORDER BY id_proceso)")" "p1:SNGRD:TRANSFERENCIA:OTRA_EMERGENCIA,p2:SNGRD:COMPRA:SISMO,p5:AJENO:COMPRA:SIN_MENCION,p6:SNGRD:NO_CONTRACTUAL:SIN_MENCION,p8:SNGRD:CONVENIO:SIN_MENCION,p9:FONDO_SISMO:COMPRA:FONDO_SISMO"
+check "v_procesos_std: cruce por id_portafolio (p3 y p9 con contrato; p7 cancelado no espera contrato)" "$(ch "SELECT arrayStringConcat(groupArray(concat(id_proceso,':',toString(contratos),':',toString(sin_contrato))),',') FROM (SELECT * FROM v_procesos_std WHERE id_proceso IN ('p2','p3','p7','p9') ORDER BY id_proceso)")" "p2:0:1,p3:1:0,p7:0:0,p9:1:0"
+check "43 A23 por proceso: solo p2 y p8 (crisis, esperan contrato, vencidos, sin contrato); fuera la transferencia, FOMAG, la solicitud y el cancelado" "$(qs 43_procesos_sin_contrato "arrayStringConcat(arraySort(groupArray(id_proceso)),',')")" "p2,p8"
+check "36 A29 FNGRD: 2 de 3 vencidos sin contrato (66,7 % > 50 %), linea base 1 de 1, transferencia aparte" "$(qs 36_publicidad_entidades "arrayStringConcat(groupArray(concat(nit_entidad,':',toString(vencidos),':',toString(n_sin_contrato),':',ifNull(toString(tasa_crisis),'-'),':',ifNull(toString(tasa_pre),'-'),':',toString(transferencias),':',toString(cumple))),',')")" "900978341:3:2:0.6667:1:1:0,830054060:1:0:0:-:0:1"
+check "36 A29 dice razon para revisar y no usa la palabra irregular" "$(qs 36_publicidad_entidades "countIf(condicion LIKE 'Razon para revisar%' AND positionCaseInsensitive(condicion, 'irregular') = 0)")" "1"
+
 echo "== 10. PARAMETROS.md <-> semilla de parametros (version 1, '*')"
 MD=$(mktemp); SEED=$(mktemp)
 if [[ -n "${PARAMETROS_MD:-}" ]]; then cp "$PARAMETROS_MD" "$MD"
@@ -263,7 +287,7 @@ check "dentro del override gana la ultima version vigente a la fecha" "$(pv prio
 ch "$PI ('*','umbral_alerta',0.90,2,'2026-05-01 00:00:00','u','global posterior al override')" async_insert=0 >/dev/null
 check "un global MAS NUEVO no tapa el override de la emergencia (el bug de C1-C4)" "$(pv prio '2026-05-15 00:00:00') / $(pv otra '2026-05-15 00:00:00')" "0.5 emergencia v1 / 0.9 global v2"
 check "una version con vigente_desde futuro no se ve antes de su fecha" "$(pv otra '2026-04-30 00:00:00')" "0.8 global v1"
-check "solo claves de la emergencia + globales: 291 claves" "$(ch "SELECT count() FROM parametros_vigentes(emergencia_id='prio', a_fecha=now64(3))")" "291"
+check "solo claves de la emergencia + globales: 302 claves" "$(ch "SELECT count() FROM parametros_vigentes(emergencia_id='prio', a_fecha=now64(3))")" "302"
 ch "$PI ('observacion','oc_fracc_min_contratos',4,2,'2026-01-01 00:00:00','u','override: C1 ahora exige 4 contratos')" async_insert=0 >/dev/null
 check "C1 respeta el override de la emergencia 'observacion' (k3 ya no completa 4 contratos)" "$(ag C1)" ""
 
