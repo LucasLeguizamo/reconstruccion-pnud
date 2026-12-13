@@ -10,9 +10,10 @@ try {
 const nextConfig: NextConfig = {
   cacheComponents: true,
   partialPrefetching: true,
-  // La API pública lee las consultas de ../db/queries del disco: entran en el trazado del despliegue.
+  // La API pública, /cuadre, /auditoria y /proveedores leen las consultas de ../db/queries del disco: entran en el
+  // trazado de toda función (en Vercel no hay otro disco que el del paquete).
   outputFileTracingRoot: join(import.meta.dirname, ".."),
-  outputFileTracingIncludes: { "/api/v1/**": ["../db/queries/*.sql"] },
+  outputFileTracingIncludes: { "/**": ["../db/queries/*.sql"] },
   // Lectura pública: CORS abierto solo para GET (también cubre el OPTIONS automático de Next).
   async headers() {
     const cors = [

@@ -1,6 +1,6 @@
 # ADR-0027: La compuerta escribe desde una sola instancia; el lock distribuido queda como camino de subida
 
-**Estado**: Aceptada
+**Estado**: Reemplazada por [0031](0031-compuerta-en-varias-instancias.md) en la instancia única (`instanciaUnica()` ya no existe: la compuerta escribe desde varias instancias con un turno en ClickHouse y el reverso del punto 4.1)
 **Fecha**: 2026-12-13
 **Relacionadas**: [SPEC.md](../SPEC.md) §5 (riesgo conocido) · [AGENTES.md](../AGENTES.md) (despliegue con Eve) · [0006](0006-ciclo-de-pago-en-la-compuerta.md) · [0026](0026-historial-secop-en-la-compuerta.md) · [PARAMETROS.md](../PARAMETROS.md) §2
 

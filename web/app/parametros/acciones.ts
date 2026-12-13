@@ -50,7 +50,7 @@ export async function cambiarParametros(_: Resultado, f: FormData): Promise<Resu
   const existe = await c.query({ query: "SELECT 1 FROM emergencias FINAL WHERE id = {e:String}", query_params: { e }, format: "JSONEachRow" });
   if (!(await existe.json()).length && e !== OBSERVACION) return { aceptado: false, regla: "P1", motivo: `la emergencia ${e} no existe` };
   type Veredicto = { ok: true; filas: { clave: string; valor_num: number; version: number }[]; firma: string } | { ok: false; r: NonNullable<Resultado> };
-  const r: Veredicto = await enCola(`parametros:${e}`, async (): Promise<Veredicto> => {
+  const r: Veredicto = await enCola(`parametros:${e}`, async (turno): Promise<Veredicto> => {
     const rs = await c.query({ query: VIGENTES, query_params: { e }, format: "JSONEachRow", clickhouse_settings: FUERTE });
     const vigentes = await rs.json<Vigente & { ahora: string }>();
     const res = validarCambios(vigentes, cambios, motivo);
@@ -102,6 +102,7 @@ export async function cambiarParametros(_: Resultado, f: FormData): Promise<Resu
       if (!tieneRol(a.roles, ACCION_ROL.segunda_firma, e)) return r1(`${a.id} no tiene rol ${ACCION_ROL.segunda_firma} en ${e}`, { roles: a.roles });
       firma = a.id;
     }
+    turno.exigir(); // con el turno vencido otra instancia puede estar versionando las mismas claves (ADR 0031)
     await c.insert({
       table: "parametros",
       format: "JSONEachRow",
@@ -111,7 +112,7 @@ export async function cambiarParametros(_: Resultado, f: FormData): Promise<Resu
       })),
     });
     return { ok: true, filas: res.filas, firma };
-  });
+  }, c);
 
   refresh();
   if (!r.ok) return r.r;

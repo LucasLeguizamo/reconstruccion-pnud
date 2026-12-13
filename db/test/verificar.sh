@@ -25,7 +25,7 @@ DB=default ch "DROP DATABASE IF EXISTS $T" >/dev/null
 "$ROOT/db/apply.sh" "$T" || exit 1
 "$ROOT/db/apply.sh" "$T" || exit 1   # idempotencia
 check "schema idempotente: 332 parametros, sin duplicar" "$(ch "SELECT count() FROM parametros")" "332"
-check "64 objetos (63 tablas y vistas + MV)" "$(ch "SELECT count() FROM system.tables WHERE database='$T'")" "64"
+check "65 objetos (64 tablas y vistas + MV)" "$(ch "SELECT count() FROM system.tables WHERE database='$T'")" "65"
 "$ROOT/db/apply.sh" "$T" "$ROOT/db/test/escenario.sql" || exit 1
 
 echo "== 1. cuadre"
@@ -113,6 +113,20 @@ ch "INSERT INTO eventos_libro (id,emergencia_id,rubro,tipo,monto,ts,usuario,moti
 check "asignacion previa a la caida del proveedor no rompe I4b" "$(qs 13_integridad_libro "toString(anyIf(ok, invariante='I4b'))" emergencia_id=i4b)" "1"
 ch "INSERT INTO eventos_libro (id,emergencia_id,rubro,tipo,monto,ts,usuario,motivo,proveedor_nit,asignacion_id) VALUES ('i4b-a2','i4b','ALB','ASIGNACION',10,'2026-07-01 10:00:00','u','asignada ya NO_VALIDADO','800','i4b-a2')" async_insert=0 >/dev/null
 check "asignacion con el proveedor ya NO_VALIDADO rompe I4b" "$(qs 13_integridad_libro "anyIf(concat(toString(valor),' ',toString(ok)), invariante='I4b')" emergencia_id=i4b)" "1 0"
+
+echo "== 7a. concurrencia entre instancias (ADR 0031): la asignacion revertida no rompe I1, la que la pisa si"
+# Tope A = 100. cc-a1 (60) y cc-a2 (60) pasaron a la vez en dos instancias; cc-a2 vio el exceso y se revirtio con
+# LIBERACION CONCURRENCIA + RECHAZO. cc-a3 (50) es una asignacion posterior que si pasa el tope: I1 la sigue viendo.
+ch "INSERT INTO eventos_libro (id,emergencia_id,rubro,tipo,monto,ts,usuario,motivo,pesos,asignacion_id,regla,tipo_intentado) VALUES
+  ('cc-rep','cc','GLOBAL','REPROGRAMACION',0,'2026-08-12 09:00:00','u','m',map('A',1000000),'','',''),
+  ('cc-add','cc','GLOBAL','ADICION',100,'2026-08-12 09:00:00','u','m',map(),'','',''),
+  ('cc-a1','cc','A','ASIGNACION',60,'2026-08-13 10:00:00','u','m',map(),'cc-a1','',''),
+  ('cc-a2','cc','A','ASIGNACION',60,'2026-08-13 10:00:00.001','u','m',map(),'cc-a2','',''),
+  ('cc-a2:reverso','cc','A','LIBERACION',60,'2026-08-13 10:00:00.300','u','m',map(),'cc-a2','CONCURRENCIA',''),
+  ('cc-a2:concurrencia','cc','A','RECHAZO',60,'2026-08-13 10:00:00.300','u','m',map(),'cc-a2','CONCURRENCIA','ASIGNACION')" async_insert=0 >/dev/null
+check "I1 con un reverso por concurrencia: verde, comprometido 60 de 100" "$(qs 13_integridad_libro "concat(toString(anyIf(ok, invariante='I1')),' ',toString(anyIf(valor, invariante='I2' AND entidad='A')))" emergencia_id=cc)" "1 -60"
+ch "INSERT INTO eventos_libro (id,emergencia_id,rubro,tipo,monto,ts,usuario,motivo,asignacion_id) VALUES ('cc-a3','cc','A','ASIGNACION',50,'2026-08-13 11:00:00','u','m','cc-a3')" async_insert=0 >/dev/null
+check "I1 sigue viendo una asignacion que pasa el tope sin reverso" "$(qs 13_integridad_libro "anyIf(concat(entidad,' ',toString(ok)), invariante='I1')" emergencia_id=cc)" "cc-a3 0"
 
 echo "== 7b. S9 capacidad (ADR 0014): se registra por asignacion y exige segunda firma en I5"
 check "proveedor_senales acepta S9 (Enum8 migrado, ALTER idempotente)" "$(ch "SELECT toInt8(CAST('S9' AS Enum8('S1' = 1, 'S2' = 2, 'S3' = 3, 'S4' = 4, 'S5' = 5, 'S6' = 6, 'S7' = 7, 'S8' = 8, 'S9' = 9))) * (SELECT count() FROM system.columns WHERE database='$T' AND table='proveedor_senales' AND name='codigo' AND position(type, 'S9') > 0)")" "9"

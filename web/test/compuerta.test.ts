@@ -2,7 +2,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { patrimonioDeRues, type Rues } from "../lib/croma/senales.ts";
-import { aplicar, capacidad, evaluar, historialSecop, type Historial, normNumero, pendienteDeResolver, pideFirma, semaforo, sobregiro, tope, PPM, type Actor, type AlertaGuardada, type Estado, type Linea, type Proveedor, type Solicitud } from "../lib/compuerta.ts";
+import { aplicar, capacidad, evaluar, historialSecop, type Historial, normNumero, pendienteDeResolver, pideFirma, reversoPorConcurrencia, semaforo, sobregiro, tope, PPM, type Actor, type AlertaGuardada, type Estado, type Linea, type Proveedor, type Solicitud } from "../lib/compuerta.ts";
 
 // Mismos valores que la semilla v1 de `parametros` (PARAMETROS §2, §3, §4, §5 y §8).
 const prm = {
@@ -1179,7 +1179,7 @@ test("en vivo: leerHistorial trae de v_score_contrato el peor contrato (con y si
   } finally { await c.close(); }
 });
 
-// ── Concurrencia e instancia única (ADR 0027) ─────────────────────────────────────────────────────────────────────
+// ── Concurrencia (ADR 0027 y 0031) ─────────────────────────────────────────────────────────────────────
 test("sin la cola, dos asignaciones evaluadas sobre el mismo saldo pasan las dos y rompen I1; en serie, la segunda es CUPO", () => {
   // AGUA: tope 400 M, comprometido 360 M; quedan 40 M y cada asignación pide 40 M (= máximo temprano, 10 % del tope).
   const e = base({ AGUA: 360_000_000 });
@@ -1196,11 +1196,59 @@ test("sin la cola, dos asignaciones evaluadas sobre el mismo saldo pasan las dos
   assert.equal(aplicar(tras1, s2.eventos).comprometido.AGUA, tope(e, "AGUA"));
 });
 
-test("instancia única: la compuerta no escribe en funciones de Vercel, Lambda ni en un worker de cluster", async () => {
-  const { instanciaUnica } = await import("../lib/libro.ts");
-  assert.equal(instanciaUnica({}, false), null, "un proceso Node normal es el escritor");
-  assert.match(instanciaUnica({ VERCEL: "1" }, false) ?? "", /Vercel.*ADR 0027/);
-  assert.match(instanciaUnica({ AWS_LAMBDA_FUNCTION_NAME: "f" }, false) ?? "", /Lambda/);
-  assert.match(instanciaUnica({}, true) ?? "", /worker de cluster/);
-  assert.match(instanciaUnica({ NODE_APP_INSTANCE: "0" }, false) ?? "", /worker de cluster/, "PM2 en modo cluster");
+// ── Defensa en profundidad entre instancias (ADR 0031) ───────────────────────────────────────────────────────────
+test("reverso por concurrencia: la asignación que, releída tras escribir, deja el rubro sobre el tope se revierte con LIBERACION + RECHAZO", () => {
+  const e = base({ AGUA: 360_000_000 });
+  const a1 = asig("AGUA", 40_000_000, { id: "x1", aprobaciones: ["aprob1"] }), a2 = asig("AGUA", 40_000_000, { id: "x2", aprobaciones: ["aprob1"] });
+  const [d1, d2] = [evaluar(e, a1), evaluar(e, a2)]; // dos instancias con el turno vencido leen el mismo saldo
+  // x1 confirma y relee primero: solo se ve a sí misma, no hay exceso.
+  const tras1 = aplicar(e, d1.eventos);
+  assert.equal(reversoPorConcurrencia(tras1, d1.eventos[0]), null);
+  // x2 confirma después y relee: ve las dos, el rubro pasa el tope y revierte la suya.
+  const tras2 = aplicar(tras1, d2.eventos);
+  const r = reversoPorConcurrencia(tras2, d2.eventos[0]);
+  assert.ok(r && !r.aceptado);
+  assert.equal(r.regla, "CONCURRENCIA");
+  assert.deepEqual(r.eventos.map((v) => [v.id, v.tipo, v.regla, v.monto, v.asignacion_id]),
+    [["x2:reverso", "LIBERACION", "CONCURRENCIA", 40_000_000, "x2"], ["x2:concurrencia", "RECHAZO", "CONCURRENCIA", 40_000_000, "x2"]]);
+  assert.match(r.motivo, /comprometido quedó en \$440\.000\.000 de un tope de \$400\.000\.000 \(\+\$40\.000\.000\)/, "explicable: regla y números");
+  const fin = aplicar(tras2, r.eventos);
+  assert.equal(fin.comprometido.AGUA, tope(fin, "AGUA"), "I1 recuperada: comprometido = tope");
+  assert.equal(fin.asignaciones.x2.monto, 0);
+  // Ni otro tipo de evento ni una asignación que cabe se tocan.
+  assert.equal(reversoPorConcurrencia(tras2, { ...d2.eventos[0], tipo: "FACTURA" }), null);
+  assert.equal(reversoPorConcurrencia(fin, d1.eventos[0]), null);
+});
+
+test("propiedad: N asignaciones que escriben sin turno, cada una relee después de confirmar y revierte si ve exceso → el tope se sostiene", () => {
+  let semilla = 7;
+  const azar = () => ((semilla = (semilla * 1103515245 + 12345) % 2 ** 31) / 2 ** 31);
+  let revertidas = 0;
+  for (let corrida = 0; corrida < 500; corrida++) {
+    const e = base({ AGUA: Math.floor(azar() * 400) * 1_000_000 });
+    // Todas leen el mismo saldo (el peor caso: ninguna tiene el turno) y evalúan; pasan las que caben solas.
+    const aceptadas = Array.from({ length: 2 + Math.floor(azar() * 6) }, (_, i) =>
+      evaluar(e, asig("AGUA", (1 + Math.floor(azar() * 40)) * 1_000_000, { id: `p${i}`, aprobaciones: ["aprob1"] }))).filter((d) => d.aceptado);
+    // Línea de tiempo al azar: cada instancia CONFIRMA su INSERT y, más tarde, RELEE (ve todo lo confirmado hasta ahí,
+    // reversos incluidos) y, si ve exceso, confirma su reverso.
+    const pasos = aceptadas.flatMap((_, i) => [{ i, paso: "confirma" }, { i, paso: "relee" }]);
+    const orden: typeof pasos = [];
+    const listo = new Set<number>();
+    while (orden.length < pasos.length) {
+      const posibles = pasos.filter((p) => !orden.includes(p) && (p.paso === "confirma" || listo.has(p.i)));
+      const p = posibles[Math.floor(azar() * posibles.length)];
+      orden.push(p);
+      if (p.paso === "confirma") listo.add(p.i);
+    }
+    let libro = e;
+    for (const { i, paso } of orden) {
+      const v = aceptadas[i].eventos[0];
+      if (paso === "confirma") { libro = aplicar(libro, aceptadas[i].eventos); continue; }
+      const r = reversoPorConcurrencia(libro, v);
+      if (r) { libro = aplicar(libro, r.eventos); revertidas++; }
+    }
+    assert.ok(libro.comprometido.AGUA <= tope(libro, "AGUA"), `corrida ${corrida}: comprometido ${libro.comprometido.AGUA} > tope ${tope(libro, "AGUA")}`);
+    for (const a of Object.values(libro.asignaciones)) assert.ok(a.monto >= 0 && a.causado <= a.monto && a.pagado <= a.causado);
+  }
+  assert.ok(revertidas > 0, "el generador produce carreras de verdad");
 });

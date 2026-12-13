@@ -31,10 +31,11 @@ Decisiones difíciles de revertir, con su contexto y las alternativas descartada
 | [0024](0024-persona-natural-efectiva-ley-1581.md) | Persona natural efectiva: lo público no muestra la cédula ni el nombre de quien SECOP marca como jurídica (Ley 1581) | Aceptada | 2026-12-13 |
 | [0025](0025-evidencia-vencida-y-reglas-ruidosas.md) | Evidencia vencida (A17, A27, A21) y alcance de las reglas ruidosas (A3, A6, A13), con la tasa de acierto de cada regla | Aceptada | 2026-12-13 |
 | [0026](0026-historial-secop-en-la-compuerta.md) | Señal S10 «historial»: el peor contrato del proveedor en SECOP pide segunda firma antes de asignarle | Aceptada | 2026-12-13 |
-| [0027](0027-instancia-unica-de-la-compuerta.md) | La compuerta escribe desde una sola instancia; el lock distribuido queda como camino de subida | Aceptada | 2026-12-13 |
+| [0027](0027-instancia-unica-de-la-compuerta.md) | La compuerta escribe desde una sola instancia; el lock distribuido queda como camino de subida | Reemplazada por 0031 (la instancia única); vigente el test en proceso | 2026-12-13 |
 | [0028](0028-contratista-sin-identificacion-a31.md) | A31 marca al contrato de la crisis cuyo contratista no trae un identificador usable («No Definido»): razón para revisar, 30 puntos, alcance CRISIS | Aceptada (calibración preliminar) | 2026-12-13 |
 | [0029](0029-entidad-clasificada-como-persona-natural.md) | Consorcios, sociedades y convenios del Decreto 092 que SECOP llama persona natural van por la ruta de empresa; A32 marca a la persona natural con contrato de cuantía atípica | Aceptada (calibración preliminar) | 2026-12-13 |
 | [0030](0030-valores-con-decimales-de-secop.md) | La ingesta de SECOP lee los valores con decimales como Decimal128 y los redondea al peso; antes los guardaba como $0 | Aceptada | 2026-12-13 |
+| [0031](0031-compuerta-en-varias-instancias.md) | La compuerta escribe desde varias instancias con un turno en ClickHouse y un reverso compensatorio | Aceptada | 2026-12-13 |
 
 ## Cómo agregar una
 
