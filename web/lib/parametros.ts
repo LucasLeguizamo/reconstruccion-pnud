@@ -193,6 +193,10 @@ export const SIN_DIRECCION: { clave: string; porque: string }[] = [
   { clave: "ventana_referencia_meses", porque: "más ancha suma precios viejos, más angosta deja más ítems sin referencia" },
   { clave: "croma_creditos_tope_demo", porque: "límite de gasto en Croma, no un control" },
   { clave: "croma_per_page", porque: "paginación" },
+  { clave: "hist_valor_absurdo_cop", porque: "decide qué contrato sale de la línea base por error de digitación; no dispara ni retiene nada" },
+  { clave: "hist_ref_min_obs", porque: "más bajo da líneas base menos estables, más alto deja más categorías sin referencia (`suficiente = 0`)" },
+  { clave: "hist_ref_min_proveedores", porque: "idem, por diversidad de proveedores" },
+  { clave: "hist_croma_presupuesto", porque: "límite de gasto en Croma del histórico, no un control" },
 ];
 // Y además, sin importar la dirección: un cambio que deja umbral_critico = umbral_bloqueo (desaparece el tramo CRITICO).
 export const IGUALDAD_AFLOJA = { a: "umbral_critico", b: "umbral_bloqueo" } as const;

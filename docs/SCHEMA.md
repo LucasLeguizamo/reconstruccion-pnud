@@ -44,6 +44,8 @@ flowchart LR
 | `alertas` | ReplacingMergeTree(`version`) | `(emergencia_id, regla, entidad_id, id)` | ABIERTA → RESUELTA sin `UPDATE`. |
 | `croma_cache` | ReplacingMergeTree(`ts`) | `(endpoint, request_hash)` | Última respuesta por consulta; JSON crudo con ZSTD. |
 | `croma_llamadas` | MergeTree | `(ts, id)` | Ledger por rango de tiempo (créditos). |
+| `divipola_departamentos`, `emergencia_ambito`, `precio_item_regla` | ReplacingMergeTree(`version`) | su clave natural | Histórico ([HISTORICO.md](HISTORICO.md)): departamentos DANE con sus alias, departamentos del ámbito de cada emergencia (con la norma) y reglas texto → ítem del catálogo. |
+| `tvec_ordenes` | ReplacingMergeTree(`ingestado_ts`) | `orden_id` | Órdenes de la Tienda Virtual del Estado (datos abiertos `rgxm-mmea`); sus líneas dan precios unitarios. |
 
 Vistas parametrizadas (se llaman con argumentos, `parametros_vigentes(emergencia_id = 'x', a_fecha = now64(3))`):
 
@@ -125,7 +127,7 @@ Verificado en 26.6.1.2708 sobre `SharedMergeTree` (`db/test/verificar.sh`, secci
 
 ## Observación externa (agentes de control)
 
-`contratos_observados` (ReplacingMergeTree por `id_contrato`) es el índice de contratos de urgencia manifiesta de SECOP II, fuera del libro. Lo llena `db/ingesta_secop.sh` (datos abiertos, 0 créditos de Croma, ~10 s para 9.295 contratos). `unspsc_rubro` + `v_contratos` le ponen el rubro sugerido. `db/agentes/C1..C5.sql` producen alertas con la misma forma que las del libro y `db/agentes/correr.sh` las guarda en `alertas` con `emergencia_id = 'observacion'` (una alerta que deja de salir pasa a `RESUELTA`). Ver [AGENTES_CONTROL.md](AGENTES_CONTROL.md).
+`contratos_observados` (ReplacingMergeTree por `id_contrato`) es el índice de contratos de urgencia manifiesta de SECOP II, fuera del libro. Lo llena `db/ingesta_secop.sh` (datos abiertos, 0 créditos de Croma, ~10 s para 9.295 contratos). `unspsc_rubro` + `v_contratos` le ponen el rubro sugerido. `v_contratos_std` lo estandariza (NIT sin dígito de verificación, nombre canónico de entidad, departamento DANE recuperado, marcas de calidad) y marca la crisis (`es_crisis`, `crisis_estado`, `crisis_motivo`); `v_linea_base_unspsc` da la línea base de valor por contrato. Ambas son contrato público ([HISTORICO.md](HISTORICO.md)). `db/agentes/C1..C5.sql` producen alertas con la misma forma que las del libro y `db/agentes/correr.sh` las guarda en `alertas` con `emergencia_id = 'observacion'` (una alerta que deja de salir pasa a `RESUELTA`). Ver [AGENTES_CONTROL.md](AGENTES_CONTROL.md).
 
 `ClickHouse url()` no sirve contra Socrata: el `HEAD` devuelve `Content-Length: 0` y ClickHouse da el archivo por vacío. Por eso la ingesta es `curl | INSERT ... FORMAT CSVWithNames`.
 

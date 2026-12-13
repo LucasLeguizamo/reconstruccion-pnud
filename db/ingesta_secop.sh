@@ -1,37 +1,58 @@
 #!/usr/bin/env bash
-# Ingesta el indice de contratos de urgencia manifiesta de SECOP II (datos abiertos, sin creditos de Croma)
-# en contratos_observados. Idempotente: ReplacingMergeTree por id_contrato, reingestar no duplica.
+# Ingesta en contratos_observados (SECOP II, datos abiertos jbjy-vk9h, sin creditos de Croma):
+#   1. todos los contratos de urgencia manifiesta;
+#   2. los del Sistema Nacional de Gestion del Riesgo que contratan por otro regimen (NORMATIVA §7, Ley 1523 art. 66):
+#      entidades con NIT en hist_sngrd_nits (FNGRD, UNGRD, Fiduprevisora como vocera del FNGRD) o con «gestion del
+#      riesgo» en el nombre (fondos, unidades y secretarias territoriales), firmados desde hist_linea_base_desde o sin fecha.
+#      La vista v_contratos_std les pone el regimen (PARAMETROS §20).
+# Idempotente: ReplacingMergeTree por id_contrato, reingestar no duplica (un contrato que cae en 1 y 2 queda una vez).
 # Uso: db/ingesta_secop.sh [base]   (por defecto pnud)
+# Columnas extra (modalidad, inicio, dias adicionados, orden, sector, recursos...) para el historico: docs/HISTORICO.md §1.
 # ponytail: relee todo el indice (~9.300 filas, segundos). Incremental por fecha con solape (SPEC 1.2) cuando pase de ~100.000.
 set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 DB="${1:-pnud}"
 set -a; . "${ENV_FILE:-$ROOT/.env}"; set +a
 SRC='https://www.datos.gov.co/resource/jbjy-vk9h.csv'
-COLS='id_contrato,proceso_de_compra,nit_entidad,nombre_entidad,departamento,ciudad,estado_contrato,tipo_de_contrato,justificacion_modalidad_de,codigo_de_categoria_principal,objeto_del_contrato,fecha_de_firma,fecha_de_fin_del_contrato,tipodocproveedor,documento_proveedor,proveedor_adjudicado,valor_del_contrato,valor_facturado,valor_pagado,urlproceso'
+COLS='id_contrato,proceso_de_compra,nit_entidad,nombre_entidad,departamento,ciudad,estado_contrato,tipo_de_contrato,justificacion_modalidad_de,codigo_de_categoria_principal,objeto_del_contrato,fecha_de_firma,fecha_de_fin_del_contrato,tipodocproveedor,documento_proveedor,proveedor_adjudicado,valor_del_contrato,valor_facturado,valor_pagado,urlproceso,modalidad_de_contratacion,fecha_de_inicio_del_contrato,dias_adicionados,orden,sector,origen_de_los_recursos,destino_gasto,es_pyme,valor_pendiente_de_ejecucion,duraci_n_del_contrato,localizaci_n,ultima_actualizacion'
 SQL="INSERT INTO contratos_observados (id_contrato, proceso_de_compra, nit_entidad, entidad, departamento, ciudad, estado_contrato,
   tipo_de_contrato, justificacion, unspsc, objeto, fecha_firma, fecha_fin, persona_natural, proveedor_id, proveedor,
-  valor, valor_facturado, valor_pagado, url)
+  valor, valor_facturado, valor_pagado, url, modalidad, fecha_inicio, dias_adicionados, orden_entidad, sector, origen_recursos,
+  destino_gasto, es_pyme, valor_pendiente_ejecucion, duracion, localizacion, ultima_actualizacion)
 SELECT id_contrato, proceso_de_compra, nit_entidad, nombre_entidad, departamento, ciudad, estado_contrato,
   tipo_de_contrato, justificacion_modalidad_de, replaceRegexpOne(codigo_de_categoria_principal, '^V1\\\\.', ''),
   objeto_del_contrato, parseDateTime64BestEffortOrNull(fecha_de_firma, 3, 'UTC'), parseDateTime64BestEffortOrNull(fecha_de_fin_del_contrato, 3, 'UTC'),
   tipodocproveedor != 'NIT' AS pn,
   if(pn, concat('PN-', substring(hex(SHA256(documento_proveedor)), 1, 16)), documento_proveedor),
   if(pn, 'Persona natural', proveedor_adjudicado),
-  toInt64OrZero(valor_del_contrato), toInt64OrZero(valor_facturado), toInt64OrZero(valor_pagado), urlproceso
+  toInt64OrZero(valor_del_contrato), toInt64OrZero(valor_facturado), toInt64OrZero(valor_pagado), urlproceso,
+  modalidad_de_contratacion, parseDateTime64BestEffortOrNull(fecha_de_inicio_del_contrato, 3, 'UTC'), toInt32OrZero(dias_adicionados),
+  orden, sector, origen_de_los_recursos, destino_gasto, es_pyme, toInt64OrZero(valor_pendiente_de_ejecucion), duraci_n_del_contrato,
+  trimBoth(replaceRegexpAll(localizaci_n, '\\\\s+', ' ')), parseDateTime64BestEffortOrNull(ultima_actualizacion, 3, 'UTC')
 FROM input('id_contrato String, proceso_de_compra String, nit_entidad String, nombre_entidad String, departamento String, ciudad String,
   estado_contrato String, tipo_de_contrato String, justificacion_modalidad_de String, codigo_de_categoria_principal String,
   objeto_del_contrato String, fecha_de_firma String, fecha_de_fin_del_contrato String, tipodocproveedor String,
   documento_proveedor String, proveedor_adjudicado String, valor_del_contrato String, valor_facturado String,
-  valor_pagado String, urlproceso String')
+  valor_pagado String, urlproceso String, modalidad_de_contratacion String, fecha_de_inicio_del_contrato String,
+  dias_adicionados String, orden String, sector String, origen_de_los_recursos String, destino_gasto String, es_pyme String,
+  valor_pendiente_de_ejecucion String, duraci_n_del_contrato String, localizaci_n String, ultima_actualizacion String')
 FORMAT CSVWithNames"
-curl -sS --fail-with-body --max-time 300 -G "$SRC" \
-  --data-urlencode "\$select=$COLS" \
-  --data-urlencode "\$where=justificacion_modalidad_de='Urgencia manifiesta'" \
-  --data-urlencode '$limit=200000' --data-urlencode '$order=id_contrato' \
-| curl -sS --fail-with-body --max-time 300 \
-  --config <(printf 'user = "%s:%s"\n' "$CLICKHOUSE_USER" "$CLICKHOUSE_PASSWORD") \
-  "$CLICKHOUSE_URL/?database=$DB&async_insert=0&input_format_csv_empty_as_default=1" \
-  --url-query "query=$SQL" --data-binary @-
-echo "OK: $(curl -sS --config <(printf 'user = "%s:%s"\n' "$CLICKHOUSE_USER" "$CLICKHOUSE_PASSWORD") \
-  "$CLICKHOUSE_URL/?database=$DB" --data-binary 'SELECT count() FROM contratos_observados FINAL') contratos en $DB.contratos_observados"
+ch() { curl -sS --fail-with-body --max-time 300 --config <(printf 'user = "%s:%s"\n' "$CLICKHOUSE_USER" "$CLICKHOUSE_PASSWORD") \
+  "$CLICKHOUSE_URL/?database=$DB&async_insert=0&input_format_csv_empty_as_default=1" "$@"; }
+prm() { ch --data-binary "SELECT valor_txt FROM parametros_vigentes(emergencia_id = 'historico', a_fecha = now64(3)) WHERE clave = '$1'"; }
+ingesta() {
+  curl -sS --fail-with-body --max-time 300 -G "$SRC" \
+    --data-urlencode "\$select=$COLS" --data-urlencode "\$where=$1" \
+    --data-urlencode '$limit=200000' --data-urlencode '$order=id_contrato' \
+  | ch --url-query "query=$SQL" --data-binary @-
+}
+ingesta "justificacion_modalidad_de='Urgencia manifiesta'"
+DESDE=$(prm hist_linea_base_desde)
+NITS=$(prm hist_sngrd_nits | grep -oE '[0-9]+' | paste -sd, - | sed "s/,/','/g")
+[[ -n "$DESDE" && -n "$NITS" ]] || { echo "faltan hist_linea_base_desde / hist_sngrd_nits: aplicar db/schema.sql" >&2; exit 1; }
+# ponytail: el filtro por nombre en SoQL es un superconjunto; la regla exacta es hist_sngrd_entidad_patron en la vista.
+ingesta "justificacion_modalidad_de != 'Urgencia manifiesta'
+  AND (nit_entidad in ('$NITS') OR upper(nombre_entidad) like '%GESTION DEL RIESGO%' OR upper(nombre_entidad) like '%GESTIÓN DEL RIESGO%'
+       OR upper(nombre_entidad) like '%GESTIÓN DE RIESGOS%' OR upper(nombre_entidad) like '%GESTION DE RIESGOS%')
+  AND (fecha_de_firma >= '$DESDE' OR (fecha_de_firma IS NULL AND (fecha_de_inicio_del_contrato >= '$DESDE' OR fecha_de_inicio_del_contrato IS NULL)))"
+echo "OK: $(ch --data-binary 'SELECT count() FROM contratos_observados FINAL') contratos en $DB.contratos_observados"

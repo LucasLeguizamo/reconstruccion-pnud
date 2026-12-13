@@ -23,7 +23,7 @@ Normalizacion minima del valor (lo demas se compara tal cual):
   - filas con varias claves («`a` / `b` | 90 / 30», «`a`, `b` | 20, 15») se reparten uno a uno
     (y deben traer tantos valores como claves). Se quita antes el texto entre parentesis.
   - si la semilla guarda el valor en valor_txt (p. ej. rubro_reserva = RES) se compara el primer
-    token entre `comillas` del md con valor_txt.
+    token entre `comillas` del md con valor_txt. Un «\|» dentro de la celda es un «|» del valor (regex de §20).
 """
 import re
 import sys
@@ -56,7 +56,9 @@ def tablas(md):
     bloque = []
     for linea in md.splitlines() + [""]:
         if linea.lstrip().startswith("|"):
-            bloque.append([c.strip() for c in linea.strip().strip("|").split("|")])
+            # celdas separadas por «|» sin escapar: un «\|» dentro de una celda (p. ej. una expresion regular de §20) es texto
+            celdas = re.split(r"(?<!\\)\|", linea.strip().strip("|"))
+            bloque.append([c.strip().replace("\\|", "|") for c in celdas])
         else:
             if len(bloque) >= 2:
                 yield bloque[0], bloque[2:]

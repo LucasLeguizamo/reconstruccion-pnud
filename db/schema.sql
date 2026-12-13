@@ -689,11 +689,11 @@ FROM values('clave String, valor_num Decimal(18, 6), valor_txt String, unidad St
     ('croma_monto_controles_completos', 0.05, '', 'ratio', '§11'),
     ('oc_fracc_ventana_dias', 7, '', 'dias', '§14'),
     ('oc_fracc_min_contratos', 3, '', 'contratos', '§14'),
-    ('oc_concentracion', 0.30, '', 'ratio', '§14'),
+    ('oc_concentracion', 0.70, '', 'ratio', '§14'),
     ('oc_concentracion_min_contratos', 5, '', 'contratos', '§14'),
     ('oc_dup_ventana_dias', 30, '', 'dias', '§14'),
     ('oc_dup_distancia_objeto', 0.15, '', 'ratio', '§14'),
-    ('oc_monto_multiplo', 5, '', 'veces', '§14'),
+    ('oc_monto_multiplo', 15, '', 'veces', '§14'),
     ('oc_monto_min_n', 10, '', 'contratos', '§14'),
     ('oc_monto_severidad_alta', 100, '', 'veces', '§14'))
 WHERE clave NOT IN (SELECT clave FROM parametros WHERE emergencia_id = '*' AND version = 1);
@@ -860,3 +860,402 @@ FROM
     FROM pildoras
 )
 GROUP BY id;
+
+-- =============================================================================
+-- HISTORICO DE CONTRATACION Y PRECIOS (docs/HISTORICO.md, PARAMETROS §20)
+-- Todo lo que sigue es aditivo: columnas nuevas con ADD COLUMN IF NOT EXISTS, tablas nuevas y vistas.
+-- Ninguna fila de contratos_observados se corrige con UPDATE o DELETE: la estandarizacion vive en v_contratos_std.
+-- =============================================================================
+
+-- Columnas utiles de jbjy-vk9h que la ingesta no traia (nombres verificados en el dataset el 12-dic-2026).
+-- Sin PII: no se traen representante legal, ordenador del gasto ni supervisor.
+ALTER TABLE contratos_observados ADD COLUMN IF NOT EXISTS modalidad LowCardinality(String) DEFAULT '';
+ALTER TABLE contratos_observados ADD COLUMN IF NOT EXISTS fecha_inicio Nullable(DateTime64(3, 'UTC'));
+ALTER TABLE contratos_observados ADD COLUMN IF NOT EXISTS dias_adicionados Int32 DEFAULT 0;
+ALTER TABLE contratos_observados ADD COLUMN IF NOT EXISTS orden_entidad LowCardinality(String) DEFAULT '';
+ALTER TABLE contratos_observados ADD COLUMN IF NOT EXISTS sector LowCardinality(String) DEFAULT '';
+ALTER TABLE contratos_observados ADD COLUMN IF NOT EXISTS origen_recursos LowCardinality(String) DEFAULT '';
+ALTER TABLE contratos_observados ADD COLUMN IF NOT EXISTS destino_gasto LowCardinality(String) DEFAULT '';
+ALTER TABLE contratos_observados ADD COLUMN IF NOT EXISTS es_pyme LowCardinality(String) DEFAULT '';
+ALTER TABLE contratos_observados ADD COLUMN IF NOT EXISTS valor_pendiente_ejecucion Int64 DEFAULT 0;
+ALTER TABLE contratos_observados ADD COLUMN IF NOT EXISTS duracion String DEFAULT '';
+ALTER TABLE contratos_observados ADD COLUMN IF NOT EXISTS localizacion String DEFAULT '';
+ALTER TABLE contratos_observados ADD COLUMN IF NOT EXISTS ultima_actualizacion Nullable(DateTime64(3, 'UTC'));
+
+-- -----------------------------------------------------------------------------
+-- divipola_departamentos: codigo DANE de departamento y las grafias con que lo escriben SECOP y la TVEC.
+-- clave = nombre en minusculas, sin tildes ni signos (la misma funcion que aplica v_contratos_std).
+-- ReplacingMergeTree(version): corregir una grafia es una version nueva, no un UPDATE.
+-- -----------------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS divipola_departamentos
+(
+    codigo   String,
+    nombre   String,
+    claves   Array(String),
+    version  UInt64
+)
+ENGINE = ReplacingMergeTree(version)
+ORDER BY codigo;
+
+INSERT INTO divipola_departamentos (codigo, nombre, claves, version)
+SELECT codigo, nombre, claves, 1
+FROM values('codigo String, nombre String, claves Array(String)',
+    ('05', 'Antioquia', ['antioquia']), ('08', 'Atlántico', ['atlantico']),
+    ('11', 'Bogotá, D.C.', ['bogota d c', 'bogota', 'distrito capital de bogota', 'bogota distrito capital']),
+    ('13', 'Bolívar', ['bolivar']), ('15', 'Boyacá', ['boyaca']), ('17', 'Caldas', ['caldas']), ('18', 'Caquetá', ['caqueta']),
+    ('19', 'Cauca', ['cauca']), ('20', 'Cesar', ['cesar']), ('23', 'Córdoba', ['cordoba']), ('25', 'Cundinamarca', ['cundinamarca']),
+    ('27', 'Chocó', ['choco']), ('41', 'Huila', ['huila']), ('44', 'La Guajira', ['la guajira', 'guajira']), ('47', 'Magdalena', ['magdalena']),
+    ('50', 'Meta', ['meta']), ('52', 'Nariño', ['narino']), ('54', 'Norte de Santander', ['norte de santander']), ('63', 'Quindío', ['quindio']),
+    ('66', 'Risaralda', ['risaralda']), ('68', 'Santander', ['santander']), ('70', 'Sucre', ['sucre']), ('73', 'Tolima', ['tolima']),
+    ('76', 'Valle del Cauca', ['valle del cauca', 'valle']), ('81', 'Arauca', ['arauca']), ('85', 'Casanare', ['casanare']),
+    ('86', 'Putumayo', ['putumayo']),
+    ('88', 'San Andrés, Providencia y Santa Catalina', ['san andres providencia y santa catalina', 'san andres', 'archipielago de san andres providencia y santa catalina']),
+    ('91', 'Amazonas', ['amazonas']), ('94', 'Guainía', ['guainia']), ('95', 'Guaviare', ['guaviare']), ('97', 'Vaupés', ['vaupes']),
+    ('99', 'Vichada', ['vichada']))
+WHERE codigo NOT IN (SELECT codigo FROM divipola_departamentos);
+
+-- -----------------------------------------------------------------------------
+-- emergencia_ambito: departamentos del ambito territorial de una declaratoria, con la norma que los pone o los saca.
+-- Sismo del 10-ago-2026: Decreto Legislativo 1261 de 2026, art. 1, adicionado por el 1348 (Caqueta y Santander) y con
+-- Putumayo excluido por el art. 2 del 1348. Texto leido via Croma funcion-publica/norm id 280116 el 12-dic-2026.
+-- El decreto no lista los 471 municipios (remite al Reporte Situacional 36 de la UNGRD): el ambito es departamental.
+-- -----------------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS emergencia_ambito
+(
+    ambito_id      LowCardinality(String),
+    departamento   String,                              -- codigo DANE de 2 digitos
+    incluido       UInt8,
+    norma          String,
+    version        UInt64
+)
+ENGINE = ReplacingMergeTree(version)
+ORDER BY (ambito_id, departamento);
+
+INSERT INTO emergencia_ambito (ambito_id, departamento, incluido, norma, version)
+SELECT 'sismo-2026-08-10', departamento, incluido, norma, 1
+FROM values('departamento String, incluido UInt8, norma String',
+    ('05', 1, 'Decreto Legislativo 1261 de 2026, art. 1'), ('17', 1, 'Decreto Legislativo 1261 de 2026, art. 1'),
+    ('19', 1, 'Decreto Legislativo 1261 de 2026, art. 1'), ('27', 1, 'Decreto Legislativo 1261 de 2026, art. 1'),
+    ('63', 1, 'Decreto Legislativo 1261 de 2026, art. 1'), ('25', 1, 'Decreto Legislativo 1261 de 2026, art. 1'),
+    ('66', 1, 'Decreto Legislativo 1261 de 2026, art. 1'), ('41', 1, 'Decreto Legislativo 1261 de 2026, art. 1'),
+    ('76', 1, 'Decreto Legislativo 1261 de 2026, art. 1'), ('73', 1, 'Decreto Legislativo 1261 de 2026, art. 1'),
+    ('54', 1, 'Decreto Legislativo 1261 de 2026, art. 1'), ('13', 1, 'Decreto Legislativo 1261 de 2026, art. 1'),
+    ('52', 1, 'Decreto Legislativo 1261 de 2026, art. 1'), ('70', 1, 'Decreto Legislativo 1261 de 2026, art. 1'),
+    ('18', 1, 'Decreto Legislativo 1348 de 2026, art. 1 (adiciona al 1261)'), ('68', 1, 'Decreto Legislativo 1348 de 2026, art. 1 (adiciona al 1261)'),
+    ('86', 0, 'Decreto Legislativo 1348 de 2026, art. 2 (excluye Putumayo)'))
+WHERE (SELECT count() FROM emergencia_ambito WHERE ambito_id = 'sismo-2026-08-10') = 0;
+
+-- -----------------------------------------------------------------------------
+-- Parametros del historico (PARAMETROS §20). Mismo patron que la semilla de arriba: version 1, global '*', solo si
+-- la clave no existe. Las claves de texto (fecha y patrones) no se editan desde /parametros.
+-- -----------------------------------------------------------------------------
+INSERT INTO parametros (emergencia_id, clave, valor_num, valor_txt, unidad, version, vigente_desde, usuario, motivo, fuente)
+SELECT '*', clave, valor_num, valor_txt, unidad, 1, toDateTime64('1970-01-01 00:00:01', 3, 'UTC'), 'sistema',
+       'Valor por defecto de docs/PARAMETROS.md', concat('PARAMETROS.md ', seccion)
+FROM values('clave String, valor_num Decimal(18, 6), valor_txt String, unidad String, seccion String',
+    ('hist_crisis_desde', 0, '2026-08-10', 'fecha', '§20'),
+    ('hist_crisis_ambito', 0, 'sismo-2026-08-10', '', '§20'),
+    ('hist_crisis_patron', 0, '(?i)sismo|terremoto|tel[uú]ric|s[ií]smic|10 de agosto de 2026', 'regex', '§20'),
+    ('hist_otra_emergencia_patron', 0, '(?i)lluvi|invern|inundaci|torrencial|desliza|remoci[oó]n en masa|hidrometeorol|creciente|incendio forestal', 'regex', '§20'),
+    ('hist_valor_absurdo_cop', 500000000000, '', 'COP', '§20'),
+    ('hist_ref_min_obs', 5, '', 'obs', '§20'),
+    ('hist_ref_min_proveedores', 3, '', 'obs', '§20'),
+    ('hist_croma_presupuesto', 20, '', 'creditos', '§20'),
+    ('hist_linea_base_desde', 0, '2023-01-01', 'fecha', '§20'),
+    ('hist_dl1420_desde', 0, '2026-09-17', 'fecha', '§20'),
+    ('hist_sngrd_nits', 0, '^(900978341|860525148|900478966)$', 'regex', '§20'),
+    ('hist_sngrd_entidad_patron', 0, 'gestion del riesgo|gestion de riesgos', 'regex', '§20'),
+    ('hist_regimen_especial_modalidad', 0, '(?i)r[eé]gimen especial', 'regex', '§20'))
+WHERE clave NOT IN (SELECT clave FROM parametros WHERE emergencia_id = '*' AND version = 1);
+
+-- -----------------------------------------------------------------------------
+-- v_contratos_std: contratos_observados estandarizado, sin tocar la tabla (reglas en docs/HISTORICO.md §2).
+--   nit_entidad_std   NIT de 10 digitos cuyo ultimo digito es el digito de verificacion DIAN de los 9 primeros -> 9 digitos.
+--   entidad_std       nombre mas frecuente del NIT estandarizado, sin signos sueltos al principio o al final.
+--   departamento_std  codigo DANE por grafia (divipola_departamentos). Si SECOP dice No Definido se toma el departamento
+--                     mas frecuente de la misma entidad (fuente ENTIDAD), si no el departamento que nombra la entidad
+--                     (Gobernacion del Choco, fuente NOMBRE_ENTIDAD) y si no, queda vacio (SIN_DATO).
+--   estado_std        estado en mayuscula inicial (terminado y Terminado son el mismo), grupo EN_CURSO, CERRADO, PREVIO, SUSPENDIDO.
+--   fecha_ref         fecha de firma, o de inicio si la firma falta (fecha_ref_fuente lo dice).
+--   plazo_dias        fin - (inicio o firma); NULL si el fin es anterior (marca FIN_ANTES_DE_INICIO).
+--   calidad           marcas de calidad; apto_linea_base = valor > 0, < hist_valor_absurdo_cop y con fecha_ref.
+--   crisis_estado     CONFIRMADO (objeto del sismo desde hist_crisis_desde) / CANDIDATO (desde esa fecha, departamento
+--                     del ambito, objeto sin otra emergencia) / DESCARTADO (desde esa fecha pero otra emergencia o fuera
+--                     del ambito, o regimen ORDINARIO sin mencion) / PRE_CRISIS / SIN_FECHA. crisis_motivo lo explica.
+--   regimen           ESPECIAL_DESASTRE (Ley 1523 art. 66: entidad del SNGRD -hist_sngrd_nits o hist_sngrd_entidad_patron-
+--                     con modalidad hist_regimen_especial_modalidad) / URGENCIA_MANIFIESTA_DL1420 (urgencia desde
+--                     hist_dl1420_desde en un departamento del ambito) / URGENCIA_MANIFIESTA_ORDINARIA / ORDINARIO.
+--                     regimen_motivo lo explica (NORMATIVA §7.2).
+-- Sin JOIN: las tablas chicas (departamentos, ambito, UNSPSC, nombre y departamento por entidad) entran como Map
+-- escalar calculado una vez por consulta (clickhouse-best-practices query-join-consider-alternatives).
+-- -----------------------------------------------------------------------------
+CREATE OR REPLACE VIEW v_contratos_std AS
+WITH
+    (x -> trimBoth(replaceRegexpAll(lower(replaceRegexpAll(normalizeUTF8NFD(x), '\\p{Mn}', '')), '[^a-z]+', ' '))) AS clave_txt,
+    (s -> arraySum(arrayMap((d, w) -> toUInt32(d) * w, arrayMap(ch -> toUInt32(ch), splitByString('', reverse(s))),
+                            [3, 7, 13, 17, 19, 23, 29, 37, 41])) % 11) AS dv_resto,
+    (s -> if(dv_resto(s) < 2, dv_resto(s), 11 - dv_resto(s))) AS dv,
+    (n -> if(length(n) = 10 AND match(n, '^[89][0-9]{9}$') AND toUInt32(substring(n, 10, 1)) = dv(substring(n, 1, 9)),
+             substring(n, 1, 9), n)) AS nit_std,
+    (SELECT valor_txt FROM parametros_vigentes(emergencia_id = 'historico', a_fecha = now64(3)) WHERE clave = 'hist_crisis_desde') AS p_desde,
+    (SELECT valor_txt FROM parametros_vigentes(emergencia_id = 'historico', a_fecha = now64(3)) WHERE clave = 'hist_crisis_ambito') AS p_ambito,
+    (SELECT valor_txt FROM parametros_vigentes(emergencia_id = 'historico', a_fecha = now64(3)) WHERE clave = 'hist_crisis_patron') AS p_patron,
+    (SELECT valor_txt FROM parametros_vigentes(emergencia_id = 'historico', a_fecha = now64(3)) WHERE clave = 'hist_otra_emergencia_patron') AS p_otra,
+    (SELECT valor_num FROM parametros_vigentes(emergencia_id = 'historico', a_fecha = now64(3)) WHERE clave = 'hist_valor_absurdo_cop') AS p_absurdo,
+    (SELECT valor_txt FROM parametros_vigentes(emergencia_id = 'historico', a_fecha = now64(3)) WHERE clave = 'hist_dl1420_desde') AS p_dl1420,
+    (SELECT valor_txt FROM parametros_vigentes(emergencia_id = 'historico', a_fecha = now64(3)) WHERE clave = 'hist_sngrd_nits') AS p_sngrd_nits,
+    (SELECT valor_txt FROM parametros_vigentes(emergencia_id = 'historico', a_fecha = now64(3)) WHERE clave = 'hist_sngrd_entidad_patron') AS p_sngrd_ent,
+    (SELECT valor_txt FROM parametros_vigentes(emergencia_id = 'historico', a_fecha = now64(3)) WHERE clave = 'hist_regimen_especial_modalidad') AS p_especial,
+    (SELECT CAST((groupArray(clave), groupArray(codigo)), 'Map(String, String)')
+     FROM (SELECT codigo, arrayJoin(claves) AS clave FROM divipola_departamentos FINAL)) AS m_dep,
+    (SELECT CAST((groupArray(codigo), groupArray(nombre)), 'Map(String, String)') FROM divipola_departamentos FINAL) AS m_dep_nombre,
+    (SELECT arraySort(k -> -length(k), groupArray(clave))
+     FROM (SELECT arrayJoin(claves) AS clave FROM divipola_departamentos FINAL) WHERE clave != 'valle') AS a_dep_claves,
+    (SELECT groupArray(departamento) FROM emergencia_ambito FINAL WHERE ambito_id = p_ambito AND incluido = 1) AS a_ambito,
+    (SELECT CAST((groupArray(segmento), groupArray(rubro)), 'Map(String, String)') FROM unspsc_rubro FINAL) AS m_rubro,
+    (SELECT CAST((groupArray(k), groupArray(v)), 'Map(String, String)')
+     FROM (SELECT k, argMax(nombre, n) AS v
+           FROM (SELECT nit_std(nit_entidad) AS k, trimBoth(replaceRegexpAll(entidad, '^[^[:alnum:](]+|[^[:alnum:])]+$', '')) AS nombre, count() AS n
+                 FROM contratos_observados FINAL GROUP BY k, nombre)
+           GROUP BY k)) AS m_ent,
+    (SELECT CAST((groupArray(k), groupArray(v)), 'Map(String, String)')
+     FROM (SELECT k, argMax(d, n) AS v
+           FROM (SELECT nit_std(nit_entidad) AS k, m_dep[clave_txt(departamento)] AS d, count() AS n
+                 FROM contratos_observados FINAL WHERE d != '' GROUP BY k, d)
+           GROUP BY k)) AS m_ent_dep
+SELECT
+    id_contrato, proceso_de_compra, nit_entidad, nit_std(nit_entidad) AS nit_entidad_std, entidad, m_ent[nit_entidad_std] AS entidad_std,
+    departamento AS departamento_secop, m_dep[clave_txt(departamento)] AS dep_secop, m_ent_dep[nit_entidad_std] AS dep_entidad,
+    m_dep[arrayFirst(k -> position(concat(' ', clave_txt(entidad), ' '), concat(' ', k, ' ')) > 0, a_dep_claves)] AS dep_nombre_entidad,
+    multiIf(dep_secop != '', dep_secop, dep_entidad != '', dep_entidad, dep_nombre_entidad) AS departamento_std,
+    m_dep_nombre[departamento_std] AS departamento_std_nombre,
+    multiIf(dep_secop != '', 'SECOP', dep_entidad != '', 'ENTIDAD', dep_nombre_entidad != '', 'NOMBRE_ENTIDAD', 'SIN_DATO') AS departamento_fuente,
+    ciudad, if(ciudad IN ('No Definido', 'No definido', ''), '', ciudad) AS ciudad_std,
+    estado_contrato, concat(upper(substring(estado_contrato, 1, 1)), lower(substring(estado_contrato, 2))) AS estado_std,
+    multiIf(lower(estado_contrato) IN ('en ejecución', 'modificado', 'cedido'), 'EN_CURSO',
+            lower(estado_contrato) IN ('terminado', 'cerrado'), 'CERRADO',
+            lower(estado_contrato) = 'suspendido', 'SUSPENDIDO', 'PREVIO') AS estado_grupo,
+    tipo_de_contrato, modalidad, justificacion,
+    unspsc, substring(unspsc, 1, 2) AS unspsc_segmento, substring(unspsc, 1, 4) AS unspsc_familia, substring(unspsc, 1, 6) AS unspsc_clase,
+    if(m_rubro[unspsc_segmento] = '', 'OTRO', m_rubro[unspsc_segmento]) AS rubro_sugerido,
+    objeto, fecha_firma, fecha_inicio, fecha_fin,
+    coalesce(fecha_firma, fecha_inicio) AS fecha_ref,
+    multiIf(fecha_firma IS NOT NULL, 'FIRMA', fecha_inicio IS NOT NULL, 'INICIO', 'SIN_FECHA') AS fecha_ref_fuente,
+    dateDiff('day', coalesce(fecha_inicio, fecha_firma), fecha_fin) AS plazo_bruto,
+    if(plazo_bruto >= 0, plazo_bruto, NULL) AS plazo_dias, dias_adicionados,
+    persona_natural, proveedor_id, proveedor, valor, valor_facturado, valor_pagado, valor_pendiente_ejecucion,
+    orden_entidad, sector, origen_recursos, destino_gasto, es_pyme, url,
+    arrayFilter(x -> x != '', [
+        if(valor = 0, 'VALOR_CERO', ''),
+        if(valor >= p_absurdo, 'VALOR_ABSURDO', ''),
+        if(fecha_firma IS NULL, 'SIN_FECHA_FIRMA', ''),
+        if(plazo_bruto < 0, 'FIN_ANTES_DE_INICIO', ''),
+        if(dep_secop = '' AND departamento_std != '', 'DEPTO_RECUPERADO', ''),
+        if(departamento_std = '', 'SIN_DEPTO', ''),
+        if(nit_entidad_std != nit_entidad, 'NIT_CON_DV', ''),
+        if(entidad_std != entidad, 'NOMBRE_ENTIDAD_VARIANTE', ''),
+        if(unspsc = '', 'SIN_UNSPSC', '')]) AS calidad,
+    valor > 0 AND valor < p_absurdo AND fecha_ref IS NOT NULL AS apto_linea_base,
+    match(objeto, p_patron) AS objeto_crisis,
+    match(objeto, p_otra) AS objeto_otra_emergencia,
+    has(a_ambito, departamento_std) AS en_ambito,
+    CAST(justificacion = 'Urgencia manifiesta', 'UInt8') AS es_urgencia,
+    match(toString(nit_entidad_std), p_sngrd_nits) OR match(toString(clave_txt(entidad)), p_sngrd_ent) AS entidad_sngrd,
+    multiIf(NOT es_urgencia AND entidad_sngrd AND match(toString(modalidad), p_especial), 'ESPECIAL_DESASTRE',
+            es_urgencia AND fecha_ref IS NOT NULL AND toDate(fecha_ref) >= toDate(p_dl1420) AND en_ambito, 'URGENCIA_MANIFIESTA_DL1420',
+            es_urgencia, 'URGENCIA_MANIFIESTA_ORDINARIA', 'ORDINARIO') AS regimen,
+    multiIf(regimen = 'ESPECIAL_DESASTRE',
+                concat('Ley 1523 art. 66, derecho privado + Ley 1150 art. 13: entidad del SNGRD (', entidad_std, ') con modalidad «', modalidad, '»'),
+            regimen = 'URGENCIA_MANIFIESTA_DL1420',
+                concat('urgencia manifiesta comprobada por el Decreto Legislativo 1420 (desde ', p_dl1420, ', hist_dl1420_desde): ', departamento_std_nombre, ' esta en el ambito ', p_ambito),
+            regimen = 'URGENCIA_MANIFIESTA_ORDINARIA',
+                concat('urgencia manifiesta de la Ley 80 art. 42 con acto propio: ',
+                       multiIf(fecha_ref IS NULL, 'sin fecha',
+                               toDate(fecha_ref) < toDate(p_dl1420), concat('firmada antes de ', p_dl1420, ' (hist_dl1420_desde)'),
+                               concat('departamento ', if(departamento_std = '', 'sin dato', departamento_std_nombre), ' fuera del ambito ', p_ambito))),
+            entidad_sngrd, concat('entidad del SNGRD con modalidad «', modalidad, '»: Estatuto General de Contratacion'),
+            concat('modalidad «', modalidad, '»: Estatuto General de Contratacion')) AS regimen_motivo,
+    multiIf(fecha_ref IS NULL, 'SIN_FECHA',
+            toDate(fecha_ref) < toDate(p_desde), 'PRE_CRISIS',
+            objeto_crisis, 'CONFIRMADO',
+            objeto_otra_emergencia, 'DESCARTADO',
+            en_ambito AND regimen != 'ORDINARIO', 'CANDIDATO', 'DESCARTADO') AS crisis_estado,
+    crisis_estado IN ('CONFIRMADO', 'CANDIDATO') AS es_crisis,
+    multiIf(fecha_ref IS NULL, 'sin fecha de firma ni de inicio: no se puede ubicar en el tiempo',
+            toDate(fecha_ref) < toDate(p_desde), concat('firmado antes de ', p_desde, ' (hist_crisis_desde)'),
+            objeto_crisis, concat('desde ', p_desde, ' y el objeto nombra el sismo (hist_crisis_patron)'),
+            objeto_otra_emergencia, concat('desde ', p_desde, ' pero el objeto nombra otra emergencia (hist_otra_emergencia_patron)'),
+            en_ambito AND regimen != 'ORDINARIO', concat('desde ', p_desde, ', departamento ', departamento_std_nombre, ' del ambito ', p_ambito, ' (emergencia_ambito), objeto sin mencion del sismo'),
+            en_ambito, concat('desde ', p_desde, ', regimen ordinario y objeto sin mencion del sismo'),
+            concat('desde ', p_desde, ', departamento ', if(departamento_std = '', 'sin dato', departamento_std_nombre), ' fuera del ambito ', p_ambito, ' y sin mencion del sismo')) AS crisis_motivo,
+    multiIf(es_crisis, 'CRISIS', crisis_estado = 'PRE_CRISIS', 'PRE_CRISIS', 'OTRO') AS periodo
+FROM contratos_observados FINAL;
+
+-- -----------------------------------------------------------------------------
+-- v_linea_base_unspsc: distribucion del VALOR TOTAL por contrato (no precio unitario) de los contratos de urgencia
+-- (es_urgencia; los del SNGRD por otro regimen quedan fuera) aptos para linea base (v_contratos_std.apto_linea_base), por periodo (PRE_CRISIS, CRISIS), nivel de categoria
+-- (UNSPSC de 8 digitos, CLASE de 6, RUBRO sugerido, TIPO de contrato) y region (codigo DANE de departamento o NAL).
+-- Contrato publico para las reglas de monto atipico (C4 y criterios de auditoria): p50/p90/p99, n y n de proveedores.
+-- suficiente = n >= hist_ref_min_obs y proveedores >= hist_ref_min_proveedores (PARAMETROS §20). Solo lectura.
+-- -----------------------------------------------------------------------------
+CREATE OR REPLACE VIEW v_linea_base_unspsc AS
+WITH
+    (SELECT valor_num FROM parametros_vigentes(emergencia_id = 'historico', a_fecha = now64(3)) WHERE clave = 'hist_ref_min_obs') AS p_min_obs,
+    (SELECT valor_num FROM parametros_vigentes(emergencia_id = 'historico', a_fecha = now64(3)) WHERE clave = 'hist_ref_min_proveedores') AS p_min_prov
+SELECT
+    periodo, nivel, codigo, region,
+    count() AS n, uniqExact(proveedor_id) AS proveedores, uniqExact(nit_entidad_std) AS entidades,
+    toInt64(quantileExact(0.10)(valor)) AS p10, toInt64(quantileExact(0.25)(valor)) AS p25, toInt64(quantileExact(0.50)(valor)) AS p50,
+    toInt64(quantileExact(0.75)(valor)) AS p75, toInt64(quantileExact(0.90)(valor)) AS p90, toInt64(quantileExact(0.95)(valor)) AS p95,
+    toInt64(quantileExact(0.99)(valor)) AS p99, max(valor) AS maximo, toInt64(avg(valor)) AS media,
+    toInt64(quantileExactIf(0.5)(plazo_dias, plazo_dias IS NOT NULL)) AS plazo_p50_dias,
+    n >= p_min_obs AND proveedores >= p_min_prov AS suficiente,
+    min(toDate(fecha_ref)) AS desde, max(toDate(fecha_ref)) AS hasta
+FROM
+(
+    SELECT periodo, valor, proveedor_id, nit_entidad_std, plazo_dias, fecha_ref,
+           arrayJoin([('UNSPSC', unspsc), ('CLASE', unspsc_clase), ('RUBRO', rubro_sugerido), ('TIPO', tipo_de_contrato)]) AS k,
+           arrayJoin(arrayDistinct(['NAL', if(departamento_std = '', 'NAL', departamento_std)])) AS region,
+           k.1 AS nivel, k.2 AS codigo
+    FROM v_contratos_std
+    WHERE apto_linea_base AND es_urgencia AND periodo IN ('PRE_CRISIS', 'CRISIS')
+)
+GROUP BY periodo, nivel, codigo, region;
+
+-- -----------------------------------------------------------------------------
+-- tvec_ordenes: ordenes de compra de la Tienda Virtual del Estado Colombiano (datos abiertos rgxm-mmea, Colombia
+-- Compra Eficiente). Es la unica fuente abierta con cantidad y valor POR LINEA (items_solicitud_inicial): de ahi sale
+-- el precio unitario que el indice de contratos de SECOP no trae. El Decreto 1420 de 2026 habilita las compras en
+-- grandes superficies (acuerdo GSF01 de la TVEC) para el sismo. Fuera del libro: solo alimenta precios_referencia.
+-- ReplacingMergeTree(ingestado_ts) por orden: reingestar no duplica. Sin PII: no se guarda el solicitante.
+-- -----------------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS tvec_ordenes
+(
+    orden_id             String,
+    fecha                Date,
+    anio                 UInt16,
+    entidad              String,
+    nit_entidad          String,
+    departamento         LowCardinality(String),
+    ciudad               LowCardinality(String),
+    proveedor            String,
+    nit_proveedor        String,
+    estado               LowCardinality(String),
+    agregacion           LowCardinality(String),
+    items_inicial        String CODEC(ZSTD(3)),
+    total                Int64,
+    total_inicial        Int64,
+    ingestado_ts         DateTime64(3, 'UTC') DEFAULT now64(3)
+)
+ENGINE = ReplacingMergeTree(ingestado_ts)
+ORDER BY orden_id;
+
+-- -----------------------------------------------------------------------------
+-- precio_item_regla: como se reconoce un item del catalogo (catalogo_items) en la descripcion de una linea de la TVEC.
+-- filtro_fuente = palabras para filtrar en el servidor de datos abiertos; patron / excluir = expresiones RE2 sobre la
+-- descripcion normalizada (minusculas, sin tildes); unidades = unidades de la linea aceptadas. Reglas explicables y
+-- versionadas (ReplacingMergeTree): corregir una regla es una version nueva. docs/HISTORICO.md §3.
+-- -----------------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS precio_item_regla
+(
+    item_catalogo   LowCardinality(String),
+    filtro_fuente   Array(String),
+    patron          String,
+    excluir         String DEFAULT '',
+    unidades        Array(String),
+    activo          UInt8 DEFAULT 1,
+    version         UInt64
+)
+ENGINE = ReplacingMergeTree(version)
+ORDER BY item_catalogo;
+
+INSERT INTO precio_item_regla (item_catalogo, filtro_fuente, patron, excluir, unidades, version)
+SELECT item_catalogo, filtro_fuente, patron, excluir, unidades, 1
+FROM values('item_catalogo String, filtro_fuente Array(String), patron String, excluir String, unidades Array(String)',
+    ('COLCHONETA', ['colchoneta'], '^colchoneta|colchoneta de campana', 'yoga|gimnasi|protector|forro|funda|combo|cambio|antireflujo|articulos deportivos', ['unidad']),
+    ('COBIJA', ['cobija', 'frazada'], '^cobija|cobija termica|^frazada', 'isotermica|antifuego|imantad|bebe|cuna', ['unidad']),
+    ('KIT_PAUX', ['botiqu'], 'botiquin|botiqu.{1,6}n tipo', 'silbato|insumos para botiquin|automotor|gabinete|pared|camilla|veterinari', ['unidad']),
+    ('FILTRO_AGUA', ['purificador'], 'purificador de agua', 'grifo|repuesto|cartucho|membrana', ['unidad']),
+    ('KIT_COCINA', ['ollas', 'bateria de cocina', 'bateria cocina', 'kit de cocina', 'kit cocina'], 'bateria (de )?cocina|juego de ollas|kit (de )?cocina', 'mueble|gabinete|mesa|poceta', ['unidad']),
+    ('CARPA_4P', ['carpa'], 'carpa.*\\b(4|cuatro) personas', 'kiosco|kiosko|toldo|pabellon', ['unidad']),
+    ('MERCADO', ['mercado', 'alimentari'], 'kit mercado|mercado familiar|ayuda alimentaria|kit alimentari', '', ['unidad']),
+    ('BOLSA_AGUA', ['bolsa'], 'agua (potable )?(en )?bolsa|bolsa de agua potable', 'destilada|caliente|bulgara|empacadora|espalda', ['unidad', 'bolsa']),
+    ('FLETE_10T', ['flete'], 'flete', '', ['viaje', 'servicio', 'unidad']))
+WHERE item_catalogo NOT IN (SELECT item_catalogo FROM precio_item_regla);
+
+-- -----------------------------------------------------------------------------
+-- v_tvec_lineas: cada linea de items_inicial de una orden de la TVEC, partida y con su precio unitario.
+-- Formato de la fuente por linea: «<cantidad>;<dec> <unidad> <acuerdo>-<descripcion> de <proveedor> para <total>;<dec> COP»,
+-- lineas separadas por « COP; ». La fuente trunca a 10 lineas («N lineas mas»): esas no se leen. Precio unitario =
+-- total de la linea / cantidad, tal como lo publica la orden (con IVA en grandes superficies; las ordenes de acuerdos con
+-- linea de IVA aparte quedan sin IVA). item_catalogo sale de precio_item_regla (patron, excluir, unidad); sin regla = ''.
+-- -----------------------------------------------------------------------------
+CREATE OR REPLACE VIEW v_tvec_lineas AS
+WITH
+    (x -> trimBoth(replaceRegexpAll(lower(replaceRegexpAll(normalizeUTF8NFD(x), '\\p{Mn}', '')), '\\s+', ' '))) AS norm,
+    (x -> trimBoth(replaceRegexpAll(lower(replaceRegexpAll(normalizeUTF8NFD(x), '\\p{Mn}', '')), '[^a-z]+', ' '))) AS clave_txt,
+    (SELECT CAST((groupArray(clave), groupArray(codigo)), 'Map(String, String)')
+     FROM (SELECT codigo, arrayJoin(claves) AS clave FROM divipola_departamentos FINAL)) AS m_dep,
+    (SELECT groupArray((item_catalogo, patron, excluir, unidades)) FROM precio_item_regla FINAL WHERE activo = 1 AND item_catalogo != 'TMP') AS reglas
+SELECT
+    o.orden_id AS orden_id, i AS linea, o.fecha AS fecha, o.anio AS anio, o.entidad AS entidad, o.nit_entidad AS nit_entidad,
+    o.departamento AS departamento, if(m_dep[clave_txt(o.departamento)] = '', 'NAL', m_dep[clave_txt(o.departamento)]) AS region,
+    o.ciudad AS ciudad, o.proveedor AS proveedor, o.nit_proveedor AS nit_proveedor, o.estado AS estado,
+    upper(g[4]) AS acuerdo, norm(g[3]) AS unidad, norm(g[5]) AS descripcion,
+    toFloat64(concat(replaceAll(g[1], '.', ''), '.', g[2])) AS cantidad,
+    toFloat64(concat(replaceAll(g[6], '.', ''), '.', g[7])) AS total_linea,
+    toInt64(round(total_linea / cantidad)) AS precio_unitario,
+    arrayFirst(r -> match(descripcion, r.2) AND (r.3 = '' OR NOT match(descripcion, r.3)) AND has(r.4, unidad), reglas).1 AS item_catalogo
+FROM tvec_ordenes AS o FINAL
+ARRAY JOIN arrayEnumerate(splitByString(' COP; ', o.items_inicial)) AS i
+WHERE length(extractGroups(replaceRegexpOne(splitByString(' COP; ', o.items_inicial)[i], ' COP$', ''),
+          '^([0-9.]+);([0-9]+) (.*?) ([A-Za-z]{2,4}[0-9]{2})\\s*-*\\s*(.*) para ([0-9.]+);([0-9]+)$') AS g) = 7
+  AND cantidad > 0 AND total_linea > 0;
+
+-- -----------------------------------------------------------------------------
+-- v_precio_referencia_item: precio UNITARIO por item del catalogo, region (DANE o NAL) y periodo (PRE_CRISIS antes de
+-- hist_crisis_desde, CRISIS desde esa fecha), sobre las lineas de la TVEC reconocidas por precio_item_regla.
+-- Percentiles, MAD, proveedores distintos, participacion del proveedor mas frecuente y razon mediana / precio techo del
+-- catalogo. suficiente = n >= hist_ref_min_obs y proveedores >= hist_ref_min_proveedores (PARAMETROS §20).
+-- Contrato publico para la regla de sobreprecio (junto con precios_referencia, que guarda cada observacion).
+-- -----------------------------------------------------------------------------
+CREATE OR REPLACE VIEW v_precio_referencia_item AS
+WITH
+    (SELECT valor_txt FROM parametros_vigentes(emergencia_id = 'historico', a_fecha = now64(3)) WHERE clave = 'hist_crisis_desde') AS p_desde,
+    (SELECT valor_num FROM parametros_vigentes(emergencia_id = 'historico', a_fecha = now64(3)) WHERE clave = 'hist_ref_min_obs') AS p_min_obs,
+    (SELECT valor_num FROM parametros_vigentes(emergencia_id = 'historico', a_fecha = now64(3)) WHERE clave = 'hist_ref_min_proveedores') AS p_min_prov,
+    (SELECT CAST((groupArray(codigo), groupArray(ifNull(precio_techo, 0))), 'Map(String, Int64)') FROM catalogo_items FINAL) AS m_techo
+SELECT
+    item_catalogo, periodo, region,
+    count() AS n, uniqExact(nit_proveedor) AS proveedores, uniqExact(nit_entidad) AS entidades,
+    round(max(n_prov) / n, 2) AS participacion_max_proveedor,
+    toInt64(quantileExact(0.10)(precio_unitario)) AS p10, toInt64(quantileExact(0.25)(precio_unitario)) AS p25,
+    toInt64(quantileExact(0.50)(precio_unitario)) AS p50, toInt64(quantileExact(0.75)(precio_unitario)) AS p75,
+    toInt64(quantileExact(0.90)(precio_unitario)) AS p90,
+    toInt64(quantileExact(0.5)(abs(precio_unitario - p50_item))) AS mad,
+    round(p90 / p50, 2) AS razon_p90_p50,
+    m_techo[item_catalogo] AS precio_techo,
+    if(precio_techo > 0, round(p50 / precio_techo, 2), NULL) AS razon_p50_techo,
+    n >= p_min_obs AND proveedores >= p_min_prov AS suficiente,
+    min(fecha) AS desde, max(fecha) AS hasta
+FROM
+(
+    SELECT l.item_catalogo AS item_catalogo, l.precio_unitario AS precio_unitario, l.nit_proveedor AS nit_proveedor,
+           l.nit_entidad AS nit_entidad, l.fecha AS fecha,
+           if(l.fecha < toDate(p_desde), 'PRE_CRISIS', 'CRISIS') AS periodo,
+           arrayJoin(arrayDistinct(['NAL', l.region])) AS region,
+           count() OVER (PARTITION BY l.item_catalogo, periodo, region, l.nit_proveedor) AS n_prov,
+           quantileExact(0.5)(l.precio_unitario) OVER (PARTITION BY l.item_catalogo, periodo, region) AS p50_item
+    FROM v_tvec_lineas AS l
+    WHERE l.item_catalogo != ''
+)
+GROUP BY item_catalogo, periodo, region;
+
+-- Migracion (ADR 0009): C2 y C4 calibrados con el historico pre-crisis (docs/HISTORICO.md §7). Una base sembrada antes
+-- tiene la version 1 en 0.30 y 5; la semilla de arriba no la toca: se agrega la version 2 global. Idempotente.
+INSERT INTO parametros (emergencia_id, clave, valor_num, valor_txt, unidad, version, vigente_desde, usuario, motivo, fuente)
+SELECT '*', clave, v, '', unidad, 2, now64(3), 'sistema', motivo, 'PARAMETROS.md §14'
+FROM values('clave String, v Decimal(18, 6), unidad String, motivo String',
+    ('oc_concentracion', 0.70, 'ratio', 'ADR 0009: con 0.30 alertaba el 76,6 por ciento de las entidades-ano pre-crisis'),
+    ('oc_monto_multiplo', 15, 'veces', 'ADR 0009: con 5 alertaba el 12,9 por ciento de los contratos pre-crisis'))
+WHERE (clave, v) NOT IN (SELECT clave, valor_num FROM parametros WHERE emergencia_id = '*');

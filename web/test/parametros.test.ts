@@ -131,7 +131,8 @@ test("la tabla AFLOJA es la de PARAMETROS §16 (md y código dicen lo mismo)", (
 // tolerancia_cantidad o fracc_umbral_cop aflojara un control sin pedir firma.
 test("toda clave sembrada editable tiene dirección (AFLOJA) o está declarada sin dirección", () => {
   const sql = readFileSync(new URL("../../db/schema.sql", import.meta.url), "utf8");
-  const semilla = sql.split("INSERT INTO parametros (")[1]?.split("WHERE clave NOT IN")[0] ?? "";
+  // todas las semillas: la de §1–§19 y las agregadas al final (p. ej. §20, histórico)
+  const semilla = sql.split("INSERT INTO parametros (").slice(1).map((b) => b.split(/WHERE clave NOT IN|WHERE \(/)[0]).join("\n");
   const claves = [...semilla.matchAll(/^\s*\('([a-z0-9_A-Z]+)', [^,]+, '([^']*)', '([^']*)'/gm)].map((m) => ({ clave: m[1], txt: m[2], unidad: m[3] }));
   assert.ok(claves.length > 60, `semilla leída: ${claves.length} claves`);
   const sinDecidir = claves.filter((k) => !noEditable(k.clave, k.unidad, k.txt) && !reglaAfloja(k.clave) && !SIN_DIRECCION.some((x) => x.clave === k.clave));
