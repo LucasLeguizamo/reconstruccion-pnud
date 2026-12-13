@@ -10,7 +10,7 @@ import { join, resolve } from "node:path";
 import { promisify } from "node:util";
 
 const ejecutar = promisify(execFile);
-const WEB = resolve(import.meta.dirname, "../..");
+const WEB = process.cwd(); // import.meta.dirname no existe dentro del bundle de Next; el servidor corre desde web/
 export const DIR_MP4 = process.env.PILDORAS_DIR ?? join(WEB, "public", "pildoras");
 const PREFIJO = process.env.PILDORAS_URL ?? "/pildoras";
 // ponytail: versión fijada de la CLI (la misma con que se probó la plantilla) y tope de tiempo del proceso de render.
