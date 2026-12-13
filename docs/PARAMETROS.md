@@ -461,6 +461,18 @@ Dirección en que cada clave afloja (`*` = cualquier texto; misma tabla en `web/
 | `oc_monto_multiplo` | sube | más monto antes de alertar C4 |
 | `oc_monto_min_n` | sube | menos categorías con mediana para comparar |
 | `oc_monto_severidad_alta` | sube | menos alertas C4 se muestran primero |
+| `aud_puntos_*` | baja | cada regla de auditoría suma menos al score del contrato |
+| `aud_nivel_*_min` | sube | hace falta más score para llegar a cada nivel de auditoría |
+| `aud_score_tope` | baja | el score de un contrato se corta antes |
+| `aud_*_desastre_meses` | sube | más contratos caben dentro de la vigencia del desastre (A4) |
+| `aud_plazo_max_dias` | sube | plazos más largos antes de A3 |
+| `aud_adicion_max` | sube | adiciones más grandes antes de A1 |
+| `aud_monto_percentil` | sube | más monto antes de A10 |
+| `aud_matricula_min_dias` | baja | menos empresas cuentan como de matrícula reciente (A12) |
+| `aud_capacidad_multiplo` | sube | más adjudicado frente al patrimonio antes de A17 |
+| `aud_capacidad_multiplo_grave` | sube | más adjudicado frente al patrimonio antes de A27 |
+| `aud_experiencia_multiplo` | sube | contratos más grandes frente al historial antes de A15 |
+| `aud_smmlv_cop` | sube | más monto en contratación directa antes de A18 |
 
 **Sin dirección.** Cambiarlas no afloja un control en ningún sentido y no pide firma (misma lista en `SIN_DIRECCION`):
 
@@ -599,3 +611,66 @@ Decisiones y cifras en [HISTORICO.md](HISTORICO.md) y [ADR 0009](adr/0009-umbral
 
 Un contrato `ORDINARIO` sin mención del sismo no es `CANDIDATO` a la crisis aunque esté en el ámbito.
 
+
+## 21. Criterios de auditoría de contratos
+
+Puntaje de auditoría de **cada** contrato de `contratos_observados` (no solo la crisis). Decisión en [ADR 0010](adr/0010-score-de-auditoria.md); método, resultados y límites en [AUDITORIA_CRISIS.md](AUDITORIA_CRISIS.md). Observación externa: **solo informa**, nunca bloquea ni toca el libro. Se leen con `parametros_vigentes(emergencia_id = 'auditoria', …)`. **Calibración preliminar**: puntos, severidades y cortes son de diseño y se recalibran con la investigación legal y de datos en curso.
+
+**Score** = Σ puntos de las reglas incumplidas, con tope `aud_score_tope`; el desglose suma exactamente los puntos brutos. **Nivel**: `CRITICO` ≥ `aud_nivel_critico_min`, `ALTO` ≥ `aud_nivel_alto_min`, `MEDIO` ≥ `aud_nivel_medio_min`, `BAJO` > 0, `SIN_HALLAZGOS` = 0.
+
+**Régimen del contrato**: el de `v_contratos_std.regimen` (§20, NORMATIVA §7.2): `ESPECIAL_DESASTRE` (SNGRD, Ley 1523 art. 66, derecho privado), `URGENCIA_MANIFIESTA_DL1420` (urgencia del ámbito del sismo que el Decreto Legislativo 1420 da por comprobada), `URGENCIA_MANIFIESTA_ORDINARIA` (Ley 80 arts. 42-43: acto propio de urgencia y control fiscal) y `ORDINARIO`. En todos rigen los principios (CP arts. 209 y 267; Ley 80 art. 23), las inhabilidades, la publicación en SECOP II y el control fiscal. Las reglas que miden contra la línea base o los umbrales de C1-C4 (A3, A5-A10) solo miran contratos de urgencia (`es_urgencia`), la población con que se calibraron (ADR 0009).
+
+**Tipo de regla**: `PROCEDIMIENTO_LEY80` (no suma en `ESPECIAL_DESASTRE` ni en `URGENCIA_MANIFIESTA_DL1420`; se registra con 0 puntos y el texto «habría sido irregular en régimen ordinario»; A18 tampoco suma en `URGENCIA_MANIFIESTA_ORDINARIA`, que es causal legal de contratación directa), `PRINCIPIO`, `CONTRATISTA`, `CALIDAD_DATO`. **Aplicación**: `APLICA` (incumplimiento), `CONDICIONADA` (solo indicador, puntos bajos y sin la etiqueta de irregular), `PENDIENTE` (reservada, 0 puntos, sin fuente todavía). Los umbrales de las reglas de contratista (A15-A17, A22, A27, A28) se calibraron con los 15 mayores contratistas de la crisis (AUDITORIA_CRISIS.md). `puntos_ordinario` guarda lo que sumaría un análisis ingenuo que aplica la Ley 80 a todo.
+
+| Regla | Tipo | Aplicación | Condición | Umbral | Severidad | Puntos | Fuente legal |
+|---|---|---|---|---|---|---|---|
+| `A1` | `PROCEDIMIENTO_LEY80` | `APLICA` | adiciones acumuladas (Croma `secop_modifications_search`) / valor inicial > umbral | `aud_adicion_max` | `ALTA` | 20 | Ley 80 art. 40 par.; el DL 1420 de 2026 lo exceptúa con conexidad |
+| `A2` | `PRINCIPIO` | `CONDICIONADA` | facturado o pagado > valor publicado, sin una modificación leída que lo cubra | 0 | `MEDIA` | 10 | Ley 80 art. 23 (economía); invariantes de §2 vistas desde fuera |
+| `A3` | `PROCEDIMIENTO_LEY80` | `CONDICIONADA` | plazo de un contrato de urgencia > umbral | `aud_plazo_max_dias` | `BAJA` | 5 | Ley 80 art. 42 (solo lo necesario para conjurar la crisis) [DISEÑO] |
+| `A4` | `PRINCIPIO` | `APLICA` | contrato de la crisis que termina después de la vigencia del desastre | `aud_vigencia_desastre_meses` | `MEDIA` | 15 | Ley 1523 art. 64 par. |
+| `A5` | `PRINCIPIO` | `CONDICIONADA` | UNSPSC fuera de los rubros de respuesta (rubro sugerido `OTRO`) | `unspsc_rubro` | `BAJA` | 5 | Ley 80 art. 42 [DISEÑO] |
+| `A6` | `PRINCIPIO` | `CONDICIONADA` | el objeto no menciona ninguna emergencia | `aud_objeto_palabras_emergencia` | `BAJA` | 5 | Ley 80 art. 42 [DISEÑO] |
+| `A7` | `PROCEDIMIENTO_LEY80` | `CONDICIONADA` | ≥ N contratos de la misma entidad al mismo proveedor en la ventana (C1) | `oc_fracc_min_contratos` | `BAJA` | 5 | Ley 1150 art. 2 [DISEÑO] |
+| `A8` | `CONTRATISTA` | `CONDICIONADA` | proveedor con más del umbral de la urgencia de una entidad en un año (C2) | `oc_concentracion` | `BAJA` | 5 | [DISEÑO], banderas rojas OCP |
+| `A9` | `PRINCIPIO` | `CONDICIONADA` | valor > el mayor entre `oc_monto_multiplo` × mediana y el p99 pre-crisis del mismo UNSPSC (o clase) | `oc_monto_multiplo` | `MEDIA` | 10 | Ley 80 art. 23 (economía) |
+| `A10` | `PRINCIPIO` | `CONDICIONADA` | valor > percentil pre-crisis del mismo UNSPSC (o clase), sin llegar a A9 | `aud_monto_percentil` | `BAJA` | 5 | Ley 80 art. 23 (economía) |
+| `A11` | `CONTRATISTA` | `APLICA` | proveedor con inhabilidad o sanción **en firme** (sanciones SECOP; Procuraduría y Contraloría sobre la cédula del representante legal, que no se guarda en claro). Una investigación abierta va por A20 | 0 | `CRITICA` | 60 | Ley 80 art. 8; Ley 1474 de 2011 |
+| `A12` | `CONTRATISTA` | `CONDICIONADA` | matrícula mercantil más nueva que el umbral a la fecha de firma | `aud_matricula_min_dias` | `MEDIA` | 10 | el DL 1420 admite proveedores nuevos |
+| `A13` | `CALIDAD_DATO` | `CONDICIONADA` | sin fecha de firma o con valor $0 en SECOP | 0 | `BAJA` | 5 | Ley 1712 de 2014; Decreto 1082 (publicación) |
+| `A14` | `PRINCIPIO` | `PENDIENTE` | precio unitario sobre el mínimo regional del Acuerdo Marco de Ayudas Humanitarias 2026 (CCE) × `prima_emergencia`, con `sobreprecio_alerta` / `sobreprecio_bloqueo`: **aplicable a facturas (compuerta, §4), no a SECOP** (los contratos no traen ítems) | §4 | `PENDIENTE` | 0 | Ley 80 art. 23 (economía) |
+| `A15` | `CONTRATISTA` | `APLICA` | contrato de la crisis > umbral × su mayor contrato previo en SECOP (falta de experiencia) | `aud_experiencia_multiplo` | `MEDIA` | 15 | Ley 80 art. 23 (responsabilidad); Ley 1150 art. 5 (experiencia) |
+| `A16` | `CONTRATISTA` | `APLICA` | comparte representante legal (RUES y SECOP) con otro proveedor o consorcio; el RUB de beneficiario final no es consultable (Ley 2195 art. 13) | 0 | `ALTA` | 25 | Ley 80 art. 8; Ley 1340 de 2009 (colusión) |
+| `A17` | `CONTRATISTA` | `APLICA` | adjudicado en la crisis > umbral × patrimonio del último balance en RUES (el año de RUES es el de renovación: reporta el año fiscal anterior) | `aud_capacidad_multiplo` | `MEDIA` | 20 | Ley 1150 art. 5 (capacidad financiera) |
+| `A18` | `PROCEDIMIENTO_LEY80` | `APLICA` | contratación directa por encima de la mayor menor cuantía | `aud_menor_cuantia_max_smmlv` | `MEDIA` | 10 | Ley 1150 art. 2 (solo suma en régimen ordinario) |
+| `A19` | `PRINCIPIO` | `APLICA` | contrato de la crisis en el ámbito del sismo cuyo objeto no lo nombra (`crisis_estado = CANDIDATO`): conexidad no documentada | `hist_crisis_patron` | `MEDIA` | 10 | DL 1420 de 2026 (conexidad directa con el sismo) |
+| `A20` | `CONTRATISTA` | `PENDIENTE` | antecedente o investigación abierta, no en firme | 0 | `PENDIENTE` | 0 | CP art. 29 (presunción de inocencia): solo informa |
+| `A21` | `CONTRATISTA` | `APLICA` | matrícula mercantil cancelada o no renovada al año exigible | año exigible (31 de marzo) | `ALTA` | 30 | Código de Comercio arts. 19 y 33 |
+| `A22` | `CONTRATISTA` | `CONDICIONADA` | sin contratos en SECOP antes de la crisis o con menos del umbral de años entre su primer contrato y el decreto | `aud_experiencia_min_anios` | `BAJA` | 5 | el DL 1420 admite proveedores nuevos |
+| `A23` | `PRINCIPIO` | `PENDIENTE` | contrato ejecutado y no publicado en SECOP II | 0 | `PENDIENTE` | 0 | Decreto 1082, art. 2.2.1.1.1.7.1 |
+| `A24` | `PROCEDIMIENTO_LEY80` | `PENDIENTE` | régimen del art. 66 invocado sin recursos del FNGRD | 0 | `PENDIENTE` | 0 | Ley 1523 art. 66 |
+| `A25` | `PRINCIPIO` | `PENDIENTE` | adición sin justificación publicada o sin conexidad | 0 | `PENDIENTE` | 0 | DL 1420 de 2026 |
+| `A26` | `PRINCIPIO` | `PENDIENTE` | contrato `URGENCIA_MANIFIESTA_ORDINARIA` sin constancia de envío a la Contraloría (el DL 1420 no exceptúa el control fiscal; aplica a los de urgencia ordinaria de la crisis) | 0 | `PENDIENTE` | 0 | Ley 80 art. 43 |
+| `A27` | `CONTRATISTA` | `APLICA` | adjudicado en la crisis > umbral × patrimonio en RUES (reemplaza a A17 en el mismo contrato) | `aud_capacidad_multiplo_grave` | `ALTA` | 40 | Ley 1150 art. 5 (capacidad financiera) |
+| `A28` | `CONTRATISTA` | `CONDICIONADA` | proceso de insolvencia activo (reorganización o liquidación) según Supersociedades | 0 | `MEDIA` | 20 | Ley 1116 de 2006 |
+| `A29` | `PRINCIPIO` | `APLICA` | **por entidad, no por contrato** (`db/queries/36_publicidad_entidades.sql`, no suma al score de un contrato): entidad del régimen especial (art. 66) sin contratos del sismo publicados en SECOP II con fecha | 0 | `ALTA` | 0 | Ley 1150 art. 13 inc. 2, mod. Ley 2195 art. 53 (publicidad) |
+
+| Parámetro | Valor |
+|---|---|
+| `aud_inicio_crisis` | `2026-08-10` (igual a `hist_crisis_desde`; lo usa `web/scripts/auditoria.ts`) |
+| `aud_fecha_decreto_desastre` | `2026-08-11` (Decreto 1171 de 2026, declaratoria de desastre nacional) |
+| `aud_vigencia_desastre_meses` | 12 (Ley 1523 art. 64 par.: desde el día siguiente al decreto) |
+| `aud_prorroga_desastre_meses` | 12 (una sola prórroga por el mismo término) |
+| `aud_plazo_max_dias` | 180 (seis meses, término de la calamidad pública) |
+| `aud_adicion_max` | 0.50 (Ley 80 art. 40 par.) |
+| `aud_monto_percentil` | 0.95 |
+| `aud_matricula_min_dias` | 90 (mismo valor que `s1_dias` de §5, medido a la fecha de firma) |
+| `aud_capacidad_multiplo` | 10 (adjudicado en la crisis frente al patrimonio; calibración preliminar con los 15 mayores contratistas) |
+| `aud_capacidad_multiplo_grave` | 50 |
+| `aud_experiencia_multiplo` | 10 (con 5, el valor de `s4_multiplo` de la compuerta, disparaba en el 69 % de los 15 mayores; entre 8,5 y 41,6 hay un salto natural) |
+| `aud_experiencia_min_anios` | 1 (años en SECOP desde el primer contrato hasta el decreto) |
+| `aud_smmlv_cop` | 1.750.905 (SMMLV 2026, Decreto 1469 de 2025) |
+| `aud_menor_cuantia_max_smmlv` | 1.000 (mayor menor cuantía, Ley 1150 art. 2) |
+| `aud_objeto_palabras_emergencia` | `sism,sísm,terremot,emergencia,calamidad,desastre,urgencia,damnificad,afectad,albergue,humanitari,mitiga,riesgo` (raíces, sin distinguir mayúsculas) |
+| `aud_objeto_palabras_sismo` | `sism,sísm,terremot,10 de agosto` (conexidad con el sismo en el texto de A1) |
+| `aud_score_tope` | 100 |
+| `aud_nivel_critico_min` / `aud_nivel_alto_min` / `aud_nivel_medio_min` | 60 / 40 / 20 |

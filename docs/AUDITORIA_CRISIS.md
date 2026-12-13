@@ -1,0 +1,175 @@
+# Auditoría de la crisis del sismo del 10 de agosto de 2026
+
+Esta auditoría da un puntaje a **cada** contrato SECOP de la base (17.245, de los cuales 941 son de la crisis según `v_contratos_std.es_crisis`) y revisa a los mayores contratistas de la crisis con datos oficiales consultados por Croma.
+
+- Decisión: [ADR 0010](adr/0010-score-de-auditoria.md).
+- Criterios, umbrales y puntos: [PARAMETROS §21](PARAMETROS.md), con calibración preliminar.
+- Régimen legal: NORMATIVA §7 (PR #32, ADR 0011).
+- Datos: PR #30 (`v_contratos_std`, `v_linea_base_unspsc`, `regimen`).
+
+Todas las cifras salen de la corrida `aud-1797133471205` sobre la base `pnud`, del 12-dic-2026. Para reproducirlas, correr `db/auditoria/correr.sh pnud` y las consultas `db/queries/30`–`36`.
+
+## 1. Método
+
+1. **Reglas A1-A29** (`db/queries/30_auditoria_reglas.sql`). Cada contrato produce una fila por regla que no cumple. Cada fila trae la condición en texto, el valor observado, el umbral, la severidad, los puntos y la fuente (`SECOP_DATOS_ABIERTOS` o `CROMA:<tool>`).
+   - `correr.sh` guarda esas filas en `hallazgos_contrato`, que es append-only.
+   - `v_score_contrato` lee la última corrida.
+   - El score es la suma de puntos, con un tope de 100. El desglose suma exacto, y `verificar.sh` lo comprueba.
+2. **Régimen legal.** Lo da `v_contratos_std.regimen`.
+   - Las reglas `PROCEDIMIENTO_LEY80` se registran con **0 puntos** en `ESPECIAL_DESASTRE` y en `URGENCIA_MANIFIESTA_DL1420`, con el texto «habría sido irregular en régimen ordinario».
+   - A18 (contratación directa sobre la menor cuantía) tampoco suma en la urgencia ordinaria.
+   - `score_ordinario` es el análisis ingenuo, el que aplica la Ley 80 a todo.
+3. **Indicadores frente a incumplimientos.** Las reglas `CONDICIONADA` (fraccionamiento, concentración, monto atípico, proveedor nuevo, insolvencia) pesan poco y su texto empieza por «Indicador, no prueba irregularidad».
+4. **Población.** Las reglas que comparan contra la línea base o contra los umbrales de C1-C4 (A3, A5-A10) solo miran contratos de urgencia (`es_urgencia`), que es la población con que se calibraron (ADR 0009). Los agentes C1-C5 (`db/agentes`) ahora también filtran por urgencia manifiesta.
+5. **Contratistas (Croma).** `web/scripts/auditoria.ts` aplica a los 20 mayores contratistas de la crisis (personas jurídicas):
+   - un presupuesto duro por proceso;
+   - la caché `croma_cache`;
+   - el ledger `croma_llamadas`.
+
+   Las respuestas del análisis de los 15 mayores (R1-R5) se cargaron con `db/auditoria/cargar_croma.sh` sin volver a llamar a Croma.
+
+## 2. Embudo (`db/queries/35`)
+
+| Etapa | Contratos |
+|---|---:|
+| Ingestados | 17.245 |
+| Con fecha y valor válidos | 15.372 |
+| De la crisis | 941 |
+| Evaluados (crisis) | 941 |
+| Con al menos un hallazgo que suma puntos (crisis) | 779 |
+| Críticos (crisis) | 2 |
+
+**Análisis ingenuo frente al correcto (contratos de la crisis):**
+
+| | Análisis ingenuo (Ley 80 a todo) | Régimen correcto |
+|---|---:|---:|
+| Con al menos un hallazgo de procedimiento Ley 80 («irregular») | **56** | **2** (54 están exceptuados por el régimen) |
+| Nivel MEDIO o más | 146 | 126 |
+| Nivel ALTO o más | 7 | 4 |
+| CRÍTICO | 4 | 2 |
+
+Si se aplica la Ley 80 sin mirar el régimen, la cifra de contratos «irregulares» por procedimiento se multiplica por 28. De los 1.082 contratos de urgencia firmados desde el 10 de agosto, 712 se firmaron bajo el DL 1420 y 370 son urgencias ordinarias. Esos 370 necesitan su propio acto de urgencia y control fiscal automático (Ley 80 art. 43). A26 queda reservada porque no hay fuente que diga si el contrato se envió a la Contraloría.
+
+**Niveles (todos los contratos).** Hay 2 CRÍTICO, 2 ALTO, 348 MEDIO, 8.622 BAJO y 8.271 SIN_HALLAZGOS. En la crisis la distribución es: 2 CRÍTICO, 2 ALTO, 122 MEDIO, 653 BAJO y 162 SIN_HALLAZGOS.
+
+## 3. Cumplimiento por regla (`db/queries/32`)
+
+El universo de cada regla son los contratos de su período. Las reglas que usan Croma cubren solo lo consultado (ver §7).
+
+| Regla | Tipo | No cumplen (todos) | En la crisis | En la crisis que suman |
+|---|---|---:|---:|---:|
+| A1 adición > 50 % | PROCEDIMIENTO_LEY80 | 4 (de 211 con modificaciones leídas) | 4 | 2 (urgencia ordinaria) |
+| A2 facturado/pagado > valor | PRINCIPIO | 50 | 1 | 1 |
+| A3 plazo > 180 días | PROCEDIMIENTO_LEY80 | 1.776 | 7 | 1 |
+| A4 termina después de la vigencia del desastre | PRINCIPIO | 3 | 3 | 3 |
+| A5 rubro OTRO | PRINCIPIO | 6.010 | 685 | 685 |
+| A6 objeto sin mención de emergencia | PRINCIPIO | 4.003 | 119 | 119 |
+| A7 fraccionamiento (C1) | PROCEDIMIENTO_LEY80 | 59 | 0 | 0 |
+| A8 concentración (C2) | CONTRATISTA | 91 | 5 | 5 |
+| A9 monto > máx(15 × mediana, p99) | PRINCIPIO | 41 | 22 | 22 |
+| A10 monto > p95 | PRINCIPIO | 217 | 20 | 20 |
+| A11 sanción en firme | CONTRATISTA | 0 | 0 | 0 |
+| A12 matrícula < 90 días | CONTRATISTA | 0 | 0 | 0 |
+| A13 calidad del dato | CALIDAD_DATO | 1.888 | 38 | 38 |
+| A15 experiencia (> 10 × su mayor contrato previo) | CONTRATISTA | 3 | 3 | 3 |
+| A16 vínculos (representante compartido) | CONTRATISTA | 1 | 1 | 1 |
+| A17 capacidad (> 10 × patrimonio) | CONTRATISTA | 2 | 2 | 2 |
+| A18 contratación directa > 1.000 SMMLV | PROCEDIMIENTO_LEY80 | 770 | 49 | 0 |
+| A19 conexidad no documentada (CANDIDATO) | PRINCIPIO | 552 | 552 | 552 |
+| A22 sin historial en SECOP (< 1 año) | CONTRATISTA | 5 | 5 | 5 |
+| A27 capacidad grave (> 50 × patrimonio) | CONTRATISTA | 3 | 3 | 3 |
+| A28 insolvencia activa (Ley 1116) | CONTRATISTA | 2 | 2 | 2 |
+| A29 publicidad por entidad (`db/queries/36`) | PRINCIPIO | 4 entidades | — | — |
+
+Reglas reservadas en 0, por falta de fuente:
+
+- A14: precio unitario. Se aplica a facturas en la compuerta (§4) y no a SECOP, porque los contratos no traen ítems.
+- A20: investigación abierta.
+- A23: contrato no publicado.
+- A24: art. 66 sin FNGRD.
+- A25: adición sin justificación.
+- A26: envío a la Contraloría.
+
+## 4. Perfil de lo contratado por urgencia: crisis frente a la línea base (`db/queries/33`)
+
+| Tipo | Crisis: % del valor | Pre-crisis: % del valor | Crisis: mediana | Pre-crisis: mediana |
+|---|---:|---:|---:|---:|
+| Obra | 34,7 | 18,0 | $806 M | $450 M |
+| Otro | 23,2 | 21,0 | $75 M | $190 M |
+| Prestación de servicios | 20,2 | 38,2 | $11 M | $17 M |
+| Suministros | 16,1 | 9,8 | $220 M | $84 M |
+| Compraventa | 4,9 | 12,2 | $191 M | $72 M |
+
+- **Peso de la obra.** En la crisis la obra pesa el doble que en la línea base y su mediana casi se duplica. Los suministros suben de 9,8 % a 16,1 % del valor, con una mediana 2,6 veces mayor.
+- **Rubro OTRO.** El 52,8 % del valor de la crisis cae en `OTRO` (UNSPSC fuera de los rubros de respuesta), igual que antes (51,8 %). La clasificación por UNSPSC no separa bien lo de la emergencia: por eso A5 es solo indicador.
+- **Ejecución.** Facturado y pagado van muy por debajo (obra: 2 % facturado). Es lo esperable en contratos firmados en los últimos cuatro meses.
+
+## 5. Concentración y fichas de los mayores contratistas (`db/queries/34`, Croma)
+
+De los 941 contratos de la crisis, 601 (14 % del valor) son de personas naturales; aquí se muestran agregadas, sin identificarlas. Los 12 mayores proveedores con NIT concentran el 37 %.
+
+| NIT | Proveedor | Crisis | Hallazgos de contratista |
+|---|---|---:|---|
+| 901829561 | Delta Construcciones e Ingeniería SAS | $15.732 M (4,5 %) | A17: 11,3 × patrimonio ($1.390 M). A22: su primer contrato en SECOP es este (20-nov-2026). Matrícula de 2024. Procuraduría sin registros. |
+| 901450894 | ICSSA SAS | $15.378 M (4,4 %) | Sin hallazgos de contratista. Con Delta se reparten los grupos 1 y 2 del proceso CO1.BDOS.11189579 ($31.100 M); queda como dato informativo, 0 puntos. |
+| 901477357 | Soluservi SAS | $14.997 M (4,3 %) | A17: 22,6 × patrimonio ($665 M). Atenuante: es una empresa de servicios temporales. |
+| 9002765777 | Empresa Regional de Aseo de Candelaria | $13.169 M (3,8 %) | S2 (CIIU 38/81 frente al rubro LOG) y S6 (64,9 % del rubro). Score de proveedor 30. |
+| 901704672 | Skyline | $12.222 M (3,5 %) | A16: su representante legal también representa a MT5 Estudio de Arquitectura (NIT 900144171) y figura en el Consorcio CR BIO. A22: primer contrato en SECOP el 1-oct-2026. |
+| 901894980 | Fundación Prosperidad y Futuro del Pacífico | $10.100 M (2,9 %) | A27: 113 × patrimonio ($89 M). A15: 24,9 × su mayor contrato previo (41,6 × según el cálculo R1 del coordinador). A22: 0,7 años en SECOP. A19 en sus dos contratos. |
+| 900957849 | Hernández Group Ingeniería SAS | $7.054 M (2,0 %) | A15: 117,6 × su mayor contrato previo ($60 M). |
+| 901659119 | Inversiones y Construcciones JD | $4.925 M | A27: 336 × patrimonio ($14,7 M). A22: primer contrato en SECOP el 3-dic-2026. |
+| 900204640 | Grupo Empresarial del Oriente SAS | $5.603 M | A28: en reorganización (Ley 1116) desde 2017, todavía activa. |
+| 830045684 / 890801201 | PMA / Cruz Roja Caldas | $7.270 M / $7.034 M | S7 «sin matrícula». Es un falso positivo: son un organismo internacional y una entidad especial sin matrícula mercantil. |
+
+En ninguno de los 20 hubo sanción SECOP ni registro disciplinario en firme (A11 = 0). Contraloría y Procuraduría no aceptan NIT: se consultaron sobre la cédula del representante legal, que no se guarda en claro.
+
+## 6. Los cinco hallazgos más graves
+
+1. **Fundación Prosperidad y Futuro del Pacífico**, score 85, CRÍTICO.
+   - Contratos: [CO1.PCCNTR.9886868](https://community.secop.gov.co/Public/Tendering/OpportunityDetail/Index?noticeUID=CO1.NTC.10813444&isFromPublicArea=True&isModal=true&asPopupView=true) ($6.050 M) y [CO1.PCCNTR.9884818](https://community.secop.gov.co/Public/Tendering/OpportunityDetail/Index?noticeUID=CO1.NTC.10809890&isFromPublicArea=True&isModal=true&asPopupView=true) ($4.050 M).
+   - Recibió $10.100 M con un patrimonio de $89 M: 113 veces (A27).
+   - El monto es 24,9 veces su mayor contrato previo (A15), tiene 0,7 años en SECOP (A22) y el objeto no documenta la conexidad con el sismo (A19).
+2. **Inversiones y Construcciones JD**, score 50, ALTO: [CO1.PCCNTR.10220913](https://community.secop.gov.co/Public/Tendering/OpportunityDetail/Index?noticeUID=CO1.NTC.11276471&isFromPublicArea=True&isModal=true&asPopupView=true).
+   - Contrato de $4.925 M con un patrimonio de $14,7 M: 336 veces (A27).
+   - Su primer contrato público es este (A22).
+3. **Skyline**, score 50, ALTO: [CO1.PCCNTR.10021074](https://community.secop.gov.co/Public/Tendering/OpportunityDetail/Index?noticeUID=CO1.NTC.10993119&isFromPublicArea=True&isModal=true&asPopupView=true).
+   - Contrato de $12.222 M de una empresa sin contratos previos (A22).
+   - Su representante legal también representa a otra empresa contratista (MT5) y a un consorcio (A16).
+4. **Delta Construcciones e Ingeniería**, score 35: [CO1.PCCNTR.10200967](https://community.secop.gov.co/Public/Tendering/OpportunityDetail/Index?noticeUID=CO1.NTC.11244101&isFromPublicArea=True&isModal=true&asPopupView=true).
+   - Es el mayor contrato de la crisis ($15.732 M), adjudicado a una empresa sin contratos públicos previos y con un patrimonio 11 veces menor (A17, A22).
+   - Delta e ICSSA se reparten los dos grupos del mismo proceso ($31.100 M).
+5. **Fiduprevisora (FNGRD)**, hallazgo por entidad (A29).
+   - Tiene 1.011 contratos del régimen especial en SECOP II: 978 sin fecha de firma, ninguno del sismo, el último firmado el 1-jul-2026.
+   - El fondo que debía contratar la respuesta con el régimen del art. 66 no aparece contratando para el sismo.
+   - Ese régimen también está obligado a publicar (Ley 1150 art. 13 inc. 2, mod. Ley 2195 art. 53).
+
+Otros casos reales:
+
+- [CO1.PCCNTR.9886774](https://community.secop.gov.co/Public/Tendering/OpportunityDetail/Index?noticeUID=CO1.NTC.10813722&isFromPublicArea=True&isModal=true&asPopupView=true) termina el 1-sep-2030, después incluso de la única prórroga posible del desastre (A4).
+- [CO1.PCCNTR.9905566](https://community.secop.gov.co/Public/Tendering/OpportunityDetail/Index?noticeUID=CO1.NTC.10840930&isFromPublicArea=True&isModal=true&asPopupView=true) tiene adiciones del 93 % en 5 modificaciones bajo urgencia ordinaria (A1).
+- Grupo Empresarial del Oriente contrata en la crisis estando en reorganización desde 2017 (A28).
+
+## 7. Límites
+
+- **Adiciones (A1).**
+  - `added_value` de Croma es el valor del contrato **después** de cada modificación, no el monto adicionado. La adición se estima como valor final menos el menor valor reportado: es una **cota inferior**.
+  - Se leyeron las modificaciones de 211 contratos: las búsquedas por texto «sismo» y «urgencia manifiesta» más 45 consultas por contrato.
+- **Cobertura de Croma.** A11, A12, A15-A17, A21, A22, A27 y A28 solo cubren a los 20 mayores contratistas de la crisis. Un contrato de otro proveedor no «cumple» esas reglas: no se evaluaron.
+- **Línea base.** Es la misma población de urgencia manifiesta (in-sample). Los cortes de A9 y A10 vienen de `v_linea_base_unspsc` PRE_CRISIS.
+- **RUES.** El año de los estados financieros es el de la renovación y reporta el año fiscal anterior. Uniones temporales y consorcios no tienen matrícula (Ley 80 art. 7).
+- **Supuestos de puntos.** Los puntos son una calibración preliminar (PARAMETROS §21). Los umbrales de contratista se calibraron con 15 casos.
+- **A29 por entidad.** Casanare, Valle y Cali también aparecen en A29, pero podrían estar fuera del ámbito del sismo. El hallazgo fuerte es el de Fiduprevisora.
+
+## 8. Gasto de Croma
+
+En el ledger `croma_llamadas` (emergencia `auditoria`) hay **534 créditos**:
+
+- 286 de esta auditoría:
+  - 54 de modificaciones;
+  - 20 de perfiles SECOP;
+  - 200 de RUES;
+  - 10 de Procuraduría;
+  - 2 de Función Pública.
+- 248 del análisis de los 15 mayores contratistas (R1-R5): supersociedades, contraloría, procuraduría, bidders, contracts-search y sanciones.
+
+Las evaluaciones siguientes se hicieron desde la caché, con 0 créditos. El saldo real de la cuenta es de unos 19.400 créditos.

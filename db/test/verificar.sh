@@ -24,8 +24,8 @@ echo "== 0. base limpia"
 DB=default ch "DROP DATABASE IF EXISTS $T" >/dev/null
 "$ROOT/db/apply.sh" "$T" || exit 1
 "$ROOT/db/apply.sh" "$T" || exit 1   # idempotencia
-check "schema idempotente: 82 parametros, sin duplicar" "$(ch "SELECT count() FROM parametros")" "82"
-check "37 objetos (36 tablas y vistas + MV)" "$(ch "SELECT count() FROM system.tables WHERE database='$T'")" "37"
+check "schema idempotente: 218 parametros, sin duplicar" "$(ch "SELECT count() FROM parametros")" "218"
+check "42 objetos (41 tablas y vistas + MV)" "$(ch "SELECT count() FROM system.tables WHERE database='$T'")" "42"
 "$ROOT/db/apply.sh" "$T" "$ROOT/db/test/escenario.sql" || exit 1
 
 echo "== 1. cuadre"
@@ -166,6 +166,18 @@ ch "INSERT INTO contratos_observados (id_contrato,nit_entidad,entidad,departamen
   VALUES ('r1','860525148','FIDUCIARIA LA PREVISORA S.A.- FIDUPREVISORA S.A.','Distrito Capital de Bogota','Bogota','Activo','Otro','Regla aplicable','Contratación régimen especial','99999999','Suministro de carrotanques','2023-05-02',0,'NR','Prov R',1000000),
   ('r2','8001','Alcaldia X','Arauca','Arauca','Activo','Otro','Urgencia manifiesta','Contratación directa','99999998','Obras','2026-10-01',0,'NR2','Prov R2',1000000)" >/dev/null
 check "regimen: Fiduprevisora con regimen especial = art. 66; k1 (Choco, antes del DL 1420) y r2 (Arauca) = urgencia ordinaria" "$(ch "SELECT arrayStringConcat(groupArray(regimen),',') FROM (SELECT regimen FROM v_contratos_std WHERE id_contrato IN ('k1','r1','r2') ORDER BY id_contrato)")" "URGENCIA_MANIFIESTA_ORDINARIA,ESPECIAL_DESASTRE,URGENCIA_MANIFIESTA_ORDINARIA"
+echo "== 9b. score de auditoria de contratos (db/auditoria/correr.sh, ADR 0010)"
+ch "INSERT INTO contratos_observados (id_contrato,nit_entidad,entidad,departamento,ciudad,estado_contrato,tipo_de_contrato,justificacion,modalidad,unspsc,objeto,fecha_firma,persona_natural,proveedor_id,proveedor,valor)
+  VALUES ('k7','E1','Ent 1','Choco','Quibdo','Activo','Obra','Urgencia manifiesta','Contratación directa','72141100','Reconstruccion de vias por el sismo','2026-09-25',0,'N7','Prov 7',2000000000)" >/dev/null
+ENV_FILE="${ENV_FILE:-$ROOT/.env}" "$ROOT/db/auditoria/correr.sh" "$T" aud-test >/dev/null
+hz() { ch "SELECT arrayStringConcat(arraySort(groupArray(concat(regla,':',regimen,':',toString(puntos),'/',toString(puntos_ordinario)))),',') FROM hallazgos_contrato WHERE corrida_id='aud-test' AND id_contrato='$1' AND regla IN ($2)"; }
+check "A18 (PROCEDIMIENTO_LEY80) bajo el DL 1420: se registra con 0 puntos y guarda los del regimen ordinario" "$(hz k7 "'A18'")" "A18:URGENCIA_MANIFIESTA_DL1420:0/10"
+check "A7 (PROCEDIMIENTO_LEY80) en urgencia ordinaria (k3, antes del DL 1420) suma" "$(hz k3 "'A7'")" "A7:URGENCIA_MANIFIESTA_ORDINARIA:5/5"
+check "A2 (PRINCIPIO) suma tambien en la crisis: k5 facturo 5 M sobre un valor de 0" "$(hz k5 "'A2'")" "A2:URGENCIA_MANIFIESTA_DL1420:10/10"
+check "A19 conexidad no documentada: k1 es CANDIDATO" "$(hz k1 "'A19'")" "A19:URGENCIA_MANIFIESTA_ORDINARIA:10/10"
+check "el desglose suma exactamente puntos_brutos y score = least(brutos, tope)" "$(ch "SELECT countIf(arraySum(arrayMap(x -> toUInt32(x.puntos), desglose)) != puntos_brutos OR score != least(puntos_brutos, 100)) FROM v_score_contrato")" "0"
+check "cada regla de §21 tiene puntos, severidad, tipo y aplicacion" "$(ch "SELECT uniqExact(clave) FROM parametros WHERE match(clave, '^aud_(puntos|severidad|tipo|aplicacion)_A[0-9]+$')")" "116"
+check "hallazgos_contrato es append-only: una segunda corrida agrega, no reemplaza" "$(ENV_FILE="${ENV_FILE:-$ROOT/.env}" "$ROOT/db/auditoria/correr.sh" "$T" aud-test-2 >/dev/null; ch "SELECT uniqExact(corrida_id) FROM hallazgos_contrato")" "2"
 check "v_contratos: rubro sugerido por UNSPSC (56 -> ALB, 80 -> OTRO)" "$(ch "SELECT arrayStringConcat(groupArray(rubro_sugerido),',') FROM (SELECT rubro_sugerido FROM v_contratos WHERE id_contrato IN ('k1','k4') ORDER BY id_contrato)")" "ALB,OTRO"
 
 echo "== 10. PARAMETROS.md <-> semilla de parametros (version 1, '*')"
@@ -190,7 +202,7 @@ check "dentro del override gana la ultima version vigente a la fecha" "$(pv prio
 ch "$PI ('*','umbral_alerta',0.90,2,'2026-05-01 00:00:00','u','global posterior al override')" async_insert=0 >/dev/null
 check "un global MAS NUEVO no tapa el override de la emergencia (el bug de C1-C4)" "$(pv prio '2026-05-15 00:00:00') / $(pv otra '2026-05-15 00:00:00')" "0.5 emergencia v1 / 0.9 global v2"
 check "una version con vigente_desde futuro no se ve antes de su fecha" "$(pv otra '2026-04-30 00:00:00')" "0.8 global v1"
-check "solo claves de la emergencia + globales: 82 claves" "$(ch "SELECT count() FROM parametros_vigentes(emergencia_id='prio', a_fecha=now64(3))")" "82"
+check "solo claves de la emergencia + globales: 218 claves" "$(ch "SELECT count() FROM parametros_vigentes(emergencia_id='prio', a_fecha=now64(3))")" "218"
 ch "$PI ('observacion','oc_fracc_min_contratos',4,2,'2026-01-01 00:00:00','u','override: C1 ahora exige 4 contratos')" async_insert=0 >/dev/null
 check "C1 respeta el override de la emergencia 'observacion' (k3 ya no completa 4 contratos)" "$(ag C1)" ""
 

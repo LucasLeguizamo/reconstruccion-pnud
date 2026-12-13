@@ -1,4 +1,6 @@
 -- C1 · Fraccionamiento en contratos observados (ALERTA). PARAMETROS §14.
+-- Solo contratos de urgencia manifiesta (justificacion = 'Urgencia manifiesta'): la poblacion con que se calibraron sus umbrales (ADR 0009); v_contratos
+-- tambien trae los contratos ORDINARIO de las entidades del SNGRD (PR #30).
 -- Misma entidad + mismo proveedor, >= oc_fracc_min_contratos contratos de urgencia firmados en oc_fracc_ventana_dias.
 -- Se marca el contrato que completa el grupo. valor = contratos en la ventana, umbral = minimo.
 WITH
@@ -8,7 +10,7 @@ prm AS (
     FROM parametros_vigentes(emergencia_id = 'observacion', a_fecha = now64(3))
     WHERE clave IN ('oc_fracc_ventana_dias', 'oc_fracc_min_contratos')
 ),
-c AS (SELECT * FROM v_contratos WHERE fecha_firma IS NOT NULL AND valor > 0)
+c AS (SELECT * FROM v_contratos WHERE justificacion = 'Urgencia manifiesta' AND fecha_firma IS NOT NULL AND valor > 0)
 SELECT
     'C1' AS regla, 'ALERTA' AS nivel, 'CONTRATO' AS entidad_tipo, a.id_contrato AS entidad_id,
     count() AS valor, (SELECT v FROM prm WHERE clave = 'oc_fracc_min_contratos') AS umbral, 'contratos en la ventana' AS unidad,

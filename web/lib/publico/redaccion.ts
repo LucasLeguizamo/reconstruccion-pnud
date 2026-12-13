@@ -24,6 +24,11 @@ export const SALIDA = {
   // Píldoras APROBADAS (ADR 0004). `datos` = cifras que pintó la plantilla; personas = rol + id.
   pildoras: ["id", "emergencia_id", "aprobada_ts", "origen", "evento_id", "fecha_resumen", "titular", "frase", "regla_en_claro",
     "datos", "modelo", "mp4", "aprobada_por", "generada_por"],
+  // Score de auditoría de contratos SECOP (ADR 0010). nit_proveedor vacío si es persona natural (Ley 1581).
+  score_contrato: ["id_contrato", "url", "entidad", "departamento", "nit_proveedor", "proveedor", "tipo_de_contrato", "rubro_sugerido",
+    "fecha_firma", "valor", "periodo", "crisis_estado", "regimen", "score", "nivel", "score_ordinario", "nivel_ordinario",
+    "puntos_brutos", "n_hallazgos", "reglas", "desglose"],
+  embudo_auditoria: ["etapa", "contratos"],
   pildora_datos: ["tipo", "regla", "nombre_regla", "rubro", "cifra", "etiqueta_cifra", "lineas", "fecha", "fuente"],
 } as const satisfies Record<string, readonly string[]>;
 

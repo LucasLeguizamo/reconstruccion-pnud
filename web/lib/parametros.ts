@@ -185,6 +185,18 @@ export const AFLOJA: Afloja[] = [
   { patron: "oc_monto_multiplo", afloja: "sube", porque: "más monto antes de alertar C4" },
   { patron: "oc_monto_min_n", afloja: "sube", porque: "menos categorías con mediana para comparar" },
   { patron: "oc_monto_severidad_alta", afloja: "sube", porque: "menos alertas C4 se muestran primero" },
+  { patron: "aud_puntos_*", afloja: "baja", porque: "cada regla de auditoría suma menos al score del contrato" },
+  { patron: "aud_nivel_*_min", afloja: "sube", porque: "hace falta más score para llegar a cada nivel de auditoría" },
+  { patron: "aud_score_tope", afloja: "baja", porque: "el score de un contrato se corta antes" },
+  { patron: "aud_*_desastre_meses", afloja: "sube", porque: "más contratos caben dentro de la vigencia del desastre (A4)" },
+  { patron: "aud_plazo_max_dias", afloja: "sube", porque: "plazos más largos antes de A3" },
+  { patron: "aud_adicion_max", afloja: "sube", porque: "adiciones más grandes antes de A1" },
+  { patron: "aud_monto_percentil", afloja: "sube", porque: "más monto antes de A10" },
+  { patron: "aud_matricula_min_dias", afloja: "baja", porque: "menos empresas cuentan como de matrícula reciente (A12)" },
+  { patron: "aud_capacidad_multiplo", afloja: "sube", porque: "más adjudicado frente al patrimonio antes de A17" },
+  { patron: "aud_capacidad_multiplo_grave", afloja: "sube", porque: "más adjudicado frente al patrimonio antes de A27" },
+  { patron: "aud_experiencia_multiplo", afloja: "sube", porque: "contratos más grandes frente al historial antes de A15" },
+  { patron: "aud_smmlv_cop", afloja: "sube", porque: "más monto en contratación directa antes de A18" },
 ];
 // Claves editables que no aflojan ningún control en una dirección: cambiarlas no pide segunda firma. Misma tabla en §16.
 export const SIN_DIRECCION: { clave: string; porque: string }[] = [

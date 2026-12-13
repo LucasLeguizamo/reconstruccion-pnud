@@ -229,3 +229,29 @@ export async function integridad(e: string) {
   const filas = proyectar("integridad", await leer(sql("13_integridad_libro.sql"), { emergencia_id: e }));
   return { emergencia_id: e, ok: filas.every((f) => Boolean(f.ok)), chequeos: filas };
 }
+
+// Score de auditoría de cada contrato SECOP (ADR 0010, PARAMETROS §21): embudo, tabla con desglose y detalle por contrato.
+// Lee la última corrida de db/auditoria/correr.sh; el desglose suma exactamente puntos_brutos (score = tope de eso).
+const PERIODOS = ["", "CRISIS", "PRE_CRISIS", "OTRO"];
+const sinPersona = (f: Fila): Fila => ({ ...f, nit_proveedor: Number(f.persona_natural) ? "" : f.proveedor_id });
+
+export async function auditoriaContratos(sp: URLSearchParams) {
+  const pg = pagina(sp);
+  const periodo = texto(sp, "periodo").toUpperCase();
+  if (!PERIODOS.includes(periodo)) throw new ErrorApi(400, `periodo debe ser uno de ${PERIODOS.filter(Boolean).join(", ")}`);
+  const [embudo, filas] = await Promise.all([
+    leer(sql("35_embudo_auditoria.sql")),
+    leer(`SELECT * FROM v_score_contrato WHERE ({periodo:String} = '' OR periodo = {periodo:String})
+          ORDER BY score DESC, valor DESC, id_contrato LIMIT {limite:UInt32} OFFSET {offset:UInt32}`,
+      { periodo, limite: pg.limite + 1, offset: pg.offset }),
+  ]);
+  return { periodo: periodo || null, embudo: proyectar("embudo_auditoria", embudo), pagina: pg.pagina, limite: pg.limite,
+    hay_mas: filas.length > pg.limite, datos: proyectar("score_contrato", filas.slice(0, pg.limite).map(sinPersona)) };
+}
+
+export async function auditoriaContrato(id: string) {
+  if (!/^[\w.-]{1,64}$/.test(id)) throw new ErrorApi(400, "id de contrato inválido");
+  const filas = await leer(`SELECT * FROM v_score_contrato WHERE id_contrato = {id:String}`, { id });
+  if (!filas.length) throw new ErrorApi(404, `contrato ${id} no existe`);
+  return proyectar("score_contrato", filas.map(sinPersona))[0];
+}

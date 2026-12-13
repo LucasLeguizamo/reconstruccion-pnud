@@ -63,6 +63,9 @@ Si un término de este archivo choca con cómo lo usa el código o un documento,
 | **Precio techo** | Límite de política cargado a mano con responsable y vigencia; no es una observación de mercado. | catálogo; PARAMETROS §4 | tope (tope es del rubro) |
 | **Excepción** | Autorización documentada para seguir pese a una retención de precio; no cambia la referencia. | `resoluciones_precio` (pendiente, CONTROL_PRECIOS) | override (override es de parámetros), perdón |
 | **Observación externa** | Contratos públicos leídos de SECOP fuera del libro; solo alertan, nunca bloquean. | `contratos_observados`; SPEC §1.2 | importación, contrato del libro |
+| **Hallazgo** | Fila de una corrida de auditoría: un contrato observado que no cumple una regla A1–A29, con condición, número, umbral, severidad, tipo de regla y puntos. Append-only. | `hallazgos_contrato`; PARAMETROS §21 | alerta (la alerta es de C1–C5), infracción |
+| **Score de auditoría** | Suma de puntos de los hallazgos de un contrato en la última corrida (tope 100) y su nivel `CRITICO`/`ALTO`/`MEDIO`/`BAJO`; `score_ordinario` es el mismo cálculo aplicando la Ley 80 a todo. | `v_score_contrato`; ADR 0010 | score (a secas es el del proveedor), riesgo |
+| **Régimen de contratación** | Marco legal del contrato: `ESPECIAL_DESASTRE`, `URGENCIA_MANIFIESTA_DL1420`, `URGENCIA_MANIFIESTA_ORDINARIA` u `ORDINARIO`; decide si una regla de procedimiento suma. | `v_contratos_std.regimen`; NORMATIVA §7 | modalidad (la modalidad es de SECOP) |
 
 ## Parámetros
 
