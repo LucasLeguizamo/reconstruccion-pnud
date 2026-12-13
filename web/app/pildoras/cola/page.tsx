@@ -121,7 +121,7 @@ async function Vigia({ prensa }: { prensa: Prensa[] }) {
               {" "}{c.denuncias} PQR en borrador · {c.pildoras} píldoras{c.resultado !== "ok" ? <span className="text-muted-foreground"> · {c.resultado}</span> : null}</li>
           ))}
         </ul>
-      ) : <p className="mt-3 text-sm text-muted-foreground">Todavía no corrió. Corre solo cada día o a mano con <code>pnpm vigia &lt;emergencia&gt;</code>.</p>}
+      ) : <p className="mt-3 text-sm text-muted-foreground">Todavía no corrió. Corre solo cada día o a mano con <code>pnpm vigia:prensa &lt;emergencia&gt;</code>.</p>}
       {prensa.length ? (
         <ul className="mt-4 space-y-3">
           {prensa.map((x) => (

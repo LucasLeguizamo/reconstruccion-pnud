@@ -56,7 +56,7 @@ export const SALIDA = {
     "contratistas_s10_regla", "personas_naturales_s10", "contratos_s10", "ejemplos", "ejemplos_regla"],
   reglas_auditoria: ["regla", "nombre_regla", "base_legal", "tipo_regla", "aplicacion", "severidad", "contratos", "con_puntos", "exceptuados",
     "puntos_max", "evaluados", "universo"],
-  pildora_datos: ["tipo", "regla", "nombre_regla", "rubro", "cifra", "etiqueta_cifra", "lineas", "fecha", "fuente"],
+  pildora_datos: ["tipo", "regla", "nombre_regla", "rubro", "cifra", "etiqueta_cifra", "lineas", "fecha", "fuente", "hook"],
   // PQR a la Contraloría FIRMADAS o RADICADAS (ADR 0012). El texto se arma sin PII; personas = rol + id.
   // Sin `causantes` ni `motivo`: quién originó la anomalía no es el objeto de la lectura pública.
   pqr: ["id", "emergencia_id", "estado", "origen", "origen_id", "regla", "nivel", "asunto", "texto", "destinatario", "canal",

@@ -4,12 +4,13 @@ import { Card, CardContent } from "@/components/ui/card";
 
 export type VistaPildora = {
   id: string; emergencia_id: string; titular: string; frase: string; regla_en_claro: string; mp4: string;
-  datos: { cifra?: string; etiqueta_cifra?: string; nombre_regla?: string; fecha?: string; fuente?: string };
+  datos: { cifra?: string; etiqueta_cifra?: string; nombre_regla?: string; fecha?: string; fuente?: string; hook?: string };
 };
 
 export const leerDatos = (s: string): VistaPildora["datos"] => { try { return JSON.parse(s); } catch { return {}; } };
 
-// Video vertical + su texto completo debajo (transcripción: el video no tiene sonido y el texto sirve a lectores de pantalla).
+// Video vertical + su texto completo debajo (transcripción para quien no oye el video y para lectores de pantalla).
+// Con hook (ADR 0036) el video abre con él: va primero, y el titular queda como bajada.
 export function Tarjeta({ p, estado, pie }: { p: VistaPildora; estado?: ReactNode; pie?: ReactNode }) {
   const desc = `t-${p.id}`;
   return (
@@ -23,7 +24,8 @@ export function Tarjeta({ p, estado, pie }: { p: VistaPildora; estado?: ReactNod
         <div className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
           {estado}<span>{p.emergencia_id}</span>{p.datos.fecha && <span>· {p.datos.fecha}</span>}
         </div>
-        <h3 className="text-lg leading-snug font-semibold">{p.titular}</h3>
+        {p.datos.hook && <p className="text-xl leading-snug font-bold">{p.datos.hook}</p>}
+        <h3 className={p.datos.hook ? "leading-snug font-medium italic" : "text-lg leading-snug font-semibold"}>{p.titular}</h3>
         {p.datos.cifra && <p className="text-2xl font-bold tabular-nums">{p.datos.cifra} <span className="text-base font-medium">{p.datos.etiqueta_cifra}</span></p>}
         <p>{p.frase}</p>
         <p className="text-sm"><Badge variant="secondary">{p.datos.nombre_regla || "Regla"}</Badge> {p.regla_en_claro}</p>

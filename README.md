@@ -97,7 +97,16 @@ Videos verticales de 8 s, solo texto en pantalla, sobre lo que pasó con el dine
 cd web && pnpm pildoras:diario escena-<fecha-hora> [AAAA-MM-DD]   # resumen del día, como «sistema»
 cd web && pnpm pildoras evento escena-<fecha-hora> <evento_id>     # un evento
 cd web && pnpm pildoras muestra escena-<fecha-hora> 3               # solo prueba de la plantilla (sin Claude ni base)
+cd web && pnpm pildoras voz prueba [mp4]                            # solo prueba de la voz (sin Claude ni base)
+cd web && pnpm pildoras papel muestra [voz] [mp4]                   # diseño «periódico de papel»: un ejemplo por tipo de hecho
+#   → web/public/pildoras/papel-muestra/*.html (con pnpm dev: /pildoras/papel-muestra/rechazo-cupo.html?t=6 muestra el segundo 6; ?play la reproduce)
 ```
+
+**Voz en off (opcional, ADR 0036).** Con `ELEVENLABS_API_KEY` (y `ELEVENLABS_VOICE_ID`, una voz en español de la Voice Library) en el `.env` de la raíz, cada píldora sale narrada: titular, la cifra **dicha en palabras por el código** (nunca dígitos al modelo de voz), la regla y la frase, y el video dura lo que la voz. El video abre con un **hook**: Claude propone tres, con el hueco `{CIFRA}` que llena el código, y se usa el primero que pasa la verificación (ADR 0036). Sin la key, las píldoras salen mudas como antes; si ElevenLabs falla, la píldora sale muda y el aviso lo dice. Config: PARAMETROS §19.
+
+**Píldoras desde SECOP (ADR 0036).** Contratos reales de urgencia manifiesta (después de `db/ingesta_secop.sh` y `db/agentes/correr.sh`): `node --experimental-strip-types scripts/pildoras.ts secop senales` lista las señales C1–C5 sin píldora, `… secop <id_señal>` genera una y `… secop panorama [AAAA-MM-DD]` resume lo contratado en los últimos 30 días. Muestran la entidad pública, nunca al proveedor, y dicen en claro que una señal no es una prueba.
+
+**Vigía (ADR 0036).** `node --experimental-strip-types scripts/vigia.ts` corre una ronda: genera como BORRADOR las píldoras de hechos nuevos del libro, señales de SECOP, el resumen del día y el panorama, con topes por ronda. `--cada 15` lo deja corriendo, `--seco` muestra qué haría sin gastar llamadas y `--demo` hace una ronda sintética y deja el resultado en `web/public/pildoras/vigia-demo/index.html`. `--prueba [base]` lee los hechos reales de la app y escribe las píldoras en otra base (por defecto `pnud_prueba`, crea la tabla si falta), una de cada formato, con HTML en `web/public/pildoras/prueba/`; sin `ANTHROPIC_API_KEY` usa textos fijos. Para ver esa cola: `PNUD_DB=pnud_prueba npm run dev` y entrar a `/pildoras/cola`. Con `--mp4` graba además cada borrador como MP4 (HyperFrames necesita Node ≥ 22.19, Chrome y FFmpeg; ≈ 2 min por video) y con `--regrabar` vuelve a grabar los que ya tenían video. La música y los efectos se generan con `node scripts/sonidos.ts` (sintetizados, sin licencias).
 
 Aprobar: `/pildoras/cola` con `comunica1` (PIN 1234). Publicado: `/pildoras` (ver y descargar) y `/api/v1/pildoras`. Los MP4 quedan en `web/public/pildoras/` (ignorado por git); en producción, Vercel Blob (ver ADR 0004). Formato y modelo: PARAMETROS §19.
 
