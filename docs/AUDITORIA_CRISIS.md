@@ -193,7 +193,7 @@ Otros casos reales:
 - **RUES.** El año de los estados financieros es el de la renovación y reporta el año fiscal anterior. Uniones temporales y consorcios no tienen matrícula (Ley 80 art. 7).
 - **Supuestos de puntos.** Los puntos son una calibración preliminar (PARAMETROS §21). Los umbrales de contratista se calibraron con 15 casos.
 - **A29 y A23 miden procesos contra contratos** (ADR 0016). Las transferencias se cuentan aparte, y un proceso con menos de 30 días publicado no cuenta. Las entidades territoriales del SNGRD, la UNGRD y el Fondo Milagro cumplen. El precio base del FNGRD trae valores absurdos, así que las sumas sirven para ordenar.
-- **Ciclo programado** (ADR 0022). La auditoría se repite sola una vez al día (`db/ciclo.sh`, `.github/workflows/ciclo-auditoria.yml`). Cada ciclo verifica con Croma a los contratistas nuevos de mayor valor hasta `ciclo_croma_presupuesto`. El resto sigue `NO_AUDITADO`, y `/auditoria` muestra qué cambió desde la corrida anterior. Las cifras de este documento son de la corrida del 13 de diciembre de 2026: las corridas siguientes pueden moverlas.
+- **Ciclo programado** (ADR 0022). La auditoría se repite sola una vez al día (cron de Vercel `/api/cron/ciclo`, ADR 0032; `db/ciclo.sh` a mano). Cada ciclo verifica con Croma a los contratistas nuevos de mayor valor hasta `ciclo_croma_presupuesto`. El resto sigue `NO_AUDITADO`, y `/auditoria` muestra qué cambió desde la corrida anterior. Las cifras de este documento son de la corrida del 13 de diciembre de 2026: las corridas siguientes pueden moverlas.
 
 ## 8. Gasto de Croma
 
