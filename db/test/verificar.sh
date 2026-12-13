@@ -491,5 +491,17 @@ check "v_proveedores_publico: la persona natural sin NIT ni nombre; la SAS con l
 check "v_pn_efectiva_documentos: la cedula y su nombre, no el NIT de la SAS" "$(ch "SELECT arrayStringConcat(groupArray(concat(documento,'|',nombre)),',') FROM (SELECT * FROM v_pn_efectiva_documentos ORDER BY documento)")" "88229077|Pedro Ejemplo Prueba"
 check "Ley 1581: 0 filas publicas con cedula y nombre de persona natural (v_score_contrato, desglose, v_auditoria_delta)" "$(ch "SELECT (SELECT countIf($L1581_NIT OR (persona_natural_efectiva = 1 AND (nit_proveedor != '' OR proveedor != 'Persona natural' OR arrayExists(x -> match(lower(x.condicion), $L1581_TXT), desglose)))) FROM v_score_contrato) + (SELECT countIf($L1581_NIT OR (proveedor = 'Persona natural' AND (nit_proveedor != '' OR match(lower(condicion), $L1581_TXT)))) FROM v_auditoria_delta)")" "0"
 
+echo "== Valores con decimales de SECOP (ADR 0030)"
+# La expresion de las ingestas (db/ingesta_secop.sh, ingesta_procesos_secop.sh, ingesta_fngrd.sh) sobre textos como los publica SECOP.
+check "ADR 0030: '2997526019.11' se lee como 2997526019, '0.4' como 0, '-12.5' como -13, '' y 'No Definido' como 0, un entero queda igual" \
+  "$(ch "SELECT arrayStringConcat(arrayMap(x -> toString(toInt64(round(toDecimal128OrZero(x, 4)))), ['2997526019.11','0.4','-12.5','','No Definido','1500000']), ',')")" "2997526019,0,-13,0,0,1500000"
+check "ADR 0030: ninguna ingesta lee un valor en pesos con toInt64OrZero" "$(grep -hE 'toInt64OrZero\((valor|precio)' "$ROOT"/db/ingesta_*.sh | wc -l | tr -d ' ')" "0"
+# Contra SECOP: los dos consorcios Unidos UM (valor con decimales) y un contrato que vale $0 de verdad. Corre el control de la ingesta.
+ING=$(ENV_FILE="${ENV_FILE:-$ROOT/.env}" SECOP_SOLO_IDS='CO1.PCCNTR.9949163,CO1.PCCNTR.10107110,CO1.PCCNTR.9964246' "$ROOT/db/ingesta_secop.sh" "$T" 2>&1)
+check "ADR 0030: ningun contrato con valor crudo >= \$1 queda guardado como 0 (control de la ingesta)" "$(grep -c '^OK: 2 contratos con valor crudo >= \$1, 0 guardados como 0$' <<< "$ING")" "1"
+check "ADR 0030: los consorcios con decimales se guardan con su valor (9.067 M y 2.998 M) y el contrato que vale 0 sigue en 0" \
+  "$(ch "SELECT arrayStringConcat(groupArray(concat(id_contrato,'=',toString(valor))),',') FROM (SELECT id_contrato, valor FROM contratos_observados FINAL WHERE id_contrato IN ('CO1.PCCNTR.9949163','CO1.PCCNTR.10107110','CO1.PCCNTR.9964246') ORDER BY id_contrato)")" \
+  "CO1.PCCNTR.10107110=2997526019,CO1.PCCNTR.9949163=9067448840,CO1.PCCNTR.9964246=0"
+
 echo "== resultado: $((n-fail))/$n"
 exit $fail

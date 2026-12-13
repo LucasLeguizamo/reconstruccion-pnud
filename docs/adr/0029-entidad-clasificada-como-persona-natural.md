@@ -85,7 +85,7 @@ No se gastó ningún crédito: la corrida lee `proveedor_senales` y `croma_cache
 
 ## Hallazgo aparte (no se corrige aquí)
 
-La ingesta lee `valor_del_contrato` con `toInt64OrZero`, que devuelve 0 si SECOP lo publica con decimales («2997526019.11»). En la base, 748 contratos tienen valor 0; de ellos, **566 traen un valor mayor que cero en SECOP, por $956.199 M** en total; esos contratos no entran a A9, A10, A18 ni a ningún total, y los dos consorcios de arriba (SECOP: $3.000 M y $9.067 M) se ven como $0. No es parte de este cambio: mover los valores mueve casi todas las cifras de los ADR anteriores. Queda como siguiente paso.
+La ingesta lee `valor_del_contrato` con `toInt64OrZero`, que devuelve 0 si SECOP lo publica con decimales («2997526019.11»). En la base, 748 contratos tienen valor 0; de ellos, **566 traen un valor mayor que cero en SECOP, por $956.199 M** en total; esos contratos no entran a A9, A10, A18 ni a ningún total, y los dos consorcios de arriba (SECOP: $3.000 M y $9.067 M) se ven como $0. No es parte de este cambio: mover los valores mueve casi todas las cifras de los ADR anteriores. **Resuelto en [ADR 0030](0030-valores-con-decimales-de-secop.md)**: con el valor corregido, los dos consorcios pasan de ALTO a MEDIO (A13 ya no los marca) y la crisis queda en 4 CRÍTICO, 9 ALTO, 48 MEDIO.
 
 ## Alternativas descartadas
 

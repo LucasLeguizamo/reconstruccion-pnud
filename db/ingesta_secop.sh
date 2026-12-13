@@ -13,6 +13,7 @@
 #   4. los de los operadores de pago de los FIC del FNGRD (operadores_fngrd, que carga antes db/ingesta_fngrd.sh), ADR 0018.
 # El proveedor que SECOP llama persona natural (tipo de documento distinto de NIT) se guarda como PN-<hash> salvo que pn_entidad_motivo
 # pruebe que es una entidad (ADR 0029): entonces conserva NIT y razon social y va por la ruta de empresa.
+# Valores en pesos (ADR 0030): SECOP los publica con decimales («2997526019.11»); toInt64OrZero daba 0 con ellos. Se lee como Decimal128 y se redondea al peso.
 # Idempotente: ReplacingMergeTree por id_contrato, reingestar no duplica (un contrato que cae en varios pasos queda una vez).
 # Uso: db/ingesta_secop.sh [base]   (por defecto pnud)
 # Columnas extra (modalidad, inicio, dias adicionados, orden, sector, recursos...) para el historico: docs/HISTORICO.md §1.
@@ -34,9 +35,9 @@ SELECT id_contrato, proceso_de_compra, nit_entidad, nombre_entidad, departamento
   tipodocproveedor != 'NIT' AND motivo = '' AS pn,
   if(pn, concat('PN-', substring(hex(SHA256(documento_proveedor)), 1, 16)), documento_proveedor),
   if(pn, 'Persona natural', proveedor_adjudicado),
-  toInt64OrZero(valor_del_contrato), toInt64OrZero(valor_facturado), toInt64OrZero(valor_pagado), urlproceso,
+  toInt64(round(toDecimal128OrZero(valor_del_contrato, 4))), toInt64(round(toDecimal128OrZero(valor_facturado, 4))), toInt64(round(toDecimal128OrZero(valor_pagado, 4))), urlproceso,
   modalidad_de_contratacion, parseDateTime64BestEffortOrNull(fecha_de_inicio_del_contrato, 3, 'UTC'), toInt32OrZero(dias_adicionados),
-  orden, sector, origen_de_los_recursos, destino_gasto, es_pyme, toInt64OrZero(valor_pendiente_de_ejecucion), duraci_n_del_contrato,
+  orden, sector, origen_de_los_recursos, destino_gasto, es_pyme, toInt64(round(toDecimal128OrZero(valor_pendiente_de_ejecucion, 4))), duraci_n_del_contrato,
   trimBoth(replaceRegexpAll(localizaci_n, '\\\\s+', ' ')), parseDateTime64BestEffortOrNull(ultima_actualizacion, 3, 'UTC'),
   tipodocproveedor, toUInt8(es_grupo = 'Si'),
   -- ADR 0029: SECOP llama persona natural a todo proveedor sin tipo NIT. pn_entidad_motivo (db/schema.sql) devuelve la senal de
@@ -57,12 +58,38 @@ FORMAT CSVWithNames"
 ch() { curl -sS --fail-with-body --max-time 300 --config <(printf 'user = "%s:%s"\n' "$CLICKHOUSE_USER" "$CLICKHOUSE_PASSWORD") \
   "$CLICKHOUSE_URL/?database=$DB&async_insert=0&input_format_csv_empty_as_default=1" "$@"; }
 prm() { ch --data-binary "SELECT valor_txt FROM parametros_vigentes(emergencia_id = 'historico', a_fecha = now64(3)) WHERE clave = '$1'"; }
+RAW=$(mktemp -d); trap 'rm -rf "$RAW"' EXIT
 ingesta() {
   curl -sS --fail-with-body --max-time 300 -G "$SRC" \
     --data-urlencode "\$select=$COLS" --data-urlencode "\$where=$1" \
     --data-urlencode '$limit=200000' --data-urlencode '$order=id_contrato' \
-  | ch --url-query "query=$SQL" --data-binary @-
+  | tee "$(mktemp "$RAW/lote.XXXXXX")" | ch --url-query "query=$SQL" --data-binary @-
 }
+# Control (ADR 0030): ningun contrato con valor crudo de 1 peso o mas en SECOP puede quedar guardado como 0. Lee los CSV de esta
+# corrida (valor_del_contrato, con o sin decimales), y cuenta en contratos_observados los que quedaron en 0. Sale con error si hay alguno.
+control_valores() {
+  python3 -I - "$RAW" > "$RAW/ids.tsv" <<'PY'
+import csv, glob, sys
+from decimal import Decimal, InvalidOperation
+for f in sorted(glob.glob(sys.argv[1] + "/lote.*")):
+    for r in csv.DictReader(open(f, newline="", encoding="utf-8")):
+        try:
+            if Decimal(r["valor_del_contrato"]).quantize(Decimal(1)) >= 1: print(r["id_contrato"])
+        except (InvalidOperation, KeyError): pass
+PY
+  local esperados malos
+  esperados=$(sort -u "$RAW/ids.tsv" | wc -l | tr -d ' ')
+  malos=$(curl -sS --fail-with-body --config <(printf 'user = "%s:%s"\n' "$CLICKHOUSE_USER" "$CLICKHOUSE_PASSWORD") \
+    -F "ids=@$RAW/ids.tsv" "$CLICKHOUSE_URL/?database=$DB&ids_structure=id+String&ids_format=TSV" \
+    --form-string "query=SELECT count() FROM contratos_observados FINAL WHERE valor = 0 AND id_contrato IN (SELECT id FROM ids)")
+  [[ "$malos" == 0 ]] || { echo "ERROR: $malos de $esperados contratos con valor crudo >= \$1 quedaron guardados como 0" >&2; exit 1; }
+  echo "OK: $esperados contratos con valor crudo >= \$1, 0 guardados como 0"
+}
+# Prueba (db/test/verificar.sh): SECOP_SOLO_IDS='id1,id2' trae solo esos contratos y corre el control.
+if [[ -n "${SECOP_SOLO_IDS:-}" ]]; then
+  ingesta "id_contrato in ('$(sed "s/,/','/g" <<< "$SECOP_SOLO_IDS")')"
+  control_valores; exit 0
+fi
 ingesta "justificacion_modalidad_de='Urgencia manifiesta'"
 DESDE=$(prm hist_linea_base_desde)
 CRISIS=$(prm hist_crisis_desde)
@@ -87,4 +114,5 @@ PORT=$(ch --data-binary "SELECT arrayStringConcat(groupUniqArray(id_portafolio),
   || { echo "ERROR: no se pudo leer operadores_fngrd (corre antes db/ingesta_fngrd.sh)" >&2; exit 1; }
 [[ -n "$PORT" ]] || echo "AVISO: operadores_fngrd vacia; no se traen contratos de operadores de pago (consulta 23 los vera como sin contrato)" >&2
 [[ -z "$PORT" ]] || ingesta "proceso_de_compra in ('$PORT')"
+control_valores
 echo "OK: $(ch --data-binary 'SELECT count() FROM contratos_observados FINAL') contratos en $DB.contratos_observados"

@@ -790,7 +790,7 @@ Cada llamada va a `croma_llamadas` con motivo `reputacion: …`. Ley 1581: cédu
 | `aud_alcance_A6` | `CRISIS` (idem) |
 | `aud_alcance_A13` | `CRISIS` (idem) |
 | `aud_alcance_A31` | `CRISIS` (idem, ADR 0028: de 17.290 contratos, 34 no traen identificador usable, 1 de ellos de la crisis (con ADR 0029, 4: tres uniones temporales y consorcios que SECOP llamaba persona natural); los 33 históricos suman $152.327 M y con 30 puntos 33 pasarían a MEDIO o más, uno a ALTO, frente a 5 en MEDIO antes del sismo) |
-| `aud_alcance_A32` | `CRISIS` (ADR 0029: 9 de los 985 contratos de la crisis, 0,9 %, y 9 de los 616 contratos con valor de personas naturales, 1,5 %; la mediana de ellas es $11.326.000. Fuera de la crisis no se mide) |
+| `aud_alcance_A32` | `CRISIS` (ADR 0029: 9 de los 985 contratos de la crisis, 0,9 %, y 9 de los 621 contratos con valor de personas naturales, 1,4 % (ADR 0030); la mediana de ellas es $11.326.000. Fuera de la crisis no se mide) |
 | `aud_pn_cuantia_min_cop` | 1.000.000.000 (piso de A32: $1.000 M, 571 SMMLV; sobre él quedan 9 contratos de persona natural, entre $1.001 M y $2.711 M, 7 de ellos en SIN_HALLAZGOS antes de A32; por debajo, el siguiente es de $823 M y los cinco que siguen son arriendos de inmuebles en Pereira, que una persona firma como arrendador) |
 | `aud_regla_ruidosa_pct` | 10 (tasa de acierto, % de todo el universo puntuado, desde la que `v_tasa_regla` marca una regla como ruidosa) |
 
