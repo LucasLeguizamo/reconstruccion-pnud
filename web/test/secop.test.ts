@@ -68,7 +68,8 @@ test("señal C5: la cifra es el exceso; persona natural: sin objeto ni proveedor
   assert.equal(entrada.objeto, undefined);
   assert.deepEqual(prohibidos, []);
   assert.throws(() => datosDeSecop(alerta({ regla: "S3" })), /no genera píldora/);
-  assert.throws(() => datosDeSecop(alerta({}, { valor: 0 })), /monto positivo/);
+  assert.throws(() => datosDeSecop(alerta({}, { valor: 0 })), /valor 0 en la base/);
+  assert.throws(() => datosDeSecop(alerta({ regla: "C5" }, { valor: 0, valor_facturado: 5e9 })), /no confiable/);
 });
 
 test("verificador: el proveedor del contrato y las acusaciones no pasan; el texto prudente sí", () => {

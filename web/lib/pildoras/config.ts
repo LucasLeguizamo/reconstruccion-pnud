@@ -50,3 +50,14 @@ export const PILDORA_SECOP = {
   ventana_panorama_dias: 30,
   orden_reglas: ["C5", "C4", "C3", "C1", "C2"], // qué señales se proponen primero como píldora
 } as const;
+
+// Vigía (ADR 0009, «El vigía»): cada ronda busca hechos nuevos sin píldora y las genera como BORRADOR. Copia de PARAMETROS §19.
+// Cada píldora gasta una llamada a Claude (y a ElevenLabs si hay voz): por eso hay topes por ronda.
+export const VIGIA = {
+  cada_min: 15, // cada cuánto corre una ronda con --cada
+  max_por_ronda: 5, // píldoras generadas por ronda, en total
+  max_secop_por_ronda: 2, // de esas, cuántas pueden ser señales de SECOP (para no tapar las de la emergencia)
+  ventana_eventos_h: 48, // solo hechos del libro de las últimas N horas (la primera corrida no regenera toda la historia)
+  reintentos_verificador: 2, // si el verificador rechazó N veces el texto de un hecho, el vigía no lo vuelve a intentar
+  hora_resumen: 20, // desde esta hora (Colombia) se genera el resumen del día y el panorama de SECOP
+} as const;

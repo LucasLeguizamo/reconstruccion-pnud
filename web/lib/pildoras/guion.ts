@@ -7,7 +7,7 @@
 import { VOZ } from "./config.ts";
 import type { Datos } from "./hechos.ts";
 import { apocope, enPalabras, pesosEnPalabras } from "./numeros.ts";
-import { hookHablado } from "./hooks.ts";
+import { hookDiceCifra, hookHablado } from "./hooks.ts";
 import type { TextoClaude } from "./verificar.ts";
 
 const conPunto = (s: string) => {
@@ -32,7 +32,13 @@ export function cifraHablada(d: Datos): string {
 
 /** Las cuatro partes del guion, una por escena de la plantilla de papel: hook (o el titular si no hay), cifra, regla, cierre. */
 export const partesGuion = (d: Datos, t: TextoClaude): string[] =>
-  [hookHablado(d) ?? t.titular, cifraHablada(d), t.regla_en_claro, t.frase].map(conPunto);
+  [hookHablado(d) ?? t.titular, hookDiceCifra(d) ? etiquetaSola(d) : cifraHablada(d), t.regla_en_claro, t.frase].map(conPunto);
+
+// Si el hook ya dijo la cifra, la escena 2 dice solo qué es («En un contrato muy por encima…»), sin repetir el número.
+const etiquetaSola = (d: Datos) => {
+  const e = /^nuevos\b/.test(d.etiqueta_cifra) ? `son ${d.etiqueta_cifra}` : d.etiqueta_cifra;
+  return e.charAt(0).toUpperCase() + e.slice(1);
+};
 
 /** Titular, cifra, regla y frase, en ese orden. Lanza si el resultado trae un dígito o se pasa de largo. */
 export function guionNarrado(d: Datos, t: TextoClaude): string {

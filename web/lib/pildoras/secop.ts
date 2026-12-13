@@ -84,6 +84,9 @@ const decimal = (x: number, d = 1) => x.toLocaleString("es-CO", { maximumFractio
 export function datosDeSecop(a: AlertaSecop): { datos: Datos; entrada: EntradaClaude; prohibidos: { nit: string; razon_social: string }[] } {
   if (!(REGLAS_SECOP as readonly string[]).includes(a.regla)) throw new Error(`la alerta ${a.alerta_id} es ${a.regla}: no genera píldora de SECOP`);
   const k = a.contrato;
+  // Un contrato con valor 0 en la base no es confiable: SECOP publica valores con decimales que la ingesta puede dejar
+  // en 0 (p. ej. CO1.PCCNTR.6765925 vale $222.670.587.388,5 y quedó en 0). Sin valor real no hay noticia.
+  if (!(k.valor > 0)) throw new Error(`el contrato ${k.id_contrato} tiene valor 0 en la base: dato no confiable, no se hace píldora`);
   const exceso = Math.max(k.valor_facturado, k.valor_pagado) - k.valor;
   const monto = a.regla === "C5" ? exceso : k.valor;
   if (!(monto > 0)) throw new Error(`la alerta ${a.alerta_id} no tiene un monto positivo para mostrar`);

@@ -48,6 +48,8 @@ Con voz, la píldora se vuelve una nota corta para redes. La plantilla `web/lib/
 
 - Claude devuelve, además de titular, frase y regla, **tres hooks** con patrones distintos (pregunta, contraste, la cifra como golpe, consecuencia), ordenados del mejor al peor.
 - Un hook puede llevar el hueco **`{CIFRA}`**, que llena el código (`web/lib/pildoras/hooks.ts`): en pantalla, la cifra corta y exacta («$30 millones»; completa si acortarla la cambiaría); en la voz, en palabras. Claude sigue sin escribir números: solo sabe si la cifra es un monto o un conteo (`cifra_es` en la entrada), y el hueco solo vale con montos.
+- Desde los mil millones, si la cifra no se puede decir corta y exacta, el hook la redondea **hacia abajo** con «más de» («más de $177.000 millones»): sigue siendo cierto y el guion no pasa del máximo de la voz. El recibo muestra siempre la cifra exacta. Si el hook ya dijo la cifra, la voz no la repite en la escena del recibo.
+- SECOP: un contrato con valor 0 en la base no da píldora. La ingesta deja en 0 los valores con decimales (`toInt64OrZero` en `db/ingesta_secop.sh`), y con ese 0 la regla C5 ve un exceso que no existe.
 - **Cada hook pasa por las mismas reglas** que el resto del texto (sin cifras, sin montos en palabras, sin nombres, sin rastros de empresa), más las propias: el hueco a lo sumo una vez y un largo máximo ya con la cifra puesta.
 - Se usa **el primero que pasa**. Si ninguno pasa, el video abre con el titular y el aviso lo dice; un hook nunca detiene la píldora.
 - En pantalla el hook es el titular grande y el titular de Claude queda como bajada; la voz abre con el hook.
@@ -64,6 +66,24 @@ Las píldoras del libro hablan de la emergencia simulada. Para informar sobre co
 - **Qué muestra el video:** la entidad pública que contrató (`mostrar_entidad`, porque contrata con dinero público y SECOP la publica), el lugar, la fecha de firma y el id del contrato en SECOP. **El proveedor nunca aparece**, y el verificador rechaza el texto que lo nombre.
 - **Una señal no es una prueba.** El sello dice «Para revisar», el cierre lleva una nota fija del código («Una señal no es una prueba: es una razón para revisar el expediente en SECOP»), el prompt exige cautela, y `verificar.ts` rechaza en **todas** las píldoras las palabras de acusación (fraude, robo, corrupción, sobrecosto, irregularidad, ilegal…).
 - Las genera el script (`scripts/pildoras.ts secop …`) y pasan por la misma cola de aprobación de `COMUNICACIONES`. El vigía (generar solas las señales nuevas) es el paso siguiente.
+
+### El vigía: las píldoras se generan solas, la publicación no
+
+`web/scripts/vigia.ts` corre rondas, cada `cada_min` minutos con `--cada` o una sola para cron. En cada ronda busca hechos sin píldora y los genera con el mismo `generar()`. Las píldoras quedan **BORRADOR**: publicar sigue siendo una decisión de `COMUNICACIONES` (ADR 0004).
+
+- **Qué busca** (`candidatosVigia`, en `fuente.ts`):
+  - hechos del libro de las últimas `ventana_eventos_h` horas, para que la primera corrida no regenere toda la historia;
+  - señales abiertas de SECOP;
+  - el resumen de ayer, y el de hoy desde `hora_resumen`;
+  - el panorama de SECOP del día.
+- **Qué decide** (`vigia.ts`, puro):
+  - Primero va lo urgente del libro (rechazos y sobregiros), después el resto del libro, luego SECOP y al final resúmenes y panorama.
+  - Cada ronda tiene un tope total (`max_por_ronda`) y otro para SECOP (`max_secop_por_ronda`), porque cada píldora es una llamada a Claude y otra a ElevenLabs. Lo que no cabe queda para la próxima ronda.
+  - Un hecho con píldora vigente no se vuelve a generar, y uno que el verificador rechazó `reintentos_verificador` veces se deja: otra llamada no lo va a arreglar.
+- **Cómo corre:** en serie, nunca dos rondas a la vez, y el fallo de un hecho no detiene a los demás. Cada ronda imprime un informe de una línea por píldora.
+- **`--seco`** muestra el plan sin gastar llamadas.
+- **`--demo`** corre una ronda con datos y textos sintéticos sobre el `generar()` real y deja un feed en `public/pildoras/vigia-demo/index.html`.
+- **`--prueba [base]`** corre una ronda con los hechos **reales** de la base de la app (solo lectura) y escribe las píldoras en otra base (por defecto `pnud_prueba`; nunca en la de la app). El historial también se lee de la base de prueba, así lo ya ensayado no se repite. Toma un evento por tipo y una señal por regla para ver todos los formatos. Sin `ANTHROPIC_API_KEY` usa textos fijos por tipo que pasan por el mismo verificador; como no conocen la regla que actuó, sirven para ver el formato, no para publicar.
 
 ## Alternativas descartadas
 

@@ -585,3 +585,14 @@ Son configuración de la app (no filas de `parametros`: no cambian ninguna regla
 | `pildora_secop_max_caracteres_objeto` | 160 | largo del objeto del contrato que ve Claude, ya sin cifras |
 | `pildora_secop_ventana_panorama_dias` | 30 | días que resume la píldora de panorama |
 | `pildora_secop_orden_reglas` | C5 · C4 · C3 · C1 · C2 | qué señales se proponen primero como píldora |
+
+**Vigía (ADR 0009).** Rondas que generan como BORRADOR las píldoras de los hechos nuevos. Copia en `VIGIA` de `web/lib/pildoras/config.ts`.
+
+| Parámetro | Valor | Efecto |
+|---|---|---|
+| `vigia_cada_min` | 15 | minutos entre rondas con `--cada` |
+| `vigia_max_por_ronda` | 5 | píldoras por ronda (cada una gasta una llamada a Claude y a ElevenLabs) |
+| `vigia_max_secop_por_ronda` | 2 | de esas, cuántas pueden venir de SECOP |
+| `vigia_ventana_eventos_h` | 48 | solo hechos del libro de las últimas horas |
+| `vigia_reintentos_verificador` | 2 | rechazos del verificador tras los que el hecho se deja |
+| `vigia_hora_resumen` | 20 | desde esta hora (Colombia) se generan el resumen del día y el panorama |
