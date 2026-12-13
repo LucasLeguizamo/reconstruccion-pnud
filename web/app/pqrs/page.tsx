@@ -50,6 +50,7 @@ async function Contenido({ searchParams }: { searchParams: Promise<SP> }) {
 async function Radicar({ sp }: { sp: SP }) {
   const e = uno(sp.e), o = uno(sp.o);
   const [entidades, proyecto] = await Promise.all([entidadesPqrs(), e && o ? objetivos(e).then((xs) => xs.find((x) => x.id === o)) : undefined]);
+  // eslint-disable-next-line react-hooks/purity -- página dinámica: se renderiza en cada pedido, la hora es la del pedido
   const captcha = emitirCaptcha(secreto(), Date.now(), CAPTCHA_TTL_MIN);
   return (
     <>

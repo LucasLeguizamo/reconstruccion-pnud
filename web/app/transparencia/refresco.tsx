@@ -7,6 +7,7 @@ export function Refresco({ segundos }: { segundos: number }) {
   const router = useRouter();
   const [hora, setHora] = useState<string>("");
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- la hora local solo se conoce en el navegador (evita desajuste de hidratación)
     setHora(new Date().toLocaleTimeString("es-CO"));
     const t = setInterval(() => { router.refresh(); setHora(new Date().toLocaleTimeString("es-CO")); }, segundos * 1000);
     return () => clearInterval(t);
