@@ -42,6 +42,9 @@ export const SALIDA = {
   delta_resumen: ["corrida_actual", "ts_actual", "corrida_anterior", "ts_anterior", "hay_anterior", "entran_medio_o_mas", "salen_medio_o_mas",
     "cambios_nivel", "criticos_nuevos", "hallazgos_nuevos", "hallazgos_desaparecidos", "contratistas_auditados", "contratistas_sin_auditar",
     "valor_sin_auditar"],
+  // S10 historial en la compuerta (db/queries/45, ADR 0026): conteos y ejemplos «historial: <contrato> <nivel> <score> (reglas)»,
+  // sin NIT, cédula ni nombre (ADR 0024).
+  gate_historial: ["nivel_min", "corte", "corrida_id", "contratistas_crisis", "contratistas_s10", "personas_naturales_s10", "contratos_s10", "ejemplos"],
   reglas_auditoria: ["regla", "nombre_regla", "base_legal", "tipo_regla", "aplicacion", "severidad", "contratos", "con_puntos", "exceptuados",
     "puntos_max", "evaluados", "universo"],
   pildora_datos: ["tipo", "regla", "nombre_regla", "rubro", "cifra", "etiqueta_cifra", "lineas", "fecha", "fuente"],

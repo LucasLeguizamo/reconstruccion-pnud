@@ -1,6 +1,6 @@
 # ADR-0010: Score de auditoría de cada contrato SECOP, con régimen legal, tipo de regla y desglose que suma exacto
 
-**Estado**: Aceptada (calibración preliminar)
+**Estado**: Aceptada (calibración preliminar); la consecuencia «el score no bloquea nada» queda reemplazada en parte por [0026](0026-historial-secop-en-la-compuerta.md)
 **Fecha**: 2026-12-12
 **Relacionadas**: [0009](0009-umbrales-de-observacion-calibrados-con-el-historico.md) (usa `v_contratos_std`, `v_linea_base_unspsc`, C2 y C4 calibrados) · 0011 (PR #32, régimen especial de emergencia, NORMATIVA §7) · [0003](0003-lectura-publica-y-api-para-agentes.md) (lectura pública) · [PARAMETROS.md](../PARAMETROS.md) §21 · [AUDITORIA_CRISIS.md](../AUDITORIA_CRISIS.md)
 

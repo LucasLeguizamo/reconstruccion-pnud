@@ -361,9 +361,11 @@ CREATE TABLE IF NOT EXISTS proveedor_senales
 )
 ENGINE = MergeTree
 ORDER BY (emergencia_id, nit, ts, codigo);
--- S9 capacidad (PARAMETROS §5, ADR 0014): se evalua al ASIGNAR, con evaluacion_id = id del pedido. Agregar un valor al
--- final de un Enum8 es un cambio de metadatos (no reescribe partes) y es idempotente.
-ALTER TABLE proveedor_senales MODIFY COLUMN codigo Enum8('S1' = 1, 'S2' = 2, 'S3' = 3, 'S4' = 4, 'S5' = 5, 'S6' = 6, 'S7' = 7, 'S8' = 8, 'S9' = 9);
+-- S9 capacidad (PARAMETROS §5, ADR 0014) y S10 historial en SECOP (ADR 0026): se evaluan al ASIGNAR, con evaluacion_id =
+-- id del pedido (S10 con 0 puntos). Agregar valores al final de un Enum8 es un cambio de metadatos (no reescribe partes) y
+-- es idempotente. Un solo ALTER con la lista completa: el codigo es clave del ORDER BY y ClickHouse no deja quitarle valores,
+-- asi que un ALTER previo con menos valores fallaria al reaplicar.
+ALTER TABLE proveedor_senales MODIFY COLUMN codigo Enum8('S1' = 1, 'S2' = 2, 'S3' = 3, 'S4' = 4, 'S5' = 5, 'S6' = 6, 'S7' = 7, 'S8' = 8, 'S9' = 9, 'S10' = 10);
 
 -- -----------------------------------------------------------------------------
 -- catalogo_items
@@ -533,7 +535,7 @@ CREATE TABLE IF NOT EXISTS alertas
 (
     id              String,
     emergencia_id   LowCardinality(String),
-    regla           LowCardinality(String),             -- D1..D6, SOBREPRECIO, SIN_REFERENCIA, S1..S9, SOBREGIRO, C1..C5, P1 (cambio de parametro rechazado), R1 (rechazo por rol o separacion de funciones)
+    regla           LowCardinality(String),             -- D1..D6, SOBREPRECIO, SIN_REFERENCIA, S1..S10, SOBREGIRO, C1..C5, P1 (cambio de parametro rechazado), R1 (rechazo por rol o separacion de funciones)
     nivel           Enum8('INFO' = 1, 'ALERTA' = 2, 'BLOQUEA' = 3),
     entidad_tipo    LowCardinality(String),             -- FACTURA, PROVEEDOR, ASIGNACION, RUBRO
     entidad_id      String,
@@ -679,6 +681,7 @@ FROM values('clave String, valor_num Decimal(18, 6), valor_txt String, unidad St
     ('score_alerta_min', 30, '', 'puntos', '§5'),
     ('score_no_validado_min', 60, '', 'puntos', '§5'),
     ('aprobaciones_proveedor_alerta', 2, '', 'firmas', '§5'),
+    ('gate_historial_nivel_min', 0, 'ALTO', '', '§5'),
     ('dias_inscripcion_temprana', 30, '', 'dias', '§5'),
     ('monto_max_temprano', 0.10, '', 'ratio', '§5'),
     ('monto_max_tardio', 0.03, '', 'ratio', '§5'),

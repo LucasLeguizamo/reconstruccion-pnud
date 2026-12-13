@@ -5,7 +5,7 @@
 // distribuido (ClickHouse Keeper o un Postgres pequeño como dueño del cupo).
 import type { ClickHouseClient } from "@clickhouse/client";
 import { cliente } from "./ch.ts";
-import { evaluar, montoDe, rubroDe, type Actor, type Alerta, type AlertaGuardada, type Asignacion, type Decision, type Estado, type Evento, type Factura, type Linea, type Prm, type Proveedor, type SenalCapacidad, type Solicitud } from "./compuerta.ts";
+import { evaluar, montoDe, rangoNivel, rubroDe, NIVELES_AUDITORIA, type Actor, type Alerta, type AlertaGuardada, type Asignacion, type ContratoHistorial, type Decision, type Estado, type Evento, type Factura, type Historial, type Linea, type Prm, type Proveedor, type SenalCapacidad, type SenalHistorial, type Solicitud } from "./compuerta.ts";
 import { RUES, patrimonioDeRues, type Rues } from "./croma/senales.ts";
 
 const colas = new Map<string, Promise<unknown>>();
@@ -27,6 +27,10 @@ const NUM = ["umbral_alerta", "umbral_critico", "umbral_bloqueo", "aprobaciones_
   "fracc_ventana_dias", "aprobaciones_fraccionamiento", "aprobaciones_resolver_alerta",
   // S9 capacidad (PARAMETROS §5): reusa los umbrales y puntos de A17/A27 (§21), ADR 0014.
   "aud_capacidad_multiplo", "aud_capacidad_multiplo_grave", "aud_puntos_A17", "aud_puntos_A27"] as const;
+// Claves de texto. gate_historial_nivel_min: S10 historial (PARAMETROS §5, ADR 0026).
+const TXT = ["rubro_reserva", "gate_historial_nivel_min"] as const;
+// Niveles que puede tomar gate_historial_nivel_min: un valor fuera de la lista no se adivina, falla cerrado.
+const NIVEL_GATE = ["MEDIO", "ALTO", "CRITICO"];
 
 async function filas<T>(c: ClickHouseClient, query: string, query_params: Record<string, unknown>) {
   const rs = await c.query({ query, query_params, format: "JSONEachRow", clickhouse_settings: FUERTE });
@@ -82,8 +86,10 @@ export async function leerEstado(c: ClickHouseClient, emergencia_id: string): Pr
   ]);
   if (!emer.length) throw new Error(`emergencia ${emergencia_id} no existe`);
   const pv = Object.fromEntries(prm.map((r) => [r.clave, r]));
-  const falta = [...NUM, "rubro_reserva"].filter((k) => !pv[k]);
+  const falta = [...NUM, ...TXT].filter((k) => !pv[k]);
   if (falta.length) throw new Error(`faltan parámetros: ${falta.join(", ")}`); // falla cerrado, nunca un default aquí
+  if (!NIVEL_GATE.includes(pv.gate_historial_nivel_min.t))
+    throw new Error(`gate_historial_nivel_min = «${pv.gate_historial_nivel_min.t}»: debe ser ${NIVEL_GATE.join(", ")} (PARAMETROS §5)`);
   return {
     emergencia_id,
     declaratoria: emer[0].d,
@@ -105,7 +111,7 @@ export async function leerEstado(c: ClickHouseClient, emergencia_id: string): Pr
       id: x.id, estado: x.estado, compromiso_monto: Number(x.comp), aportado: Number(aportes.find((y) => y.id === x.id)?.ap ?? 0),
     }])),
     aprobadores: aprobadores.map((x) => x.u),
-    prm: { ...Object.fromEntries(NUM.map((k) => [k, pv[k].v])), rubro_reserva: pv.rubro_reserva.t } as Prm,
+    prm: { ...Object.fromEntries(NUM.map((k) => [k, pv[k].v])), ...Object.fromEntries(TXT.map((k) => [k, pv[k].t])) } as Prm,
   };
 }
 
@@ -115,12 +121,43 @@ function base(detalle: string | undefined): Record<string, number> | undefined {
   try { return JSON.parse(detalle).pesos_base; } catch { return undefined; }
 }
 
-async function leerProveedor(c: ClickHouseClient, emergencia_id: string, nit: string, conPatrimonio = false): Promise<Proveedor | undefined> {
+// `alAsignar`: además del registro, lo que la compuerta evalúa al asignar: patrimonio (S9) e historial en SECOP (S10).
+async function leerProveedor(c: ClickHouseClient, emergencia_id: string, nit: string, alAsignar = false): Promise<Proveedor | undefined> {
   const r = await filas<Proveedor>(c,
     `SELECT nit, toString(estado) AS estado, toString(fecha_inscripcion) AS fecha_inscripcion
      FROM proveedores FINAL WHERE emergencia_id = {e:String} AND nit = {n:String}`, { e: emergencia_id, n: nit });
-  if (!r[0] || !conPatrimonio) return r[0];
-  return { ...r[0], patrimonio: await leerPatrimonio(c, nit) };
+  if (!r[0] || !alAsignar) return r[0];
+  const [patrimonio, historial] = await Promise.all([leerPatrimonio(c, nit), leerHistorial(c, nit)]);
+  return { ...r[0], patrimonio, historial };
+}
+
+// Historial para S10 (PARAMETROS §5, ADR 0026): contratos del proveedor en v_score_contrato (última corrida de la
+// auditoría). Cruce por NIT tal cual, sin dígito de verificación o con él (SECOP trae los dos), y por el hash PN- que
+// la ingesta guarda para la persona natural (mismo cálculo que db/ingesta_secop.sh: SHA-256 del documento, 16 hex). La
+// cédula usada como NIT (persona natural efectiva, ADR 0024) cruza por el documento; el texto nunca la muestra.
+// La misma definición está en db/queries/45_gate_historial.sql. Falla cerrado: si la consulta falla, la asignación
+// falla (no se asigna sin mirar el historial).
+export async function leerHistorial(c: ClickHouseClient, nit: string): Promise<Historial> {
+  const [contratos, cortes] = await Promise.all([
+    filas<{ id_contrato: string; nivel: string; score: number; reglas: string[]; periodo: string; pn: number; pn_hash: number; corrida_id: string }>(c,
+      `WITH {n:String} AS n, if(match(n, '^[89][0-9]{9}$'), substring(n, 1, 9), n) AS n9
+       SELECT id_contrato, nivel, toUInt32(score) AS score, reglas, periodo, persona_natural_efectiva AS pn,
+              startsWith(proveedor_id, 'PN-') AS pn_hash, corrida_id
+       FROM v_score_contrato
+       WHERE proveedor_id IN (n, n9, concat('PN-', substring(hex(SHA256(n)), 1, 16)), concat('PN-', substring(hex(SHA256(n9)), 1, 16)))
+          OR (match(proveedor_id, '^[89][0-9]{9}$') AND substring(proveedor_id, 1, 9) = n9)`, { n: nit }),
+    filas<{ clave: string; v: number }>(c,
+      `SELECT clave, toFloat64(valor_num) AS v FROM parametros_vigentes(emergencia_id = 'auditoria', a_fecha = now64(3))
+       WHERE clave IN ('aud_nivel_medio_min', 'aud_nivel_alto_min', 'aud_nivel_critico_min')`, {}),
+  ]);
+  const corte = (k: string) => cortes.find((x) => x.clave === k)?.v;
+  const marcados: ContratoHistorial[] = contratos.filter((x) => rangoNivel(x.nivel) >= rangoNivel("MEDIO"))
+    .map((x) => ({ id_contrato: x.id_contrato, nivel: x.nivel as (typeof NIVELES_AUDITORIA)[number], score: Number(x.score), reglas: x.reglas, periodo: x.periodo }));
+  return {
+    contratos: contratos.length, marcados, corrida_id: contratos[0]?.corrida_id ?? "",
+    persona_natural: contratos.some((x) => Number(x.pn) === 1 || Number(x.pn_hash) === 1),
+    cortes: { MEDIO: corte("aud_nivel_medio_min"), ALTO: corte("aud_nivel_alto_min"), CRITICO: corte("aud_nivel_critico_min") },
+  };
 }
 
 // Patrimonio para S9: la última respuesta 200 de RUES en croma_cache para el NIT (sin dígito de verificación, como lo
@@ -224,12 +261,18 @@ async function guardarAlertas(c: ClickHouseClient, emergencia_id: string, id: st
 // S9 (y lo que venga evaluado al asignar) a proveedor_senales, append-only, con evaluacion_id = id del pedido: queda
 // aunque la asignación se rechace por falta de firma. No es una evaluación del proveedor: 13_integridad_libro la lee
 // aparte (I5) y no la mezcla con el score de validación.
-async function guardarSenales(c: ClickHouseClient, emergencia_id: string, id: string, senales: SenalCapacidad[] = [], ts: string) {
-  if (!senales.length) return;
-  await c.insert({ table: "proveedor_senales", format: "JSONEachRow", clickhouse_settings: { insert_deduplication_token: `senales:${id}` },
-    values: senales.map((x) => ({ emergencia_id, nit: x.nit, evaluacion_id: id, codigo: x.codigo, disparada: x.disparada ? 1 : 0, puntos: x.puntos,
+// S10 va en el mismo INSERT, con fuente SECOP y 0 puntos; su `detalle` no lleva NIT ni nombre (ADR 0024).
+async function guardarSenales(c: ClickHouseClient, emergencia_id: string, id: string, senales: SenalCapacidad[] = [], ts: string, s10?: SenalHistorial) {
+  const values = [
+    ...senales.map((x) => ({ emergencia_id, nit: x.nit, evaluacion_id: id, codigo: x.codigo, disparada: x.disparada ? 1 : 0, puntos: x.puntos,
       valor: x.valor, umbral: x.umbral_txt, fuente: x.evaluada ? "RUES" : "SIN_DATO", croma_endpoint: x.evaluada ? RUES : "",
-      as_of: x.as_of, fuente_simulada: 0, detalle: x.detalle, ts })) });
+      as_of: x.as_of, fuente_simulada: 0, detalle: x.detalle, ts })),
+    ...(s10 ? [{ emergencia_id, nit: s10.nit, evaluacion_id: id, codigo: s10.codigo, disparada: s10.disparada ? 1 : 0, puntos: 0,
+      valor: s10.valor, umbral: s10.umbral_txt, fuente: s10.evaluada ? "SECOP" : "SIN_DATO", croma_endpoint: "",
+      as_of: null, fuente_simulada: 0, detalle: s10.detalle, ts }] : []),
+  ];
+  if (!values.length) return;
+  await c.insert({ table: "proveedor_senales", format: "JSONEachRow", clickhouse_settings: { insert_deduplication_token: `senales:${id}` }, values });
 }
 
 const ahora = () => new Date().toISOString().replace("T", " ").replace("Z", "");
@@ -255,7 +298,7 @@ export function registrar(pedido: Pedido, c: ClickHouseClient = cliente()): Prom
       clickhouse_settings: { insert_deduplication_token: pedido.id },
     });
     await guardarAlertas(c, pedido.emergencia_id, pedido.id, d.alertas, ts);
-    await guardarSenales(c, pedido.emergencia_id, pedido.id, d.senales, ts);
+    await guardarSenales(c, pedido.emergencia_id, pedido.id, d.senales, ts, d.historial);
     return d;
   });
 }

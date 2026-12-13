@@ -116,7 +116,7 @@ export const REGLAS: Record<string, string> = {
   D5: "Fraccionamiento de facturas", D6: "Misma necesidad atendida por dos actores", SOBREPRECIO: "Sobreprecio por línea",
   S1: "Empresa recién creada", S2: "Actividad no relacionada", S3: "Sin contratos públicos previos", S4: "Monto atípico",
   S5: "Vínculos compartidos con otro proveedor", S6: "Concentración del rubro", S7: "Matrícula no renovada",
-  S8: "Sanciones o antecedentes", C1: "Fraccionamiento", C2: "Concentración", C3: "Posible duplicado",
+  S8: "Sanciones o antecedentes", S9: "Capacidad frente al patrimonio", S10: "Historial en SECOP con nivel de auditoría alto", C1: "Fraccionamiento", C2: "Concentración", C3: "Posible duplicado",
   C4: "Monto atípico", C5: "Ejecución sobre lo contratado", P1: "Cambio de parámetro rechazado",
   R1: "Rechazo por rol o separación de funciones",
 };
@@ -288,6 +288,12 @@ export async function auditoriaDelta(sp: URLSearchParams) {
   ]);
   return { tipo: tipo || null, periodo: periodo || null, resumen: proyectar("delta_resumen", resumen)[0] ?? null,
     pagina: pg.pagina, limite: pg.limite, hay_mas: filas.length > pg.limite, datos: proyectar("delta_auditoria", filas.slice(0, pg.limite)) };
+}
+
+// S10 (ADR 0026): cuántos contratistas de la crisis pedirían segunda firma en la compuerta por su historial en SECOP, con
+// el valor global de gate_historial_nivel_min. Una fila (db/queries/45), sin PII.
+export async function auditoriaGate() {
+  return proyectar("gate_historial", await leer(sql("45_gate_historial.sql"), { emergencia_id: "*" }))[0] ?? null;
 }
 
 // Resumen por regla de la última corrida: cuántos contratos incumplen, cuántos suman puntos y cuántos quedaron en 0
