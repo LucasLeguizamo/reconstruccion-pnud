@@ -715,6 +715,7 @@ Puntaje de auditoría de **cada** contrato de `contratos_observados` (no solo la
 | `A28` | Proceso de insolvencia activo | `CONTRATISTA` | `CONDICIONADA` | proceso de insolvencia activo (reorganización o liquidación) según Supersociedades. Informativa: la reorganización no inhabilita para contratar | 0 | `BAJA` | 5 | Ley 1116 de 2006 |
 | `A29` | Entidad con procesos sin contrato publicado | `PRINCIPIO` | `APLICA` | **por entidad, no por contrato** (`db/queries/36_publicidad_entidades.sql`, no suma al score de un contrato): de sus procesos de la crisis que esperan contrato y llevan al menos `aud_proceso_sin_contrato_dias` publicados, la fracción sin contrato en SECOP II supera el umbral; muestra la misma tasa antes de la crisis. Ampliación al final de §21 | `aud_publicidad_max_sin_contrato` | `ALTA` | 0 | Ley 1150 art. 13 inc. 2, mod. Ley 2195 art. 53 (publicidad) |
 | `A30` | Urgencia usada para nómina de servicios | `PRINCIPIO` | `CONDICIONADA` | **por entidad, no por contrato** (`db/queries/37_urgencia_nomina_entidades.sql`, no suma al score de un contrato): el mes de la crisis con más contratos de prestación de servicios por urgencia supera el umbral × su promedio mensual previo y tiene al menos `aud_nomina_min_contratos_mes` | `aud_nomina_salto_min` | `MEDIA` | 0 | Ley 80 art. 42 (la urgencia es para conjurar la crisis) |
+| `A31` | Contratista sin identificación | `CONTRATISTA` | `CONDICIONADA` | el `proveedor_id` del contrato de la crisis (`aud_alcance_A31`, ADR 0028) no es un identificador usable: ni un seudónimo `PN-` de persona natural (ADR 0024) ni un NIT o cédula de 5 o más dígitos (con o sin puntos, guion o DV), o son solo ceros: «No Definido», vacío, `000000000`. Sin identificador no se puede cruzar con RUES, sanciones ni historial: nadie puede verificar quién recibió el pago. Indicador, no prueba: el NIT puede estar en el contrato firmado y faltar solo en el dato abierto | 0 | `ALTA` | 30 | Ley 1712 de 2014 (transparencia activa de la contratación); Ley 80 art. 22 y Ley 1150 art. 6 (el contratista debe estar identificado y registrado) |
 
 | Parámetro | Valor |
 |---|---|
@@ -783,6 +784,7 @@ Cada llamada va a `croma_llamadas` con motivo `reputacion: …`. Ley 1581: cédu
 | `aud_alcance_A3` | `CRISIS` (cualquier otro valor evalúa todo el universo) |
 | `aud_alcance_A6` | `CRISIS` (idem) |
 | `aud_alcance_A13` | `CRISIS` (idem) |
+| `aud_alcance_A31` | `CRISIS` (idem, ADR 0028: de 17.290 contratos, 34 no traen identificador usable, 1 de ellos de la crisis; los 33 históricos suman $152.327 M y con 30 puntos 33 pasarían a MEDIO o más, uno a ALTO, frente a 5 en MEDIO antes del sismo) |
 | `aud_regla_ruidosa_pct` | 10 (tasa de acierto, % de todo el universo puntuado, desde la que `v_tasa_regla` marca una regla como ruidosa) |
 
 ### Ampliación (ADR 0016): procesos contra contratos

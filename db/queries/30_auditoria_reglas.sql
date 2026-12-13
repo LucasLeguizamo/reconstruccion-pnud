@@ -1,4 +1,4 @@
--- 30 · Criterios de auditoria de contratos A1-A28 (A20, A23-A26 reservadas: PENDIENTE, sin consulta; A14 es por linea de compra, query 41; A29 y A30 son de entidad, queries 36 y 37) (PARAMETROS §21, ADR 0010). Una fila por contrato x regla INCUMPLIDA,
+-- 30 · Criterios de auditoria de contratos A1-A31 (A20, A23-A26 reservadas: PENDIENTE, sin consulta; A14 es por linea de compra, query 41; A29 y A30 son de entidad, queries 36 y 37) (PARAMETROS §21, ADR 0010). Una fila por contrato x regla INCUMPLIDA,
 -- con la condicion en texto legible, el numero observado, el umbral, la severidad, el tipo de regla y los puntos.
 -- Regimen del contrato: v_contratos_std.regimen (PR #30, NORMATIVA §7): ESPECIAL_DESASTRE (SNGRD, Ley 1523 art. 66, derecho
 -- privado), URGENCIA_MANIFIESTA_DL1420 (urgencia del ambito del sismo que el DL 1420 da por comprobada),
@@ -310,6 +310,20 @@ h AS (
                   ' en SECOP'),
            0, 0, '', 'SECOP_DATOS_ABIERTOS'
     FROM c WHERE (fecha_firma IS NULL OR valor <= 0) AND (pt['aud_alcance_A13'] != 'CRISIS' OR es_crisis)
+
+    UNION ALL
+    -- A31 (ADR 0028): el proveedor no trae un identificador usable. Usable = pseudonimo PN- (persona natural, ADR 0024) o un NIT/cedula
+    -- de 5 o mas digitos (con o sin puntos, guion o DV) que no sea todo ceros. «No Definido», vacio y ceros no se pueden cruzar con RUES,
+    -- sanciones ni historial. El nombre del contratista solo se muestra si no es persona natural (Ley 1581).
+    SELECT 'A31', id_contrato, url,
+           concat('Contratista sin identificacion: el NIT del proveedor en SECOP es ', if(trim(proveedor_id) = '', 'vacio', concat('«', proveedor_id, '»')),
+                  if(persona_natural_efectiva = 0 AND proveedor != '', concat(' (', proveedor, ')'), ''),
+                  '. No se puede verificar quien recibio $', cop(valor), ' (sin RUES, sanciones ni historial). Razon para revisar: pedir el NIT del contratista en el contrato firmado'),
+           valor, 0, 'COP', 'SECOP_DATOS_ABIERTOS'
+    FROM c
+    WHERE NOT match(proveedor_id, '^PN-[0-9A-F]{16}$')
+      AND (NOT match(replaceRegexpAll(proveedor_id, '[.\\- ]', ''), '^[0-9]{5,}$') OR match(replaceRegexpAll(proveedor_id, '[.\\- ]', ''), '^0+$'))
+      AND (pt['aud_alcance_A31'] != 'CRISIS' OR es_crisis)
 )
 SELECT h.id_contrato AS id_contrato, h.regla AS regla, pt[concat('aud_tipo_', h.regla)] AS tipo_regla,
        if(vencida, 'EVIDENCIA_VENCIDA', pt[concat('aud_aplicacion_', h.regla)]) AS aplicacion,

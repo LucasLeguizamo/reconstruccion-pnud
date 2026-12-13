@@ -24,7 +24,7 @@ echo "== 0. base limpia"
 DB=default ch "DROP DATABASE IF EXISTS $T" >/dev/null
 "$ROOT/db/apply.sh" "$T" || exit 1
 "$ROOT/db/apply.sh" "$T" || exit 1   # idempotencia
-check "schema idempotente: 316 parametros, sin duplicar" "$(ch "SELECT count() FROM parametros")" "316"
+check "schema idempotente: 323 parametros, sin duplicar" "$(ch "SELECT count() FROM parametros")" "323"
 check "64 objetos (63 tablas y vistas + MV)" "$(ch "SELECT count() FROM system.tables WHERE database='$T'")" "64"
 "$ROOT/db/apply.sh" "$T" "$ROOT/db/test/escenario.sql" || exit 1
 
@@ -183,12 +183,12 @@ check "12 wow: dos ADICION con el mismo ts suman las dos (tope 200, no 100)" "$(
 
 echo "== 9. agentes de control sobre contratos observados (db/agentes)"
 ch "INSERT INTO contratos_observados (id_contrato,nit_entidad,entidad,departamento,ciudad,estado_contrato,tipo_de_contrato,justificacion,unspsc,objeto,fecha_firma,persona_natural,proveedor_id,proveedor,valor,valor_facturado,valor_pagado) VALUES
-  ('k1','E1','Ent 1','Choco','Quibdo','Activo','Compraventa','Urgencia manifiesta','56101500','Suministro de carpas familiares lote 1','2026-08-11',0,'N1','Prov 1',10000000,0,0),
-  ('k2','E1','Ent 1','Choco','Quibdo','Activo','Compraventa','Urgencia manifiesta','56101500','Suministro de carpas familiares lote 1','2026-08-12',0,'N1','Prov 1',10050000,0,0),
-  ('k3','E1','Ent 1','Choco','Quibdo','Activo','Compraventa','Urgencia manifiesta','56101500','Suministro de colchonetas','2026-08-13',0,'N1','Prov 1',9000000,0,0),
+  ('k1','E1','Ent 1','Choco','Quibdo','Activo','Compraventa','Urgencia manifiesta','56101500','Suministro de carpas familiares lote 1','2026-08-11',0,'900000001','Prov 1',10000000,0,0),
+  ('k2','E1','Ent 1','Choco','Quibdo','Activo','Compraventa','Urgencia manifiesta','56101500','Suministro de carpas familiares lote 1','2026-08-12',0,'900000001','Prov 1',10050000,0,0),
+  ('k3','E1','Ent 1','Choco','Quibdo','Activo','Compraventa','Urgencia manifiesta','56101500','Suministro de colchonetas','2026-08-13',0,'900000001','Prov 1',9000000,0,0),
   ('k4','E1','Ent 1','Choco','Quibdo','Activo','Compraventa','Urgencia manifiesta','80111600','Apoyo a la gestion','2026-08-20',1,'PN-1','Persona natural',2000000,0,0),
-  ('k5','E1','Ent 1','Choco','Quibdo','Activo','Compraventa','Urgencia manifiesta','80111600','Apoyo a la gestion 2','2026-09-20',0,'N2','Prov 2',0,5000000,5000000),
-  ('k6','E1','Ent 1','Choco','Quibdo','Activo','Compraventa','Urgencia manifiesta','78101800','Transporte de ayudas','2026-10-01',0,'N3','Prov 3',1000000,0,0)" >/dev/null
+  ('k5','E1','Ent 1','Choco','Quibdo','Activo','Compraventa','Urgencia manifiesta','80111600','Apoyo a la gestion 2','2026-09-20',0,'900000002','Prov 2',0,5000000,5000000),
+  ('k6','E1','Ent 1','Choco','Quibdo','Activo','Compraventa','Urgencia manifiesta','78101800','Transporte de ayudas','2026-10-01',0,'900000003','Prov 3',1000000,0,0)" >/dev/null
 ag() { local f; f=$(ls "$ROOT"/db/agentes/$1_*.sql); ch "SELECT arrayStringConcat(arraySort(groupArray(concat(entidad_id,' ',toString(valor)))),',') FROM ($(cat "$f"))"; }
 check "C1 fraccionamiento: k3 completa 3 contratos en 7 dias" "$(ag C1)" "k3 3"
 check "C2 concentracion: Prov 1 tiene 91 % de E1 en 2026 (5 contratos con valor)" "$(ag C2)" "k2 0.9064"
@@ -201,12 +201,12 @@ check "C4 monto atipico: 20 M frente a mediana 1 M de 11 contratos del mismo UNS
 check "v_contratos_std: k1 (Choco, 2026-08-11, sin mencion del sismo) es CANDIDATO; m0 (2025) PRE_CRISIS" "$(ch "SELECT arrayStringConcat(groupArray(crisis_estado),',') FROM (SELECT crisis_estado FROM v_contratos_std WHERE id_contrato IN ('k1','m0') ORDER BY id_contrato)")" "CANDIDATO,PRE_CRISIS"
 check "C5 ejecucion: k5 publicado en 0 con 5 M facturado" "$(ag C5)" "k5 5000000"
 ch "INSERT INTO contratos_observados (id_contrato,nit_entidad,entidad,departamento,ciudad,estado_contrato,tipo_de_contrato,justificacion,modalidad,unspsc,objeto,fecha_firma,persona_natural,proveedor_id,proveedor,valor)
-  VALUES ('r1','860525148','FIDUCIARIA LA PREVISORA S.A.- FIDUPREVISORA S.A.','Distrito Capital de Bogota','Bogota','Activo','Otro','Regla aplicable','Contratación régimen especial','99999999','Suministro de carrotanques','2023-05-02',0,'NR','Prov R',1000000),
-  ('r2','8001','Alcaldia X','Arauca','Arauca','Activo','Otro','Urgencia manifiesta','Contratación directa','99999998','Obras','2026-10-01',0,'NR2','Prov R2',1000000)" >/dev/null
+  VALUES ('r1','860525148','FIDUCIARIA LA PREVISORA S.A.- FIDUPREVISORA S.A.','Distrito Capital de Bogota','Bogota','Activo','Otro','Regla aplicable','Contratación régimen especial','99999999','Suministro de carrotanques','2023-05-02',0,'900000098','Prov R',1000000),
+  ('r2','8001','Alcaldia X','Arauca','Arauca','Activo','Otro','Urgencia manifiesta','Contratación directa','99999998','Obras','2026-10-01',0,'900000097','Prov R2',1000000)" >/dev/null
 check "regimen: Fiduprevisora con regimen especial = art. 66; k1 (Choco, antes del DL 1420) y r2 (Arauca) = urgencia ordinaria" "$(ch "SELECT arrayStringConcat(groupArray(regimen),',') FROM (SELECT regimen FROM v_contratos_std WHERE id_contrato IN ('k1','r1','r2') ORDER BY id_contrato)")" "URGENCIA_MANIFIESTA_ORDINARIA,ESPECIAL_DESASTRE,URGENCIA_MANIFIESTA_ORDINARIA"
 echo "== 9b. score de auditoria de contratos (db/auditoria/correr.sh, ADR 0010)"
 ch "INSERT INTO contratos_observados (id_contrato,nit_entidad,entidad,departamento,ciudad,estado_contrato,tipo_de_contrato,justificacion,modalidad,unspsc,objeto,fecha_firma,persona_natural,proveedor_id,proveedor,valor)
-  VALUES ('k7','E1','Ent 1','Choco','Quibdo','Activo','Obra','Urgencia manifiesta','Contratación directa','72141100','Reconstruccion de vias por el sismo','2026-09-25',0,'N7','Prov 7',2000000000),
+  VALUES ('k7','E1','Ent 1','Choco','Quibdo','Activo','Obra','Urgencia manifiesta','Contratación directa','72141100','Reconstruccion de vias por el sismo','2026-09-25',0,'900000007','Prov 7',2000000000),
   ('k8','E9','Ent 9','Choco','Quibdo','Activo','Obra','Urgencia manifiesta','Contratación directa','72141101','Muros de contencion por el sismo','2026-09-26',0,'900777111','Prov 8',600000000),
   ('k9','E9','Ent 9','Choco','Quibdo','Activo','Obra','Urgencia manifiesta','Contratación directa','72141102','Puentes peatonales por el sismo','2026-09-27',0,'900777222','Prov 9',300000000)" >/dev/null
 # k8 y k9: contratistas verificados con Croma (emergencia 'auditoria'): señales S4/S5, patrimonio en RUES e insolvencia en Supersociedades.
@@ -229,6 +229,12 @@ ch "INSERT INTO proveedores (emergencia_id,nit,razon_social,fecha_inscripcion,es
   ('auditoria','900777555','Prov 12','2010-01-01','VALIDADO',0,'ev-a',[],'ACTIVA',2026,1), ('auditoria','900777666','Prov 13','2010-01-01','VALIDADO',0,'ev-a',[],'CANCELADA',2026,1)" >/dev/null
 ch "INSERT INTO croma_cache (endpoint,request_hash,request_json,response_json,status_code,as_of,creditos) VALUES
   ('rues/entity-by-nit','t12','{\"document_number\":\"900777555\"}','{\"financials\":[{\"year\":\"2013\",\"equity\":5000000}]}',200,'2026-10-01',0)" >/dev/null
+# ADR 0028 (A31). k14: contrato de la crisis con el NIT «No Definido» (el caso de Cali, CO1.PCCNTR.10017107); k15: de la crisis con NIT bien
+# formado con puntos y DV (no dispara); k16: «No Definido» pero de 2023 (fuera del alcance CRISIS, no dispara).
+ch "INSERT INTO contratos_observados (id_contrato,nit_entidad,entidad,departamento,ciudad,estado_contrato,tipo_de_contrato,justificacion,modalidad,unspsc,objeto,fecha_firma,persona_natural,proveedor_id,proveedor,valor)
+  VALUES ('k14','E9','Ent 9','Choco','Quibdo','Activo','Prestación de servicios','Urgencia manifiesta','Contratación directa','90101700','Alimentación por el sismo','2026-09-28',0,'No Definido','UNION TEMPORAL ALIMENTOS',1800000000),
+  ('k15','E9','Ent 9','Choco','Quibdo','Activo','Prestación de servicios','Urgencia manifiesta','Contratación directa','90101700','Alimentación por el sismo','2026-09-28',0,'900.123.456-7','Prov 15',1800000000),
+  ('k16','E9','Ent 9','Choco','Quibdo','Activo','Prestación de servicios','Urgencia manifiesta','Contratación directa','90101700','Alimentación','2023-03-01',0,'No Definido','UNION TEMPORAL VIEJA',1800000000)" >/dev/null
 # ADR 0015. k10: contratista SIN perfil de Croma; su historial sale de datos abiertos (proveedor_historial): mayor previo 20 M,
 # primer contrato 2025-12-01 (0,7 años al decreto). k8 tambien tiene fila en proveedor_historial, pero Croma gana (no se duplica).
 ch "INSERT INTO contratos_observados (id_contrato,nit_entidad,entidad,departamento,ciudad,estado_contrato,tipo_de_contrato,justificacion,modalidad,unspsc,objeto,fecha_firma,persona_natural,proveedor_id,proveedor,valor)
@@ -257,6 +263,11 @@ check "k12 (ADR 0025): A27 con balance de 2012 es EVIDENCIA_VENCIDA, 0 puntos, d
 check "k8 (ADR 0025): A27 con balance reciente conserva APLICA, 40 puntos y no dice vencida" "$(hu k8 "'A27'")" "A27:APLICA:40:40:0:0"
 check "k13 (ADR 0025): A21 por estado de RUES a 45 meses de la firma es EVIDENCIA_VENCIDA con 0 puntos" "$(hu k13 "'A21'" | sed 's/:[01]:[01]$//')" "A21:EVIDENCIA_VENCIDA:0:0"
 check "k13 (ADR 0025): A3, A6 y A13 solo miran la crisis: un contrato de 2023 sin fecha de objeto ni valor no las dispara" "$(hz k13 "'A3','A6','A13'")" ""
+hs() { ch "SELECT arrayStringConcat(arraySort(groupArray(concat(regla,':',aplicacion,':',tipo_regla,':',severidad,':',toString(puntos),':',toString(position(condicion,'«No Definido»') > 0),':',toString(position(condicion,'razon para revisar') > 0 OR position(condicion,'Razon para revisar') > 0)))),',') FROM hallazgos_contrato WHERE corrida_id='aud-test' AND id_contrato='$1' AND regla='A31'"; }
+check "k14 (ADR 0028): A31 contratista «No Definido» en la crisis: CONDICIONADA, ALTA, 30 puntos, dice el valor de SECOP y «razon para revisar»" "$(hs k14)" "A31:CONDICIONADA:CONTRATISTA:ALTA:30:1:1"
+check "k15 (ADR 0028): un NIT con puntos y DV es un identificador usable: no dispara A31" "$(hz k15 "'A31'")" ""
+check "k16 (ADR 0028): «No Definido» de 2023 queda fuera del alcance CRISIS: no dispara A31" "$(hz k16 "'A31'")" ""
+check "k14 (ADR 0028): el desglose del score suma los 30 puntos" "$(ch "SELECT concat(toString(has(reglas,'A31')),':',toString(arrayExists(x -> x.regla = 'A31' AND x.puntos = 30, desglose)))  FROM v_score_contrato WHERE id_contrato='k14'")" "1:1"
 check "k12 (ADR 0025): el hallazgo vencido sigue en el desglose y el score no lo suma" "$(ch "SELECT concat(toString(has(reglas,'A27')),':',toString(arrayExists(x -> x.regla = 'A27' AND x.aplicacion = 'EVIDENCIA_VENCIDA', desglose))) FROM v_score_contrato WHERE id_contrato='k12'")" "0:1"
 check "v_tasa_regla (ADR 0025): A27 marca 2 contratos de crisis con 1 vencida y se calcula sobre el universo puntuado" "$(ch "SELECT concat(toString(contratos),':',toString(evidencia_vencida),':',toString(universo = (SELECT count() FROM v_score_contrato))) FROM v_tasa_regla WHERE regla='A27' AND periodo='TODO'")" "2:1:1"
 hx() { ch "SELECT arrayStringConcat(arraySort(groupArray(concat(regla,':',toString(puntos),':',toString(toFloat64(valor_observado)),':',fuente))),',') FROM hallazgos_contrato WHERE corrida_id='aud-test' AND id_contrato='$1' AND regla IN ('A15','A22')"; }
@@ -266,26 +277,26 @@ check "A14 por linea: 500 g a 6.000 = 1,96x retiene; 1 kg a 3.700 (1.850 por 500
 check "DV de la DIAN en las variantes del NIT (ICSSA 901450894-6)" "$(echo 901450894 | python3 -I "$ROOT/db/nit_variantes.py" 5 | cut -f1)" "'901450894','9014508946','901450894-6','901.450.894-6','901.450.894'"
 check "cobertura_contratista: k8 AUDITADO, k1 NO_AUDITADO; reglas lista solo las que suman" "$(ch "SELECT arrayStringConcat(groupArray(concat(id_contrato,':',cobertura_contratista,':',toString(has(reglas,'A6')))),',') FROM (SELECT * FROM v_score_contrato WHERE id_contrato IN ('k1','k5','k8') ORDER BY id_contrato)")" "k1:NO_AUDITADO:1,k5:NO_AUDITADO:0,k8:AUDITADO:0"
 check "el desglose suma exactamente puntos_brutos y score = least(brutos, tope)" "$(ch "SELECT countIf(arraySum(arrayMap(x -> toUInt32(x.puntos), desglose)) != puntos_brutos OR score != least(puntos_brutos, 100)) FROM v_score_contrato")" "0"
-check "cada regla de §21 tiene nombre, base legal, puntos, severidad, tipo y aplicacion" "$(ch "SELECT uniqExact(clave) FROM parametros WHERE match(clave, '^aud_(nombre|base_legal|puntos|severidad|tipo|aplicacion)_A[0-9]+$')")" "180"
+check "cada regla de §21 tiene nombre, base legal, puntos, severidad, tipo y aplicacion" "$(ch "SELECT uniqExact(clave) FROM parametros WHERE match(clave, '^aud_(nombre|base_legal|puntos|severidad|tipo|aplicacion)_A[0-9]+$')")" "186"
 echo "-- 45 S10 historial en la compuerta: contratistas de la crisis con su peor contrato en nivel >= gate_historial_nivel_min (ADR 0026)"
 check "45: nivel_min y corte salen de parametros (ALTO, 40)" "$(qs 45_gate_historial "concat(nivel_min,' ',toString(corte))" emergencia_id=s10)" "ALTO 40"
 check "45: solo k8 (CRITICO 70) pediria segunda firma; el ejemplo dice contrato, nivel, score y reglas, sin NIT ni nombre" "$(qs 45_gate_historial "concat(toString(contratistas_s10),' ',toString(contratos_s10),' ',arrayStringConcat(ejemplos,'|'))" emergencia_id=s10)" "1 1 historial: k8 CRITICO 70 (A15, A16, A27, A28)"
 echo "-- destilado y cobertura por tipo de irregularidad (AUDITORIA_CRISIS §9)"
 check "v_auditoria_destilado: 12 etapas (8 del embudo, 4 sin revisar) y evaluados = universo puntuado" "$(ch "SELECT concat(toString(count()),' ',toString(countIf(grupo='EMBUDO')),' ',toString(sumIf(contratos, clave='EVALUADO') = (SELECT count() FROM v_score_contrato))) FROM v_auditoria_destilado")" "12 8 1"
 check "v_auditoria_destilado: el embudo no crece de EVALUADO a CRITICO, en total y en la crisis" "$(ch "SELECT toString(arrayAll((a, b) -> a >= b, arraySlice(c, 1, 4), arraySlice(c, 2, 4)) AND arrayAll((a, b) -> a >= b, arraySlice(k, 1, 4), arraySlice(k, 2, 4))) FROM (SELECT groupArray(contratos) AS c, groupArray(contratos_crisis) AS k FROM (SELECT * FROM v_auditoria_destilado WHERE orden BETWEEN 3 AND 7 ORDER BY orden))")" "1"
-check "v_auditoria_destilado: contratos y valor por etapa (EVALUADO, CON_HALLAZGOS, MEDIO+, ALTO+, CRITICO, S10, NO_AUDITADO, EVIDENCIA_VENCIDA)" "$(ch "SELECT arrayStringConcat(groupArray(concat(clave,':',toString(contratos),':',toString(contratos_crisis))),',') FROM (SELECT * FROM v_auditoria_destilado WHERE clave IN ('EVALUADO','CON_HALLAZGOS','MEDIO_O_MAS','ALTO_O_MAS','CRITICO','COMPUERTA_S10','NO_AUDITADO','EVIDENCIA_VENCIDA') ORDER BY orden)")" "EVALUADO:25:11,CON_HALLAZGOS:10:10,MEDIO_O_MAS:4:4,ALTO_O_MAS:1:1,CRITICO:1:1,COMPUERTA_S10:1:1,NO_AUDITADO:21:8,EVIDENCIA_VENCIDA:2:1"
+check "v_auditoria_destilado: contratos y valor por etapa (EVALUADO, CON_HALLAZGOS, MEDIO+, ALTO+, CRITICO, S10, NO_AUDITADO, EVIDENCIA_VENCIDA)" "$(ch "SELECT arrayStringConcat(groupArray(concat(clave,':',toString(contratos),':',toString(contratos_crisis))),',') FROM (SELECT * FROM v_auditoria_destilado WHERE clave IN ('EVALUADO','CON_HALLAZGOS','MEDIO_O_MAS','ALTO_O_MAS','CRITICO','COMPUERTA_S10','NO_AUDITADO','EVIDENCIA_VENCIDA') ORDER BY orden)")" "EVALUADO:28:13,CON_HALLAZGOS:11:11,MEDIO_O_MAS:6:6,ALTO_O_MAS:1:1,CRITICO:1:1,COMPUERTA_S10:1:1,NO_AUDITADO:24:10,EVIDENCIA_VENCIDA:2:1"
 check "v_auditoria_destilado: INGESTADO no tiene periodo (NULL) y su valor es la suma de contratos_observados" "$(ch "SELECT concat(toString(isNull(contratos_crisis)),' ',toString(valor_cop = (SELECT toInt64(sum(valor)) FROM contratos_observados FINAL))) FROM v_auditoria_destilado WHERE clave='INGESTADO'")" "1 1"
 check "v_cobertura_regla: A27 coincide con v_tasa_regla; A26 PENDIENTE sale NULL (no 0); A14 cuenta lineas; A29 queda para la consulta 36" "$(ch "SELECT arrayStringConcat(groupArray(concat(regla,':',grano,':',ifNull(toString(hallazgos),'NULL'),':',ifNull(toString(evidencia_vencida),'NULL'))),',') FROM (SELECT * FROM v_cobertura_regla WHERE regla IN ('A14','A26','A27','A29') ORDER BY regla)")" "A14:LINEA_DE_COMPRA:2:NULL,A26:CONTRATO:NULL:NULL,A27:CONTRATO:2:1,A29:ENTIDAD:NULL:NULL"
-check "v_cobertura_irregularidad: 24 tipos (6 COBERTURA, 15 PARCIAL, 3 SIN_COBERTURA), uno por codigo" "$(ch "SELECT concat(toString(count()),' ',toString(countIf(estado='COBERTURA')),' ',toString(countIf(estado='PARCIAL')),' ',toString(countIf(estado='SIN_COBERTURA')),' ',toString(uniqExact(codigo))) FROM v_cobertura_irregularidad")" "24 6 15 3 24"
+check "v_cobertura_irregularidad: 25 tipos (6 COBERTURA, 16 PARCIAL, 3 SIN_COBERTURA), uno por codigo" "$(ch "SELECT concat(toString(count()),' ',toString(countIf(estado='COBERTURA')),' ',toString(countIf(estado='PARCIAL')),' ',toString(countIf(estado='SIN_COBERTURA')),' ',toString(uniqExact(codigo))) FROM v_cobertura_irregularidad")" "25 6 16 3 25"
 check "v_cobertura_irregularidad: CAPACIDAD marca 3 contratos y 2 suman (el de k12 tiene la evidencia vencida); CONTROL_FISCAL solo tiene A26 PENDIENTE: NULL, no 0" "$(ch "SELECT arrayStringConcat(groupArray(concat(codigo,':',ifNull(toString(contratos),'NULL'),':',ifNull(toString(con_puntos),'NULL'))),',') FROM (SELECT * FROM v_cobertura_irregularidad WHERE codigo IN ('CAPACIDAD','CONTROL_FISCAL') ORDER BY orden)")" "CAPACIDAD:3:2,CONTROL_FISCAL:NULL:NULL"
-check "tipos_irregularidad es idempotente y todo tipo SIN_COBERTURA o PARCIAL dice por que" "$(ch "SELECT concat(toString(count()),' ',toString(countIf(estado != 'COBERTURA' AND length(motivo) < 20))) FROM tipos_irregularidad")" "24 0"
+check "tipos_irregularidad es idempotente y todo tipo SIN_COBERTURA o PARCIAL dice por que" "$(ch "SELECT concat(toString(count()),' ',toString(countIf(estado != 'COBERTURA' AND length(motivo) < 20))) FROM tipos_irregularidad")" "25 0"
 check "hallazgos_contrato es append-only: una segunda corrida agrega, no reemplaza" "$(ENV_FILE="${ENV_FILE:-$ROOT/.env}" "$ROOT/db/auditoria/correr.sh" "$T" aud-test-2 >/dev/null; ch "SELECT uniqExact(corrida_id) FROM hallazgos_contrato")" "2"
 FNGRD_SIN_RED=1 "$ROOT/db/ingesta_fngrd.sh" "$T" >/dev/null; FNGRD_SIN_RED=1 "$ROOT/db/ingesta_fngrd.sh" "$T" >/dev/null   # idempotencia, sin red
 check "22 FNGRD sismo: 7 FIC, todos CUADRAN con lo declarado, 343.513.641.306,50 en 19 actos, 1 en la subcuenta SISMO 2026, 0 contratos del SNGRD en SECOP" \
   "$(qs 22_fngrd_sismo "concat(toString(countIf(control = 'CUADRA')), ' ', toString(sumIf(transferido_cop, territorio_o_total = 'TOTAL')), ' ', toString(sumIf(actos, territorio_o_total = 'TOTAL')), ' ', toString(sumIf(actos_subcuenta_sismo, territorio_o_total = 'TOTAL')), ' ', toString(sumIf(contratos_sngrd_sismo_secop, territorio_o_total = 'TOTAL')))")" \
   "7 343513641306.5 19 1 0"
 ch "INSERT INTO contratos_observados (id_contrato,nit_entidad,entidad,departamento,ciudad,estado_contrato,tipo_de_contrato,justificacion,modalidad,unspsc,objeto,fecha_firma,persona_natural,proveedor_id,proveedor,valor)
-  VALUES ('f1','860525148','FIDUCIARIA LA PREVISORA S.A.- FIDUPREVISORA S.A.','Distrito Capital de Bogota','Bogota','Activo','Otro','Regla aplicable','Contratación régimen especial','99999999','Kits de ayuda humanitaria por el sismo del 10 de agosto de 2026','2026-09-01',0,'NF','Prov F',1000000)" >/dev/null
+  VALUES ('f1','860525148','FIDUCIARIA LA PREVISORA S.A.- FIDUPREVISORA S.A.','Distrito Capital de Bogota','Bogota','Activo','Otro','Regla aplicable','Contratación régimen especial','99999999','Kits de ayuda humanitaria por el sismo del 10 de agosto de 2026','2026-09-01',0,'900000099','Prov F',1000000)" >/dev/null
 check "22 cuenta un contrato del SNGRD que nombra el sismo (el 0 de la base real no es un cero de construccion)" "$(qs 22_fngrd_sismo "toString(sumIf(contratos_sngrd_sismo_secop, territorio_o_total = 'TOTAL'))")" "1"
 # Quindio: 3 procesos, dos comparten portafolio (no debe duplicar contratos), un contrato en 0 y otro con valor. Cali: solo precio base.
 ch "INSERT INTO operadores_fngrd (fic,territorio,operador,id_proceso,id_portafolio,estado,precio_base) VALUES
@@ -314,11 +325,11 @@ check "v_contratos: rubro sugerido por UNSPSC (56 -> ALB, 80 -> OTRO)" "$(ch "SE
 
 echo "== 9c. regimen especial del sismo fuera del SNGRD y procesos contra contratos (ADR 0016)"
 ch "INSERT INTO contratos_observados (id_contrato,proceso_de_compra,nit_entidad,entidad,departamento,ciudad,estado_contrato,tipo_de_contrato,justificacion,modalidad,unspsc,objeto,fecha_firma,persona_natural,proveedor_id,proveedor,valor)
-  VALUES ('r3','','890801052','GOBERNACION DE CALDAS','Caldas','Manizales','Activo','Otro','Regla aplicable','Contratación régimen especial','72141100','Remocion de escombros por el sismo','2026-09-01',0,'N3','Prov 3',500000000),
-  ('r4','','890801052','GOBERNACION DE CALDAS','Caldas','Manizales','Activo','Otro','Decreto 092 de 2017','Contratación régimen especial','93131600','Convenio con fundacion para damnificados del sismo','2026-09-01',0,'N4','Fundacion 4',500000000),
-  ('r5','','800231235','E.S.E HOSPITAL UNIVERSITARIO SAN JORGE DE PEREIRA','Risaralda','Pereira','Activo','Otro','Regla aplicable','Contratación régimen especial','85101500','Atencion de heridos del sismo','2026-09-01',0,'N5','Prov 5',500000000),
-  ('r6','CO1.BDOS.6','830054060','PATRIMONIO AUTONOMO FONDO MILAGRO','Distrito Capital de Bogota','Bogota','Activo','Otro','Regla aplicable','Contratación régimen especial','72141100','Convenio de vivienda','2026-11-25',0,'N6','Prov 6',0),
-  ('c-p3','CO1.BDOS.P3','900978341','FONDO NACIONAL DE GESTION DEL RIESGO DE DESASTRES','Distrito Capital de Bogota','Bogota','Activo','Otro','Regla aplicable','Contratación régimen especial','78101800','Transporte de ayudas','2026-09-05',0,'N7','Prov 7',100)" >/dev/null
+  VALUES ('r3','','890801052','GOBERNACION DE CALDAS','Caldas','Manizales','Activo','Otro','Regla aplicable','Contratación régimen especial','72141100','Remocion de escombros por el sismo','2026-09-01',0,'900000003','Prov 3',500000000),
+  ('r4','','890801052','GOBERNACION DE CALDAS','Caldas','Manizales','Activo','Otro','Decreto 092 de 2017','Contratación régimen especial','93131600','Convenio con fundacion para damnificados del sismo','2026-09-01',0,'900000004','Fundacion 4',500000000),
+  ('r5','','800231235','E.S.E HOSPITAL UNIVERSITARIO SAN JORGE DE PEREIRA','Risaralda','Pereira','Activo','Otro','Regla aplicable','Contratación régimen especial','85101500','Atencion de heridos del sismo','2026-09-01',0,'900000005','Prov 5',500000000),
+  ('r6','CO1.BDOS.6','830054060','PATRIMONIO AUTONOMO FONDO MILAGRO','Distrito Capital de Bogota','Bogota','Activo','Otro','Regla aplicable','Contratación régimen especial','72141100','Convenio de vivienda','2026-11-25',0,'900000006','Prov 6',0),
+  ('c-p3','CO1.BDOS.P3','900978341','FONDO NACIONAL DE GESTION DEL RIESGO DE DESASTRES','Distrito Capital de Bogota','Bogota','Activo','Otro','Regla aplicable','Contratación régimen especial','78101800','Transporte de ayudas','2026-09-05',0,'900000007','Prov 7',100)" >/dev/null
 check "regimen: gobernacion del ambito con objeto del sismo = art. 66; con Decreto 092 (ESAL) y una ESE = regimen propio; Fondo Milagro (DL 1379) = regimen propio" "$(ch "SELECT arrayStringConcat(groupArray(regimen),',') FROM (SELECT regimen FROM v_contratos_std WHERE id_contrato IN ('r3','r4','r5','r6') ORDER BY id_contrato)")" "ESPECIAL_DESASTRE,ESPECIAL_PROPIO,ESPECIAL_PROPIO,ESPECIAL_PROPIO"
 PRI="INSERT INTO procesos_observados (id_proceso,id_portafolio,referencia,nit_entidad,entidad,unidad_contratacion,descripcion,fecha_publicacion,precio_base,modalidad,justificacion,estado_procedimiento,url) VALUES"
 ch "$PRI ('p1','CO1.BDOS.P1','R1','900978341','FNGRD','Unidad De Contratacion','Transferencia de recursos por parte del FNGRD al Fondo Nacional de Vivienda por el Frente Frio','2026-09-01',1000,'Contratación régimen especial','Regla aplicable','Publicado','u1'),
@@ -358,7 +369,7 @@ check "dentro del override gana la ultima version vigente a la fecha" "$(pv prio
 ch "$PI ('*','umbral_alerta',0.90,2,'2026-05-01 00:00:00','u','global posterior al override')" async_insert=0 >/dev/null
 check "un global MAS NUEVO no tapa el override de la emergencia (el bug de C1-C4)" "$(pv prio '2026-05-15 00:00:00') / $(pv otra '2026-05-15 00:00:00')" "0.5 emergencia v1 / 0.9 global v2"
 check "una version con vigente_desde futuro no se ve antes de su fecha" "$(pv otra '2026-04-30 00:00:00')" "0.8 global v1"
-check "solo claves de la emergencia + globales: 316 claves" "$(ch "SELECT count() FROM parametros_vigentes(emergencia_id='prio', a_fecha=now64(3))")" "316"
+check "solo claves de la emergencia + globales: 323 claves" "$(ch "SELECT count() FROM parametros_vigentes(emergencia_id='prio', a_fecha=now64(3))")" "323"
 ch "$PI ('observacion','oc_fracc_min_contratos',4,2,'2026-01-01 00:00:00','u','override: C1 ahora exige 4 contratos')" async_insert=0 >/dev/null
 check "C1 respeta el override de la emergencia 'observacion' (k3 ya no completa 4 contratos)" "$(ag C1)" ""
 

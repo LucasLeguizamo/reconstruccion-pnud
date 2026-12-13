@@ -2564,6 +2564,20 @@ FROM values('clave String, valor_num Decimal(18, 6), valor_txt String, unidad St
     ('aud_regla_ruidosa_pct', 10, '', 'porcentaje', '§21'))
 WHERE clave NOT IN (SELECT clave FROM parametros WHERE emergencia_id = '*' AND version = 1);
 
+-- A31, contratista sin identificacion (ADR 0028, PARAMETROS §21): mismo patron. Solo agrega claves nuevas (version 1).
+INSERT INTO parametros (emergencia_id, clave, valor_num, valor_txt, unidad, version, vigente_desde, usuario, motivo, fuente)
+SELECT '*', clave, valor_num, valor_txt, unidad, 1, toDateTime64('1970-01-01 00:00:01', 3, 'UTC'), 'sistema',
+       'Valor por defecto de docs/PARAMETROS.md', concat('PARAMETROS.md ', seccion)
+FROM values('clave String, valor_num Decimal(18, 6), valor_txt String, unidad String, seccion String',
+    ('aud_nombre_A31', 0, 'Contratista sin identificación', '', '§21'),
+    ('aud_base_legal_A31', 0, 'Ley 1712 de 2014 (transparencia activa de la contratación); Ley 80 art. 22 y Ley 1150 art. 6 (el contratista debe estar identificado y registrado)', '', '§21'),
+    ('aud_tipo_A31', 0, 'CONTRATISTA', '', '§21'),
+    ('aud_aplicacion_A31', 0, 'CONDICIONADA', '', '§21'),
+    ('aud_severidad_A31', 0, 'ALTA', '', '§21'),
+    ('aud_puntos_A31', 30, '', 'puntos', '§21'),
+    ('aud_alcance_A31', 0, 'CRISIS', '', '§21'))
+WHERE clave NOT IN (SELECT clave FROM parametros WHERE emergencia_id = '*' AND version = 1);
+
 -- -----------------------------------------------------------------------------
 -- v_tasa_regla: tasa de acierto de cada regla de contrato sobre el universo puntuado (ADR 0025). Para cada regla de la ultima
 -- corrida y cada periodo (CRISIS, PRE_CRISIS, OTRO y TODO): contratos con hallazgo, universo, % y los que suman puntos. ruidosa = la
@@ -2675,7 +2689,9 @@ FROM values('codigo String, orden UInt8, nombre String, reglas Array(String), fu
     ('ANTICIPO', 23, 'Anticipo mayor al 50 % o sin fiducia', [], 'Ninguna', 'SIN_COBERTURA',
      'Los datos abiertos de SECOP que se ingestan no traen el anticipo ni la fiducia (NORMATIVA §3.3).'),
     ('CONFLICTO_INTERES', 24, 'Conflicto de interés con funcionarios de la entidad', [], 'Ninguna', 'SIN_COBERTURA',
-     'No se cruzan los funcionarios de la entidad (SIGEP, declaraciones de PEP) con los socios y representantes del contratista.'))
+     'No se cruzan los funcionarios de la entidad (SIGEP, declaraciones de PEP) con los socios y representantes del contratista.'),
+    ('CONTRATISTA_NO_IDENTIFICABLE', 25, 'Contratista no identificable', ['A31'], 'SECOP II datos abiertos (documento del proveedor)', 'PARCIAL',
+     'Solo detecta el identificador ausente («No Definido», vacío, ceros) en los contratos de la crisis (ADR 0028). No verifica que un NIT bien formado exista ni que su dígito de verificación sea correcto, y los 33 contratos históricos sin identificador quedan fuera del puntaje (alcance CRISIS).'))
 WHERE codigo NOT IN (SELECT codigo FROM tipos_irregularidad);
 
 -- -----------------------------------------------------------------------------
