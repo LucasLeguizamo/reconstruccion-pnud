@@ -381,7 +381,7 @@ Decisión y diseño en [JEV.md](JEV.md). Configuración inicial propuesta para p
 | `jev_meta_cobertura_min` | sin fijar | cobertura objetivo con las restricciones de error anteriores |
 | `jev_evaluacion_muestra_min` | sin fijar | acordar suficiencia de evaluación y distribución por categoría/región |
 
-`TYPESAFE_MODEL` es configuración de despliegue fijada a un modelo disponible y registrada por evaluación. `TYPESAFE_API_KEY` (o su alias `JEV_KEY`) es un secreto del proceso; nunca una fila de `parametros`. Sin modelo, key o umbrales de activación válidos no hay automatización. Si no puede estimarse el consumo antes de una llamada, no despachar en lugar de saltar el presupuesto; tokens en vuelo cuentan para el límite. El costo monetario se estima con tarifa y fecha verificadas al integrar, sin asumir precios permanentes.
+`TYPESAFE_MODEL` es configuración de despliegue fijada a un modelo disponible y registrada por evaluación. `TYPESAFE_API_KEY` (o su alias `JEV_KEY`) es un secreto del proceso; `SUBQ_API_KEY` (o `SUBQ_KEY`) y `SUBQ_MODEL` hacen lo mismo para SubQ Snap ([ADR 0020](adr/0020-system-one-dos-proveedores.md)). Los topes de esta tabla son de TypeSafe: SubQ no tiene costo hoy y tiene sus propios límites por minuto; nunca una fila de `parametros`. Sin modelo, key o umbrales de activación válidos no hay automatización. Si no puede estimarse el consumo antes de una llamada, no despachar en lugar de saltar el presupuesto; tokens en vuelo cuentan para el límite. El costo monetario se estima con tarifa y fecha verificadas al integrar, sin asumir precios permanentes.
 
 ## 16. Cambios de parámetros en vivo: reglas de validación
 

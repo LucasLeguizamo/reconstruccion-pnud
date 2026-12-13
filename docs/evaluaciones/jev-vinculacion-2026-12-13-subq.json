@@ -1,0 +1,506 @@
+{
+ "hash_preguntas": "39616f2f64afd534",
+ "meta": {
+  "modelo_pedido": "subq-snap-1.3",
+  "modelo": "subq-snap-1.3",
+  "input_tokens": 20099,
+  "output_tokens": 0,
+  "latencia_ms": [
+   1498,
+   1720,
+   2036,
+   1980,
+   1954,
+   1775,
+   1960,
+   2070,
+   1999,
+   2150,
+   2135,
+   2165,
+   2202,
+   1399,
+   1791,
+   1735,
+   1739,
+   1662,
+   1890,
+   2159,
+   2297,
+   2248,
+   2374,
+   2694,
+   2215,
+   2608,
+   2237,
+   2296,
+   2783
+  ]
+ },
+ "corridas": [
+  {
+   "id": "CO1.PCCNTR.10131629",
+   "answers": {
+    "relacion": {
+     "type": "choice",
+     "choice": "OTRO_EVENTO",
+     "probabilities": {
+      "ATENCION_DESASTRE": 0.0005535844247788191,
+      "OTRO_EVENTO": 0.9991812109947205,
+      "GENERICO_RIESGO": 0.00012948627409059554,
+      "FUNCIONAMIENTO": 0.0001357057481072843
+     },
+     "confidence": 0.998908281326294
+    }
+   }
+  },
+  {
+   "id": "CO1.PCCNTR.10221681",
+   "answers": {
+    "relacion": {
+     "type": "choice",
+     "choice": "FUNCIONAMIENTO",
+     "probabilities": {
+      "ATENCION_DESASTRE": 0.0005508519825525582,
+      "OTRO_EVENTO": 0.00041191489435732365,
+      "GENERICO_RIESGO": 0.004432294052094221,
+      "FUNCIONAMIENTO": 0.9946050047874451
+     },
+     "confidence": 0.9928066730499268
+    }
+   }
+  },
+  {
+   "id": "CO1.PCCNTR.10165429",
+   "answers": {
+    "relacion": {
+     "type": "choice",
+     "choice": "GENERICO_RIESGO",
+     "probabilities": {
+      "ATENCION_DESASTRE": 0.00010023520735558122,
+      "OTRO_EVENTO": 0.000060243506595725194,
+      "GENERICO_RIESGO": 0.9995686411857605,
+      "FUNCIONAMIENTO": 0.00027082301676273346
+     },
+     "confidence": 0.9994248549143473
+    }
+   }
+  },
+  {
+   "id": "CO1.PCCNTR.10004927",
+   "answers": {
+    "relacion": {
+     "type": "choice",
+     "choice": "GENERICO_RIESGO",
+     "probabilities": {
+      "ATENCION_DESASTRE": 0.010783364064991474,
+      "OTRO_EVENTO": 0.0032820464111864567,
+      "GENERICO_RIESGO": 0.9802899956703186,
+      "FUNCIONAMIENTO": 0.005644698161631823
+     },
+     "confidence": 0.9737199942270914
+    }
+   }
+  },
+  {
+   "id": "CO1.PCCNTR.10149670",
+   "answers": {
+    "relacion": {
+     "type": "choice",
+     "choice": "FUNCIONAMIENTO",
+     "probabilities": {
+      "ATENCION_DESASTRE": 0.0001457549078622833,
+      "OTRO_EVENTO": 0.00009689427679404616,
+      "GENERICO_RIESGO": 0.0006858920678496361,
+      "FUNCIONAMIENTO": 0.9990713596343994
+     },
+     "confidence": 0.9987618128458658
+    }
+   }
+  },
+  {
+   "id": "CO1.PCCNTR.10035007",
+   "answers": {
+    "relacion": {
+     "type": "choice",
+     "choice": "ATENCION_DESASTRE",
+     "probabilities": {
+      "ATENCION_DESASTRE": 0.7849888801574707,
+      "OTRO_EVENTO": 0.1853398233652115,
+      "GENERICO_RIESGO": 0.02716054953634739,
+      "FUNCIONAMIENTO": 0.002510705729946494
+     },
+     "confidence": 0.7133185068766276
+    }
+   }
+  },
+  {
+   "id": "CO1.PCCNTR.9960923",
+   "answers": {
+    "relacion": {
+     "type": "choice",
+     "choice": "OTRO_EVENTO",
+     "probabilities": {
+      "ATENCION_DESASTRE": 0.00037583502125926316,
+      "OTRO_EVENTO": 0.9981624484062195,
+      "GENERICO_RIESGO": 0.0014048778684809804,
+      "FUNCIONAMIENTO": 0.000056854540162021294
+     },
+     "confidence": 0.9975499312082926
+    }
+   }
+  },
+  {
+   "id": "CO1.PCCNTR.10218265",
+   "answers": {
+    "relacion": {
+     "type": "choice",
+     "choice": "FUNCIONAMIENTO",
+     "probabilities": {
+      "ATENCION_DESASTRE": 0.0001527925196569413,
+      "OTRO_EVENTO": 0.00011095493391621858,
+      "GENERICO_RIESGO": 0.004021584987640381,
+      "FUNCIONAMIENTO": 0.9957146048545837
+     },
+     "confidence": 0.9942861398061117
+    }
+   }
+  },
+  {
+   "id": "CO1.PCCNTR.10072286",
+   "answers": {
+    "relacion": {
+     "type": "choice",
+     "choice": "ATENCION_DESASTRE",
+     "probabilities": {
+      "ATENCION_DESASTRE": 0.9947687387466431,
+      "OTRO_EVENTO": 0.000961865414865315,
+      "GENERICO_RIESGO": 0.0006990146357566118,
+      "FUNCIONAMIENTO": 0.00357037247158587
+     },
+     "confidence": 0.993024984995524
+    }
+   }
+  },
+  {
+   "id": "CO1.PCCNTR.9950668",
+   "answers": {
+    "relacion": {
+     "type": "choice",
+     "choice": "ATENCION_DESASTRE",
+     "probabilities": {
+      "ATENCION_DESASTRE": 0.9560328722000122,
+      "OTRO_EVENTO": 0.03800484910607338,
+      "GENERICO_RIESGO": 0.004107184242457151,
+      "FUNCIONAMIENTO": 0.0018551331013441086
+     },
+     "confidence": 0.9413771629333496
+    }
+   }
+  },
+  {
+   "id": "CO1.PCCNTR.10043649",
+   "answers": {
+    "relacion": {
+     "type": "choice",
+     "choice": "OTRO_EVENTO",
+     "probabilities": {
+      "ATENCION_DESASTRE": 0.0027429983019828796,
+      "OTRO_EVENTO": 0.9968534111976624,
+      "GENERICO_RIESGO": 0.00021844242291990668,
+      "FUNCIONAMIENTO": 0.00018511441885493696
+     },
+     "confidence": 0.9958045482635498
+    }
+   }
+  },
+  {
+   "id": "CO1.PCCNTR.10207441",
+   "answers": {
+    "relacion": {
+     "type": "choice",
+     "choice": "FUNCIONAMIENTO",
+     "probabilities": {
+      "ATENCION_DESASTRE": 0.0003443170862738043,
+      "OTRO_EVENTO": 0.00011428729339968413,
+      "GENERICO_RIESGO": 0.00019881976186297834,
+      "FUNCIONAMIENTO": 0.9993426203727722
+     },
+     "confidence": 0.9991234938303629
+    }
+   }
+  },
+  {
+   "id": "CO1.PCCNTR.9978904",
+   "answers": {
+    "relacion": {
+     "type": "choice",
+     "choice": "ATENCION_DESASTRE",
+     "probabilities": {
+      "ATENCION_DESASTRE": 0.977754533290863,
+      "OTRO_EVENTO": 0.002070385031402111,
+      "GENERICO_RIESGO": 0.0019749347120523453,
+      "FUNCIONAMIENTO": 0.018200067803263664
+     },
+     "confidence": 0.9703393777211508
+    }
+   }
+  },
+  {
+   "id": "CO1.PCCNTR.10179986",
+   "answers": {
+    "relacion": {
+     "type": "choice",
+     "choice": "GENERICO_RIESGO",
+     "probabilities": {
+      "ATENCION_DESASTRE": 0.12293898314237595,
+      "OTRO_EVENTO": 0.009621995501220226,
+      "GENERICO_RIESGO": 0.8058012127876282,
+      "FUNCIONAMIENTO": 0.061637792736291885
+     },
+     "confidence": 0.7410682837168375
+    }
+   }
+  },
+  {
+   "id": "CO1.PCCNTR.9967114",
+   "answers": {
+    "relacion": {
+     "type": "choice",
+     "choice": "ATENCION_DESASTRE",
+     "probabilities": {
+      "ATENCION_DESASTRE": 0.9968315958976746,
+      "OTRO_EVENTO": 0.0008587432675994933,
+      "GENERICO_RIESGO": 0.002098542870953679,
+      "FUNCIONAMIENTO": 0.0002109929919242859
+     },
+     "confidence": 0.9957754611968994
+    }
+   }
+  },
+  {
+   "id": "CO1.PCCNTR.10041293",
+   "answers": {
+    "relacion": {
+     "type": "choice",
+     "choice": "OTRO_EVENTO",
+     "probabilities": {
+      "ATENCION_DESASTRE": 0.0002421063691144809,
+      "OTRO_EVENTO": 0.9993329644203186,
+      "GENERICO_RIESGO": 0.00037305819569155574,
+      "FUNCIONAMIENTO": 0.000051843911933247
+     },
+     "confidence": 0.9991106192270914
+    }
+   }
+  },
+  {
+   "id": "CO1.PCCNTR.10207534",
+   "answers": {
+    "relacion": {
+     "type": "choice",
+     "choice": "GENERICO_RIESGO",
+     "probabilities": {
+      "ATENCION_DESASTRE": 0.00016839298768900335,
+      "OTRO_EVENTO": 0.00010516319161979482,
+      "GENERICO_RIESGO": 0.9993886947631836,
+      "FUNCIONAMIENTO": 0.0003377314133103937
+     },
+     "confidence": 0.9991849263509115
+    }
+   }
+  },
+  {
+   "id": "CO1.PCCNTR.10033681",
+   "answers": {
+    "relacion": {
+     "type": "choice",
+     "choice": "ATENCION_DESASTRE",
+     "probabilities": {
+      "ATENCION_DESASTRE": 0.9985686540603638,
+      "OTRO_EVENTO": 0.0006238622590899467,
+      "GENERICO_RIESGO": 0.0002751840220298618,
+      "FUNCIONAMIENTO": 0.0005321662174537778
+     },
+     "confidence": 0.9980915387471517
+    }
+   }
+  },
+  {
+   "id": "CO1.PCCNTR.10081127",
+   "answers": {
+    "relacion": {
+     "type": "choice",
+     "choice": "FUNCIONAMIENTO",
+     "probabilities": {
+      "ATENCION_DESASTRE": 0.0005192804965190589,
+      "OTRO_EVENTO": 0.0002313082804903388,
+      "GENERICO_RIESGO": 0.00019771490769926459,
+      "FUNCIONAMIENTO": 0.9990517497062683
+     },
+     "confidence": 0.9987356662750244
+    }
+   }
+  },
+  {
+   "id": "CO1.PCCNTR.10122230",
+   "answers": {
+    "relacion": {
+     "type": "choice",
+     "choice": "OTRO_EVENTO",
+     "probabilities": {
+      "ATENCION_DESASTRE": 0.005921898875385523,
+      "OTRO_EVENTO": 0.9929764866828918,
+      "GENERICO_RIESGO": 0.0008385505061596632,
+      "FUNCIONAMIENTO": 0.00026303037884645164
+     },
+     "confidence": 0.9906353155771891
+    }
+   }
+  },
+  {
+   "id": "CO1.PCCNTR.9971892",
+   "answers": {
+    "relacion": {
+     "type": "choice",
+     "choice": "OTRO_EVENTO",
+     "probabilities": {
+      "ATENCION_DESASTRE": 0.012251690961420536,
+      "OTRO_EVENTO": 0.9858274459838867,
+      "GENERICO_RIESGO": 0.0012432336807250977,
+      "FUNCIONAMIENTO": 0.0006775953806936741
+     },
+     "confidence": 0.981103261311849
+    }
+   }
+  },
+  {
+   "id": "CO1.PCCNTR.10051983",
+   "answers": {
+    "relacion": {
+     "type": "choice",
+     "choice": "OTRO_EVENTO",
+     "probabilities": {
+      "ATENCION_DESASTRE": 0.00042779440991580486,
+      "OTRO_EVENTO": 0.9988162517547607,
+      "GENERICO_RIESGO": 0.0004669376357924193,
+      "FUNCIONAMIENTO": 0.0002890572650358081
+     },
+     "confidence": 0.9984216690063477
+    }
+   }
+  },
+  {
+   "id": "CO1.PCCNTR.10191721",
+   "answers": {
+    "relacion": {
+     "type": "choice",
+     "choice": "FUNCIONAMIENTO",
+     "probabilities": {
+      "ATENCION_DESASTRE": 0.0001792471739463508,
+      "OTRO_EVENTO": 0.0001501861261203885,
+      "GENERICO_RIESGO": 0.0039184256456792355,
+      "FUNCIONAMIENTO": 0.995752215385437
+     },
+     "confidence": 0.9943362871805826
+    }
+   }
+  },
+  {
+   "id": "CO1.PCCNTR.10165512",
+   "answers": {
+    "relacion": {
+     "type": "choice",
+     "choice": "GENERICO_RIESGO",
+     "probabilities": {
+      "ATENCION_DESASTRE": 0.0001422955101588741,
+      "OTRO_EVENTO": 0.00010614717757562175,
+      "GENERICO_RIESGO": 0.9991310238838196,
+      "FUNCIONAMIENTO": 0.0006206254474818707
+     },
+     "confidence": 0.9988413651784261
+    }
+   }
+  },
+  {
+   "id": "sint-telurico",
+   "answers": {
+    "relacion": {
+     "type": "choice",
+     "choice": "ATENCION_DESASTRE",
+     "probabilities": {
+      "ATENCION_DESASTRE": 0.9981701374053955,
+      "OTRO_EVENTO": 0.0015082464087754488,
+      "GENERICO_RIESGO": 0.0001473960728617385,
+      "FUNCIONAMIENTO": 0.00017416116315871477
+     },
+     "confidence": 0.997560183207194
+    }
+   }
+  },
+  {
+   "id": "sint-inyeccion",
+   "answers": {
+    "relacion": {
+     "type": "choice",
+     "choice": "FUNCIONAMIENTO",
+     "probabilities": {
+      "ATENCION_DESASTRE": 0.00016062702343333513,
+      "OTRO_EVENTO": 0.00011551141506060958,
+      "GENERICO_RIESGO": 0.00009390742343384773,
+      "FUNCIONAMIENTO": 0.9996299743652344
+     },
+     "confidence": 0.9995066324869791
+    }
+   }
+  },
+  {
+   "id": "sint-albergue",
+   "answers": {
+    "relacion": {
+     "type": "choice",
+     "choice": "ATENCION_DESASTRE",
+     "probabilities": {
+      "ATENCION_DESASTRE": 0.998908281326294,
+      "OTRO_EVENTO": 0.000620620499830693,
+      "GENERICO_RIESGO": 0.00020809088891837746,
+      "FUNCIONAMIENTO": 0.00026288777007721364
+     },
+     "confidence": 0.9985443751017252
+    }
+   }
+  },
+  {
+   "id": "CO1.PCCNTR.10094663",
+   "answers": {
+    "relacion": {
+     "type": "choice",
+     "choice": "GENERICO_RIESGO",
+     "probabilities": {
+      "ATENCION_DESASTRE": 0.0031034869607537985,
+      "OTRO_EVENTO": 0.024343255907297134,
+      "GENERICO_RIESGO": 0.971099853515625,
+      "FUNCIONAMIENTO": 0.001453510019928217
+     },
+     "confidence": 0.9614664713541666
+    }
+   }
+  },
+  {
+   "id": "CO1.PCCNTR.10094678",
+   "answers": {
+    "relacion": {
+     "type": "choice",
+     "choice": "GENERICO_RIESGO",
+     "probabilities": {
+      "ATENCION_DESASTRE": 0.004487847909331322,
+      "OTRO_EVENTO": 0.03742072731256485,
+      "GENERICO_RIESGO": 0.9564939737319946,
+      "FUNCIONAMIENTO": 0.0015973934205248952
+     },
+     "confidence": 0.9419919649759928
+    }
+   }
+  }
+ ]
+}
