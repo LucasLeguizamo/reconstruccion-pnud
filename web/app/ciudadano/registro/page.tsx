@@ -1,4 +1,4 @@
-// Registro ciudadano (ADR 0029, PARAMETROS §25): la cédula debe estar vigente en la Registraduría y el nombre debe
+// Registro ciudadano (ADR 0037, PARAMETROS §25): la cédula debe estar vigente en la Registraduría y el nombre debe
 // coincidir con el oficial; OTP por SMS; una cuenta por cédula, por celular y por dispositivo; tope de cuentas por red;
 // CAPTCHA y aceptación de la Ley 1581.
 import { Suspense } from "react";

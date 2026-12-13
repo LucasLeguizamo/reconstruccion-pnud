@@ -51,7 +51,9 @@ export const SALIDA = {
   cobertura_tipo: ["orden", "codigo", "nombre", "reglas", "fuente", "estado", "motivo", "mide_contratos", "contratos", "con_puntos", "valor_cop",
     "universo", "tasa_pct", "corrida_id"],
   cobertura_regla: ["regla", "grano", "aplicacion", "hallazgos", "universo", "tasa_pct", "con_puntos", "evidencia_vencida", "fuente_conteo"],
-  gate_historial: ["nivel_min", "corte", "corrida_id", "contratistas_crisis", "contratistas_s10", "personas_naturales_s10", "contratos_s10", "ejemplos"],
+  // ADR 0033: reglas_firma (A32) y los contratistas que piden firma solo por regla, con contrato, regla y valor; sin documento.
+  gate_historial: ["nivel_min", "corte", "reglas_firma", "corrida_id", "contratistas_crisis", "contratistas_s10", "contratistas_s10_nivel",
+    "contratistas_s10_regla", "personas_naturales_s10", "contratos_s10", "ejemplos", "ejemplos_regla"],
   reglas_auditoria: ["regla", "nombre_regla", "base_legal", "tipo_regla", "aplicacion", "severidad", "contratos", "con_puntos", "exceptuados",
     "puntos_max", "evaluados", "universo"],
   pildora_datos: ["tipo", "regla", "nombre_regla", "rubro", "cifra", "etiqueta_cifra", "lineas", "fecha", "fuente"],

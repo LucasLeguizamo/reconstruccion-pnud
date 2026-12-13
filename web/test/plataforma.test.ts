@@ -1,4 +1,4 @@
-// Paneles por actor (ADR 0029, PARAMETROS §25): lógica pura de compra similar, huella, ciudadanos, antecedentes,
+// Paneles por actor (ADR 0037, PARAMETROS §25): lógica pura de compra similar, huella, ciudadanos, antecedentes,
 // donaciones, sincronización, proyección, guion de 45 s y solicitudes. Los valores de prm son los de la semilla.
 import assert from "node:assert/strict";
 import { test } from "node:test";
@@ -357,7 +357,7 @@ test("cotizaciones: solo validados son elegibles, la más baja elegible se marca
 });
 
 // ── Roles nuevos ───────────────────────────────────────────────────────────────────────────────────────────
-test("roles de ADR 0029: contratista, proveedor y control; doble aprobación de otra entidad", () => {
+test("roles de ADR 0037: contratista, proveedor y control; doble aprobación de otra entidad", () => {
   for (const r of ["CONTRATISTA", "PROVEEDOR", "CONTROL"]) assert.ok((ROLES as readonly string[]).includes(r));
   assert.equal(ACCION_ROL.solicitar_gasto, "CONTRATISTA");
   assert.equal(ACCION_ROL.postular, "PROVEEDOR");
@@ -377,7 +377,7 @@ test("la asignación arrastra el contrato SECOP sin cambiar la decisión de cupo
     sobreprecio_alerta: 1.2, sobreprecio_bloqueo: 1.5, tolerancia_cantidad: 0, adicion_monto_segunda_firma: 2e8, aprobaciones_adicion: 2,
     dup_tolerancia_total: 0.01, dup_ventana_dias: 7, dup_similitud_items: 0.8, dup_tolerancia_cantidad: 0.01, dup_tolerancia_precio: 0.01,
     fracc_ventana_dias: 7, aprobaciones_fraccionamiento: 2, aprobaciones_resolver_alerta: 2,
-    aud_capacidad_multiplo: 10, aud_capacidad_multiplo_grave: 50, aud_puntos_A17: 20, aud_puntos_A27: 40, gate_historial_nivel_min: "ALTO", s2_puntos: 20, s4_puntos: 15, s6_puntos: 10, s4_multiplo: 5, s6_concentracion: 0.3, score_alerta_min: 30, score_no_validado_min: 60, rubro_reserva: "" };
+    aud_capacidad_multiplo: 10, aud_capacidad_multiplo_grave: 50, aud_puntos_A17: 20, aud_puntos_A27: 40, gate_historial_nivel_min: "ALTO", gate_historial_reglas_firma: "A32", s2_puntos: 20, s4_puntos: 15, s6_puntos: 10, s4_multiplo: 5, s6_concentracion: 0.3, score_alerta_min: 30, score_no_validado_min: 60, rubro_reserva: "" };
   const e = { emergencia_id: "pnud-r08", declaratoria: "2026-11-20", hoy: "2026-12-12", total: 10_000_000_000, pesos: { R04: 1_000_000 },
     pesos_base: { R04: 1_000_000 }, comprometido: {}, sobregiro_aceptado: {}, asignaciones: {}, facturas: {}, actores: {}, aprobadores: [], prm };
   const base = { id: "a1", tipo: "ASIGNACION" as const, rubro: "R04", monto: 18_500_000, usuario: "contratista1", motivo: "agua",
@@ -403,7 +403,7 @@ test("presupuesto: vista previa de traslado y cambio de %, y ningún rubro queda
     sobreprecio_alerta: 1.2, sobreprecio_bloqueo: 1.5, tolerancia_cantidad: 0, adicion_monto_segunda_firma: 2e8, aprobaciones_adicion: 2,
     dup_tolerancia_total: 0.01, dup_ventana_dias: 7, dup_similitud_items: 0.8, dup_tolerancia_cantidad: 0.01, dup_tolerancia_precio: 0.01,
     fracc_ventana_dias: 7, aprobaciones_fraccionamiento: 2, aprobaciones_resolver_alerta: 2,
-    aud_capacidad_multiplo: 10, aud_capacidad_multiplo_grave: 50, aud_puntos_A17: 20, aud_puntos_A27: 40, gate_historial_nivel_min: "ALTO", s2_puntos: 20, s4_puntos: 15, s6_puntos: 10, s4_multiplo: 5, s6_concentracion: 0.3, score_alerta_min: 30, score_no_validado_min: 60, rubro_reserva: "" };
+    aud_capacidad_multiplo: 10, aud_capacidad_multiplo_grave: 50, aud_puntos_A17: 20, aud_puntos_A27: 40, gate_historial_nivel_min: "ALTO", gate_historial_reglas_firma: "A32", s2_puntos: 20, s4_puntos: 15, s6_puntos: 10, s4_multiplo: 5, s6_concentracion: 0.3, score_alerta_min: 30, score_no_validado_min: 60, rubro_reserva: "" };
   const e = { emergencia_id: "r08", declaratoria: "2026-11-20", hoy: "2026-12-12", total: 1_000_000_000, pesos: { R04: 600_000, R06: 400_000 },
     pesos_base: { R04: 600_000, R06: 400_000 }, comprometido: { R06: 400_000_000 }, sobregiro_aceptado: {}, asignaciones: {}, facturas: {},
     actores: { a: { id: "a", estado: "VERIFICADO" as const, compromiso_monto: 2e9, aportado: 1e9 } }, aprobadores: ["aprob2"], prm };

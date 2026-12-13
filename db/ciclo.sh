@@ -10,7 +10,7 @@
 #    7 historico            HISTORICO_SIN_INGESTA=1 db/historico.sh, solo si la TVEC trajo ordenes nuevas o no hay precios TVEC
 #    8 historial_proveedor  HIST_SOLO_NUEVOS=1 db/ingesta_historial_proveedor.sh (solo NIT nuevos de la crisis)
 #    9 agentes              db/agentes/correr.sh                (C1-C5)
-#   10 croma_contratistas   node web/scripts/auditoria.ts nuevos --presupuesto ciclo_croma_presupuesto
+#   10 croma_contratistas   node web/scripts/auditoria.ts nuevos --presupuesto ciclo_croma_presupuesto (lib/auditoria/croma.ts)
 #   11 reputacion           db/reputacion.sh <base> <creditos que quedan del ciclo> (si existe; REPUTACION_PRESUPUESTO igual)
 #   12 auditoria            db/auditoria/correr.sh              (corrida <ciclo_id>-aud)
 # Cada paso deja en ciclo_corridas una fila INICIADO y otra OK / ERROR / OMITIDO con inicio, fin, filas nuevas y error.
@@ -21,12 +21,13 @@
 # Los datasets de datos.gov.co se recargan enteros cada dia (:updated_at igual en todas las filas), asi que no hay fecha
 # confiable para leer incremental: SECOP, procesos y TVEC se releen completos (segundos); el historial, solo NIT nuevos.
 #
-# Uso: db/ciclo.sh [base]   (por defecto pnud)
+# Programado corre en un cron de Vercel (web/app/api/cron/ciclo, ADR 0032) con el mismo SQL; este script queda para correrlo a
+# mano. Uso: db/ciclo.sh [base]   (por defecto pnud)
 #   CICLO_SCHEMA=archivo.sql        schema a aplicar (local: copia sin el ALTER de roles_asignados, ver ADR 0022)
 #   CICLO_PASOS=agentes,auditoria   corre solo esos pasos (el resto no se registra)
 #   CICLO_CROMA_PRESUPUESTO=N       reemplaza ciclo_croma_presupuesto en este ciclo (0 = no consulta Croma)
-#   CICLO_RESUMEN=archivo.md        agrega el resumen en markdown (GITHUB_STEP_SUMMARY en Actions)
-#   CICLO_ORIGEN=github-actions     origen que queda en ciclo_corridas (por defecto manual)
+#   CICLO_RESUMEN=archivo.md        agrega el resumen en markdown
+#   CICLO_ORIGEN=texto              origen que queda en ciclo_corridas (por defecto manual)
 # Lee CLICKHOUSE_URL, CLICKHOUSE_USER y CLICKHOUSE_PASSWORD (y CROMA_API_KEY) de .env, de $ENV_FILE o del entorno.
 set -uo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -125,9 +126,7 @@ CREDITOS="SELECT toUInt64(sum(creditos)) FROM croma_llamadas"
 P="${CICLO_CROMA_PRESUPUESTO:-$(prm ciclo_croma_presupuesto)}"; P="${P%%.*}"
 C0=$(cuenta "$CREDITOS")
 if quiere croma_contratistas && depende croma_contratistas secop_contratos; then
-  PEND=$(ch --data-binary "SELECT concat(toString(uniqExact(proveedor_id)), ' contratistas de la crisis por \$', toString(round(sum(valor) / 1e6)), ' M')
-    FROM v_contratos_std WHERE es_crisis AND persona_natural = 0 AND apto_linea_base
-      AND proveedor_id NOT IN (SELECT nit FROM proveedores FINAL WHERE emergencia_id = 'auditoria')" 2>/dev/null) || PEND="los contratistas de la crisis sin verificar"
+  PEND=$("$ROOT/db/sql.sh" "$DB" "$ROOT/db/queries/46_ciclo_pendientes_croma.sql" 2>/dev/null) && [[ -n "$PEND" ]] || PEND="los contratistas de la crisis sin verificar"
   if ! [[ "$P" =~ ^[0-9]+$ ]]; then omitir croma_contratistas "sin ciclo_croma_presupuesto en parametros: no se gasta sin presupuesto"
   elif (( P == 0 )); then omitir croma_contratistas "presupuesto 0: $PEND quedan NO_AUDITADO"
   elif [[ -z "${CROMA_API_KEY:-}" ]]; then omitir croma_contratistas "sin CROMA_API_KEY: $PEND quedan NO_AUDITADO"
@@ -180,9 +179,8 @@ print("\nContratistas de la crisis sin auditar con Croma (NO_AUDITADO, no signif
       echo
       echo "| Contrato | Entidad | Contratista | Valor | Antes | Ahora | Score |"
       echo "|---|---|---|---|---|---|---|"
-      ch --data-binary "SELECT concat('| ', id_contrato, ' | ', replaceAll(entidad, '|', '/'), ' | ', replaceAll(proveedor, '|', '/'), if(nit_proveedor != '', concat(' (', nit_proveedor, ')'), ''),
-          ' | \$', toString(round(valor / 1e6, 1)), ' M | ', nivel_anterior, ' (', toString(score_anterior), ') | ', nivel_actual, ' | ', toString(score_actual), ' |')
-        FROM v_auditoria_delta WHERE critico_nuevo ORDER BY valor DESC LIMIT 50 FORMAT TSVRaw" 2>/dev/null
+      "$ROOT/db/sql.sh" "$DB" "$ROOT/db/queries/47_ciclo_criticos_nuevos.sql" 2>/dev/null \
+        | awk -F'\t' '{gsub(/\|/, "/"); printf "| %s | %s | %s%s | $%s M | %s (%s) | %s | %s |\n", $1, $2, $3, ($4 != "" ? " (" $4 ")" : ""), $5, $6, $7, $8, $9}'
       echo
     fi
   else

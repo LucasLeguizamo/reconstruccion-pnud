@@ -1,4 +1,4 @@
-// Ciudadanos y reportes (ADR 0029 §4–§5, PARAMETROS §25). Funciones puras: sin cookies ni ClickHouse.
+// Ciudadanos y reportes (ADR 0037 §4–§5, PARAMETROS §25). Funciones puras: sin cookies ni ClickHouse.
 // Identidad cruzada con Registraduría y Procuraduría, cédula + celular únicos (HMAC con sal del servidor, nunca en claro
 // fuera de personas_pii), OTP por SMS y CAPTCHA firmados, aceptación de la Ley 1581.
 import { createHmac, randomInt, timingSafeEqual } from "node:crypto";

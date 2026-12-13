@@ -1,6 +1,7 @@
 -- 13 · Chequeo de invariantes (PARAMETROS §2) y de salud del libro. Una fila por chequeo, ok = 1 si se cumple.
 -- I0 ids repetidos en el libro (falla la deduplicacion) ·
--- I1 ninguna ASIGNACION dejo comprometido > tope EN SU MOMENTO (total y pesos a su ts). Antes se eximia para
+-- I1 ninguna ASIGNACION dejo comprometido > tope EN SU MOMENTO (total y pesos a su ts; sin las revertidas por
+--    concurrencia, ADR 0031). Antes se eximia para
 --    siempre a todo rubro con un SOBREGIRO historico, lo que tapaba asignaciones nuevas sobre un rubro sobregirado ·
 -- I2/I3 por rubro (causado <= comprometido, pagado <= causado) e I2b/I3b por asignacion y por factura, porque
 --    el agregado del rubro esconde una asignacion sobre-facturada compensada por otra ·
@@ -29,11 +30,20 @@ serie_pesos AS (
           FROM (SELECT ts, argMax(pesos, id) AS m FROM eventos_libro
                 WHERE emergencia_id = {emergencia_id:String} AND tipo = 'REPROGRAMACION' GROUP BY ts))
 ),
+-- Asignaciones revertidas por la compuerta al ver, tras escribir, que otra instancia comprometio el mismo cupo
+-- (ADR 0031): la ASIGNACION y su LIBERACION regla CONCURRENCIA salen juntas de la serie, como si no hubieran
+-- existido; queda el RECHAZO CONCURRENCIA. Ninguna otra LIBERACION se excluye.
+revertidas AS (
+    SELECT asignacion_id FROM eventos_libro
+    WHERE emergencia_id = {emergencia_id:String} AND tipo = 'LIBERACION' AND regla = 'CONCURRENCIA'
+),
 asig AS (
     SELECT * FROM (
         SELECT 1 AS k, id, rubro, ts, tipo, usuario, aprobaciones, proveedor_nit,
                sum(multiIf(tipo = 'ASIGNACION', monto, -monto)) OVER (PARTITION BY rubro ORDER BY ts, id ROWS UNBOUNDED PRECEDING) AS comp
-        FROM eventos_libro WHERE emergencia_id = {emergencia_id:String} AND tipo IN ('ASIGNACION', 'LIBERACION'))
+        FROM eventos_libro WHERE emergencia_id = {emergencia_id:String} AND tipo IN ('ASIGNACION', 'LIBERACION')
+          AND NOT (tipo = 'ASIGNACION' AND id IN (SELECT asignacion_id FROM revertidas))
+          AND NOT (tipo = 'LIBERACION' AND regla = 'CONCURRENCIA'))
     WHERE tipo = 'ASIGNACION'
 ),
 -- score del proveedor a la fecha de cada asignacion (historial en proveedor_senales, ver I4b). S9 y S10 no son una

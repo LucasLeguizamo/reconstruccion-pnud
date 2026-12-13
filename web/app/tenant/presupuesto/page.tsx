@@ -1,4 +1,4 @@
-// Cambios por rubro (ADR 0029): adición, reducción, traslado y cambio de %, con vista previa del impacto (sin escribir),
+// Cambios por rubro (ADR 0037): adición, reducción, traslado y cambio de %, con vista previa del impacto (sin escribir),
 // motivo + evidencia y doble aprobación de otra entidad. La vista previa usa la misma evaluar() que la compuerta.
 import { Suspense } from "react";
 import { io } from "next/cache";

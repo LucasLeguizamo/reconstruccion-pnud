@@ -1,4 +1,4 @@
-// Proyectos y contratos de la emergencia para la ciudadanía (ADR 0029, PARAMETROS §25): solo lectura y sin cuenta.
+// Proyectos y contratos de la emergencia para la ciudadanía (ADR 0037, PARAMETROS §25): solo lectura y sin cuenta.
 // Se ve qué se contrató, dónde, con quién y por cuánto, y los hallazgos confirmados (sin quién los reportó). Aportar
 // evidencia exige cuenta verificada; una PQRS no.
 import { metadatosPagina } from "@/lib/seo";

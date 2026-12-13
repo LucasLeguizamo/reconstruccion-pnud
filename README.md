@@ -21,7 +21,7 @@ Repo del hackathon: plan, parámetros, esquema ClickHouse con su verificación (
 ```bash
 db/apply.sh && db/ingesta_secop.sh && db/agentes/correr.sh   # esquema, índice SECOP, alertas
 db/apply.sh pnud db/semilla_demo.sql                         # emergencia sismo-demo para /cuadre
-bash db/test/verificar.sh                                    # 155 chequeos SQL en una base temporal
+bash db/test/verificar.sh                                    # 180 chequeos SQL en una base temporal
 cd web && pnpm install && pnpm test && pnpm test:cola        # compuerta pura + 50 asignaciones simultáneas
 pnpm dev                                                     # http://localhost:3000/cuadre (portada) y /observacion
 ```
@@ -50,9 +50,9 @@ La escena deja `AGUA` BLOQUEADO, `SAL` CRITICO, `ALB` ALERTA y `RES` con saldo, 
 
 El mapeo de acciones y permisos vive en `web/lib/permisos.ts` (`ACCION_ROL`); la autorización se verifica en el servidor, también en los flujos de factura, recibido y pago.
 
-## Paneles por actor (spec v2, ADR 0029)
+## Paneles por actor (spec v2, ADR 0037)
 
-Validador, contratista, proveedor, ciudadano y público sobre **la misma compuerta**: ningún panel escribe en el libro por su cuenta. Decisión en [ADR 0029](docs/adr/0029-plataforma-por-actor.md); números en [PARAMETROS §25](docs/PARAMETROS.md); glosario en [CONTEXT](docs/CONTEXT.md).
+Validador, contratista, proveedor, ciudadano y público sobre **la misma compuerta**: ningún panel escribe en el libro por su cuenta. Decisión en [ADR 0037](docs/adr/0037-plataforma-por-actor.md); números en [PARAMETROS §25](docs/PARAMETROS.md); glosario en [CONTEXT](docs/CONTEXT.md).
 
 | Ruta | Quién | Qué |
 |---|---|---|
@@ -100,6 +100,50 @@ cd web && pnpm pildoras muestra escena-<fecha-hora> 3               # solo prueb
 ```
 
 Aprobar: `/pildoras/cola` con `comunica1` (PIN 1234). Publicado: `/pildoras` (ver y descargar) y `/api/v1/pildoras`. Los MP4 quedan en `web/public/pildoras/` (ignorado por git); en producción, Vercel Blob (ver ADR 0004). Formato y modelo: PARAMETROS §19.
+
+## Desplegar en Vercel
+
+La app entera corre en Vercel, compuerta en vivo incluida. En cada instancia, una cola en memoria ordena los pedidos. Entre instancias (funciones, despliegues viejos y nuevos vivos a la vez), los excluye un turno por emergencia en ClickHouse (`compuerta_turnos`). Además, después de escribir una asignación la compuerta relee el rubro. Si otra escritura pasó el tope, la revierte con eventos nuevos (`LIBERACION` + `RECHAZO` `CONCURRENCIA`). Decisión en [ADR 0031](docs/adr/0031-compuerta-en-varias-instancias.md); plazos en PARAMETROS §2 «Concurrencia de la compuerta».
+
+**Proyecto.**
+
+- Importá el repo con **Root Directory = `web`**. Framework: Next.js. Install: `pnpm install`. Node 24 o 26. Con la CLI, `vercel link`, `vercel build` y `vercel deploy` se corren desde la raíz del repo, no desde `web/`.
+- Dejá activa «Include files outside the root directory» (viene activa por defecto). La app lee las consultas de `db/queries/*.sql`, y `next.config.ts` las incluye en cada función (`outputFileTracingIncludes`).
+- `web/vercel.json` fija:
+  - la región `iad1`, junto a ClickHouse Cloud en AWS us-east-1: cada operación de la compuerta hace 4 o 5 viajes a la base;
+  - `maxDuration` de 60 s en las páginas, que es donde corren las server actions de la compuerta. Cubre la espera máxima del turno, 45 s, más la operación;
+  - 30 s en `/api/v1`, cuyas consultas se cortan a los 10 s.
+
+  Los crons los agrega su propia ruta (`/api/cron/*`).
+- Antes del primer despliegue, aplicá el esquema a la base: `db/apply.sh pnud`. Crea `compuerta_turnos`.
+
+**Variables de entorno** (Settings → Environment Variables; las mismas del `.env` de la raíz):
+
+| Variable | Obligatoria | Para qué |
+|---|---|---|
+| `CLICKHOUSE_URL`, `CLICKHOUSE_USER`, `CLICKHOUSE_PASSWORD` | sí | la base (libro, cuadre, auditoría, turnos). Usá un usuario con escritura en `pnud` |
+| `PNUD_DB` | no (`pnud`) | base de ClickHouse que lee y escribe la app |
+| `SESION_SECRETO` | sí, para escribir | firma de la cookie de sesión (`openssl rand -hex 32`). Sin ella, leer funciona y escribir falla con el motivo |
+| `CROMA_API_KEY` | para validar proveedores | Croma (RUES, antecedentes) desde `/proveedores`. El tope de créditos sale de `parametros` (`croma_creditos_tope_demo`) |
+| `CROMA_BUDGET` | no | tope de créditos de Croma por instancia, además del de `parametros` |
+| `ANTHROPIC_API_KEY` | para píldoras | redacción de la píldora con Claude |
+| `CRON_SECRET` | sí, si hay crons | Vercel lo manda como `Authorization: Bearer …` a las rutas de cron; la ruta rechaza cualquier otro pedido |
+| `SITE_URL` | no | origen canónico; con `VERCEL_ENV=production` habilita la indexación (ADR 0019) |
+| `TYPESAFE_API_KEY` (o `JEV_KEY`), `TYPESAFE_MODEL`, `JEV_PROVEEDOR`, `SUBQ_API_KEY` (o `SUBQ_KEY`), `SUBQ_MODEL` | no | Jev y SubQ. Hoy solo los usan los scripts (`pnpm jev:evaluar`), no las rutas |
+
+`VERCEL`, `VERCEL_ENV` y `NODE_ENV` los pone Vercel. La app no usa AI Gateway ni ElevenLabs. Eve está diseñado ([AGENTES.md](docs/AGENTES.md)) pero no implementado, así que no hay runtime de Eve que desplegar.
+
+**Lo que no corre en una función y cómo queda.**
+
+- **Render de píldoras.** Necesita Chrome, `pnpm dlx` y disco persistente. En Vercel, «Generar píldora» responde `RENDER` antes de llamar a Claude. Se generan con `pnpm pildoras` en un equipo con disco y el MP4 va a Vercel Blob (ADR 0004).
+- **Caché de Croma en disco.** La app no la usa: `web/lib/croma/proveedor.ts` guarda en `croma_cache` de ClickHouse.
+- **Límite de pedidos de `/api/v1`.** Se cuenta en memoria por instancia. En producción va el Vercel Firewall (PARAMETROS §18).
+
+**Plan de Vercel.**
+
+- Hobby alcanza para la app: 300 s de duración, una región, `iad1`. Pero solo admite crons diarios.
+- Un cron más frecuente, varias regiones o más de 300 s piden Pro.
+- La compuerta no usa Vercel Queues ni Workflow, así que no depende de sus betas.
 
 ## PQR a la Contraloría
 

@@ -1,4 +1,4 @@
-// Guion de píldora vertical de 45 s (spec v2, ADR 0029; formato en PARAMETROS §25 «Configuración de la app»).
+// Guion de píldora vertical de 45 s (spec v2, ADR 0037; formato en PARAMETROS §25 «Configuración de la app»).
 // Determinista: las cifras salen del hecho (libro o hallazgo confirmado) con su fuente, nunca de un modelo. Un texto
 // redactado por IA puede reemplazar gancho y contexto, pero pasa por revisarEditorial() y por revisión humana.
 // Estructura: gancho → contexto → qué detectó → respuesta (derecho de respuesta) → estado y llamado a la acción.

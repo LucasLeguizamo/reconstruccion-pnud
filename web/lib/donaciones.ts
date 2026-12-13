@@ -1,4 +1,4 @@
-// Donaciones (ADR 0029, PARAMETROS §8 y §25). Una donación es el compromiso de un actor: ANUNCIADA → RECIBIDA →
+// Donaciones (ADR 0037, PARAMETROS §8 y §25). Una donación es el compromiso de un actor: ANUNCIADA → RECIBIDA →
 // CONCILIADA. Solo la CONCILIADA suma al total, y lo hace con una ADICION que decide la compuerta (actor VERIFICADO,
 // dentro de su compromiso, segunda firma sobre adicion_monto_segunda_firma). Función pura: no lee ni escribe.
 import type { DecisionAntecedentes } from "./antecedentes.ts";

@@ -1,5 +1,5 @@
 "use server";
-// Acciones del panel de validadores (ADR 0029). Cada una exige su rol (exigir deja R1 en el libro si falta), exige
+// Acciones del panel de validadores (ADR 0037). Cada una exige su rol (exigir deja R1 en el libro si falta), exige
 // justificación donde la spec la pide y escribe versiones nuevas: nunca UPDATE ni DELETE.
 import { q } from "@/lib/ch.ts";
 import { ACCION_ROL } from "@/lib/permisos.ts";

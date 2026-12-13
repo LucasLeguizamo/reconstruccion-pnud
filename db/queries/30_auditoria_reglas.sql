@@ -1,4 +1,4 @@
--- 30 · Criterios de auditoria de contratos A1-A31 (A20, A23-A26 reservadas: PENDIENTE, sin consulta; A14 es por linea de compra, query 41; A29 y A30 son de entidad, queries 36 y 37) (PARAMETROS §21, ADR 0010). Una fila por contrato x regla INCUMPLIDA,
+-- 30 · Criterios de auditoria de contratos A1-A32 (A20, A23-A26 reservadas: PENDIENTE, sin consulta; A14 es por linea de compra, query 41; A29 y A30 son de entidad, queries 36 y 37) (PARAMETROS §21, ADR 0010). Una fila por contrato x regla INCUMPLIDA,
 -- con la condicion en texto legible, el numero observado, el umbral, la severidad, el tipo de regla y los puntos.
 -- Regimen del contrato: v_contratos_std.regimen (PR #30, NORMATIVA §7): ESPECIAL_DESASTRE (SNGRD, Ley 1523 art. 66, derecho
 -- privado), URGENCIA_MANIFIESTA_DL1420 (urgencia del ambito del sismo que el DL 1420 da por comprobada),
@@ -68,6 +68,10 @@ sen AS (
     WHERE s.emergencia_id = 'auditoria' AND s.disparada = 1
 ),
 san AS (SELECT nit, any(detalle) AS detalle, any(endpoint) AS endpoint FROM sen WHERE codigo = 'S8' GROUP BY nit),
+-- A11 de la persona natural de A32 (ADR 0034): ultima consulta de antecedentes por su documento (pn_antecedentes, interna). El
+-- texto dice «el contratista»; ni el documento ni el nombre estan en la tabla.
+pn_ant AS (SELECT proveedor_id, argMax(antecedentes, ts) AS n, argMax(detalle, ts) AS detalle, argMax(croma_endpoint, ts) AS endpoint
+           FROM pn_antecedentes GROUP BY proveedor_id),
 -- A17: activos totales del ultimo balance en RUES (croma_cache, rues/entity-by-nit) frente a lo adjudicado en la crisis.
 -- RUES: el año de los estados financieros es el de la RENOVACION y reporta el año fiscal anterior. A17/A27 usan el patrimonio.
 activos AS (
@@ -80,7 +84,7 @@ cap AS (
     SELECT p.proveedor_id AS nit, p.adjudicado AS adjudicado, a.activos AS activos, a.anio AS anio
     FROM (SELECT proveedor_id, sum(valor) AS adjudicado FROM c WHERE es_crisis AND apto_linea_base GROUP BY proveedor_id) AS p
     INNER JOIN pa ON pa.nit = p.proveedor_id
-    INNER JOIN activos AS a ON a.doc = if(match(p.proveedor_id, '^[89][0-9]{9}$'), substring(p.proveedor_id, 1, 9), p.proveedor_id)
+    INNER JOIN activos AS a ON a.doc = if(match(replaceRegexpAll(p.proveedor_id, '[.\\- ]', ''), '^[89][0-9]{9}$'), substring(replaceRegexpAll(p.proveedor_id, '[.\\- ]', ''), 1, 9), p.proveedor_id)
     WHERE a.activos > 0 AND p.adjudicado > pn['aud_capacidad_multiplo'] * a.activos
 ),
 -- Evidencia vencida (ADR 0025, aud_evidencia_vigencia_meses): el dato de RUES que sostiene A17/A27 o A21 esta lejos en el tiempo del
@@ -212,6 +216,12 @@ h AS (
     FROM c INNER JOIN san AS s ON s.nit = c.proveedor_id
 
     UNION ALL
+    SELECT 'A11', c.id_contrato, c.url, concat('El contratista (persona natural): ', p.detalle), p.n, 0, 'antecedentes',
+           concat('CROMA:', replaceAll(replaceAll(p.endpoint, '/', '_'), '-', '_'))
+    FROM c INNER JOIN pn_ant AS p ON p.proveedor_id = c.proveedor_id
+    WHERE p.n > 0 AND c.persona_natural_efectiva = 1
+
+    UNION ALL
     SELECT 'A12', c.id_contrato, c.url,
            concat('Matricula mercantil del ', toString(p.fecha_matricula), ': ', toString(dateDiff('day', p.fecha_matricula, toDate(c.fecha_firma))),
                   ' dias antes de la firma (', toString(toDate(c.fecha_firma)), '); minimo ', toString(pn['aud_matricula_min_dias']), ' dias'),
@@ -294,7 +304,7 @@ h AS (
     SELECT 'A28', c.id_contrato, c.url,
            concat('Proveedor ', c.proveedor_id, ' con proceso de ', i.proceso, ' activo desde ', i.desde, ' (etapa ', i.etapa, ', Ley 1116 de 2006, Supersociedades)'),
            1, 0, '', 'CROMA:supersociedades_insolvency_processes_search'
-    FROM c INNER JOIN insol AS i ON i.doc = if(match(c.proveedor_id, '^[89][0-9]{9}$'), substring(c.proveedor_id, 1, 9), c.proveedor_id)
+    FROM c INNER JOIN insol AS i ON i.doc = if(match(replaceRegexpAll(c.proveedor_id, '[.\\- ]', ''), '^[89][0-9]{9}$'), substring(replaceRegexpAll(c.proveedor_id, '[.\\- ]', ''), 1, 9), c.proveedor_id)
     WHERE c.es_crisis
 
     UNION ALL
@@ -324,6 +334,22 @@ h AS (
     WHERE NOT match(proveedor_id, '^PN-[0-9A-F]{16}$')
       AND (NOT match(replaceRegexpAll(proveedor_id, '[.\\- ]', ''), '^[0-9]{5,}$') OR match(replaceRegexpAll(proveedor_id, '[.\\- ]', ''), '^0+$'))
       AND (pt['aud_alcance_A31'] != 'CRISIS' OR es_crisis)
+
+    UNION ALL
+    -- A32 (ADR 0029): persona natural con un contrato de la crisis de cuantia atipica. Persona natural = v_contratos_std.persona_natural_efectiva
+    -- (ADR 0024). La persona no se consulta con Croma (Ley 1581): esta es la unica senal que ve su contrato. Ni el texto ni el
+    -- detalle llevan el documento ni el nombre: el valor, la entidad y la mediana de las personas naturales bastan.
+    SELECT 'A32', id_contrato, url,
+           concat('Persona natural con un contrato de $', cop(valor), ' (', toString(round(valor / pn['aud_smmlv_cop'])), ' SMMLV): ',
+                  toString(round(valor / pn_med.m)), ' veces la mediana de los contratos de personas naturales en la crisis ($', cop(pn_med.m), ', ', toString(pn_med.n),
+                  ' contratos); piso $', cop(pn['aud_pn_cuantia_min_cop']), '. Razon para revisar: pedir en el contrato firmado y en los estudios previos la capacidad tecnica y financiera de quien contrata por si solo esta cuantia',
+                  if(proveedor_id IN (SELECT proveedor_id FROM pn_ant),
+                     ' (antecedentes en firme consultados con Croma por su documento, sin publicarlo: si los hay, ver A11; Ley 1581, ADR 0034)',
+                     ' (antecedentes de la persona sin consultar todavia; Ley 1581, ADR 0034)')),
+           valor, pn['aud_pn_cuantia_min_cop'], 'COP', 'SECOP_DATOS_ABIERTOS'
+    FROM c CROSS JOIN (SELECT quantileExact(0.5)(valor) AS m, count() AS n FROM c WHERE es_crisis AND persona_natural_efectiva = 1 AND valor > 0) AS pn_med
+    WHERE persona_natural_efectiva = 1 AND valor >= pn['aud_pn_cuantia_min_cop']
+      AND (pt['aud_alcance_A32'] != 'CRISIS' OR es_crisis)
 )
 SELECT h.id_contrato AS id_contrato, h.regla AS regla, pt[concat('aud_tipo_', h.regla)] AS tipo_regla,
        if(vencida, 'EVIDENCIA_VENCIDA', pt[concat('aud_aplicacion_', h.regla)]) AS aplicacion,

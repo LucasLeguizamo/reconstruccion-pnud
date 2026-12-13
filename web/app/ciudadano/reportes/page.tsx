@@ -1,4 +1,4 @@
-// Reportes ciudadanos (ADR 0029, PARAMETROS §25): elegir proyecto o contrato y tomar o subir evidencia (foto con EXIF,
+// Reportes ciudadanos (ADR 0037, PARAMETROS §25): elegir proyecto o contrato y tomar o subir evidencia (foto con EXIF,
 // video o documento); fecha y hora del servidor y geolocalización automáticas; radicado + hash como comprobante;
 // seguimiento por radicado. Las marcas del control antifraude las ve el validador, no quien reporta.
 import { Suspense } from "react";

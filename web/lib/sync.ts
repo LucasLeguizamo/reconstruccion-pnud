@@ -1,4 +1,4 @@
-// Sincronización periódica con las fuentes (PARAMETROS §25, ADR 0029). Solo servidor. Por emergencia:
+// Sincronización periódica con las fuentes (PARAMETROS §25, ADR 0037). Solo servidor. Por emergencia:
 //   1. lee SECOP II, SECOP I y la Tienda Virtual del Estado (datos abiertos) desde el último corte y los guarda en
 //      contratos_observados; además recruza lo ya guardado de las mismas entidades y lo que esta emergencia ya vio (así
 //      una fuente caída no deja la corrida vacía);

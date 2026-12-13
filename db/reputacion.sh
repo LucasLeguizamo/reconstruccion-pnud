@@ -8,6 +8,8 @@
 # NO_AUDITADO (v_score_contrato), los de menor valor primero.
 # Uso: db/reputacion.sh <base> <creditos> [--auditoria]
 #   <creditos> tambien por REPUTACION_PRESUPUESTO (el argumento gana). 0 = no gasta nada y sale con 0.
+#   Corrida nombrada (ADR 0034), sin este envoltorio: node scripts/auditoria.ts reputacion --presupuesto N --motivo reputacion-<nombre>
+#   [--pn] [--antecedentes procuraduria] [--estimar]; cuenta contra aud_reputacion_corrida_presupuesto sobre su motivo.
 #   Pasos: web/scripts/auditoria.ts reputacion -> db/auditoria/senales_vinculos.sql (S5 de Skyline con MT5, que no es de la
 #   crisis). Con --auditoria corre ademas db/auditoria/correr.sh; el ciclo (db/ciclo.sh) no lo pasa: puntua en su paso propio.
 set -euo pipefail

@@ -24,8 +24,8 @@ echo "== 0. base limpia"
 DB=default ch "DROP DATABASE IF EXISTS $T" >/dev/null
 "$ROOT/db/apply.sh" "$T" || exit 1
 "$ROOT/db/apply.sh" "$T" || exit 1   # idempotencia
-check "schema idempotente: 323 parametros, sin duplicar" "$(ch "SELECT count() FROM parametros")" "323"
-check "64 objetos (63 tablas y vistas + MV)" "$(ch "SELECT count() FROM system.tables WHERE database='$T'")" "64"
+check "schema idempotente: 334 parametros, sin duplicar" "$(ch "SELECT count() FROM parametros")" "334"
+check "66 objetos (65 tablas y vistas + MV)" "$(ch "SELECT count() FROM system.tables WHERE database='$T'")" "66"
 "$ROOT/db/apply.sh" "$T" "$ROOT/db/test/escenario.sql" || exit 1
 
 echo "== 1. cuadre"
@@ -114,6 +114,20 @@ check "asignacion previa a la caida del proveedor no rompe I4b" "$(qs 13_integri
 ch "INSERT INTO eventos_libro (id,emergencia_id,rubro,tipo,monto,ts,usuario,motivo,proveedor_nit,asignacion_id) VALUES ('i4b-a2','i4b','ALB','ASIGNACION',10,'2026-07-01 10:00:00','u','asignada ya NO_VALIDADO','800','i4b-a2')" async_insert=0 >/dev/null
 check "asignacion con el proveedor ya NO_VALIDADO rompe I4b" "$(qs 13_integridad_libro "anyIf(concat(toString(valor),' ',toString(ok)), invariante='I4b')" emergencia_id=i4b)" "1 0"
 
+echo "== 7a. concurrencia entre instancias (ADR 0031): la asignacion revertida no rompe I1, la que la pisa si"
+# Tope A = 100. cc-a1 (60) y cc-a2 (60) pasaron a la vez en dos instancias; cc-a2 vio el exceso y se revirtio con
+# LIBERACION CONCURRENCIA + RECHAZO. cc-a3 (50) es una asignacion posterior que si pasa el tope: I1 la sigue viendo.
+ch "INSERT INTO eventos_libro (id,emergencia_id,rubro,tipo,monto,ts,usuario,motivo,pesos,asignacion_id,regla,tipo_intentado) VALUES
+  ('cc-rep','cc','GLOBAL','REPROGRAMACION',0,'2026-08-12 09:00:00','u','m',map('A',1000000),'','',''),
+  ('cc-add','cc','GLOBAL','ADICION',100,'2026-08-12 09:00:00','u','m',map(),'','',''),
+  ('cc-a1','cc','A','ASIGNACION',60,'2026-08-13 10:00:00','u','m',map(),'cc-a1','',''),
+  ('cc-a2','cc','A','ASIGNACION',60,'2026-08-13 10:00:00.001','u','m',map(),'cc-a2','',''),
+  ('cc-a2:reverso','cc','A','LIBERACION',60,'2026-08-13 10:00:00.300','u','m',map(),'cc-a2','CONCURRENCIA',''),
+  ('cc-a2:concurrencia','cc','A','RECHAZO',60,'2026-08-13 10:00:00.300','u','m',map(),'cc-a2','CONCURRENCIA','ASIGNACION')" async_insert=0 >/dev/null
+check "I1 con un reverso por concurrencia: verde, comprometido 60 de 100" "$(qs 13_integridad_libro "concat(toString(anyIf(ok, invariante='I1')),' ',toString(anyIf(valor, invariante='I2' AND entidad='A')))" emergencia_id=cc)" "1 -60"
+ch "INSERT INTO eventos_libro (id,emergencia_id,rubro,tipo,monto,ts,usuario,motivo,asignacion_id) VALUES ('cc-a3','cc','A','ASIGNACION',50,'2026-08-13 11:00:00','u','m','cc-a3')" async_insert=0 >/dev/null
+check "I1 sigue viendo una asignacion que pasa el tope sin reverso" "$(qs 13_integridad_libro "anyIf(concat(entidad,' ',toString(ok)), invariante='I1')" emergencia_id=cc)" "cc-a3 0"
+
 echo "== 7b. S9 capacidad (ADR 0014): se registra por asignacion y exige segunda firma en I5"
 check "proveedor_senales acepta S9 (Enum8 migrado, ALTER idempotente)" "$(ch "SELECT toInt8(CAST('S9' AS Enum8('S1' = 1, 'S2' = 2, 'S3' = 3, 'S4' = 4, 'S5' = 5, 'S6' = 6, 'S7' = 7, 'S8' = 8, 'S9' = 9))) * (SELECT count() FROM system.columns WHERE database='$T' AND table='proveedor_senales' AND name='codigo' AND position(type, 'S9') > 0)")" "9"
 ch "INSERT INTO proveedores (emergencia_id,nit,razon_social,fecha_inscripcion,estado,score,evaluacion_id,vinculos,version) VALUES ('s9','901894980','F','2026-08-12','VALIDADO',0,'ev-0',[],1)" >/dev/null
@@ -136,6 +150,7 @@ check "14 score del proveedor no mezcla S9 (sigue la evaluacion vigente)" "$(qs 
 echo "== 7c. S10 historial en SECOP (ADR 0026): se registra por asignacion, 0 puntos, y exige segunda firma en I5"
 check "proveedor_senales acepta S10 (Enum8 migrado, ALTER idempotente)" "$(ch "SELECT count() FROM system.columns WHERE database='$T' AND table='proveedor_senales' AND name='codigo' AND position(type, '\'S10\' = 10') > 0")" "1"
 check "gate_historial_nivel_min sembrado en ALTO (PARAMETROS §5)" "$(ch "SELECT valor_txt FROM parametros_vigentes(emergencia_id='s10', a_fecha=now64(3)) WHERE clave='gate_historial_nivel_min'")" "ALTO"
+check "gate_historial_reglas_firma sembrado en A32 (PARAMETROS §5, ADR 0033)" "$(ch "SELECT valor_txt FROM parametros_vigentes(emergencia_id='s10', a_fecha=now64(3)) WHERE clave='gate_historial_reglas_firma'")" "A32"
 ch "INSERT INTO proveedores (emergencia_id,nit,razon_social,fecha_inscripcion,estado,score,evaluacion_id,vinculos,version) VALUES ('s10','901655627','P','2026-08-12','VALIDADO',0,'ev-0',[],1)" >/dev/null
 # s10-a1: historial CRITICO con una firma (rompe I5); s10-a2: con dos firmas (cumple); s10-a3: S10 evaluada sin disparar, una firma (cumple).
 ch "INSERT INTO proveedor_senales (emergencia_id,nit,evaluacion_id,codigo,disparada,puntos,valor,umbral,fuente,detalle,ts) VALUES
@@ -248,6 +263,13 @@ ch "INSERT INTO factura_items (emergencia_id,item_catalogo,factura_id,linea,nit,
   ('amp-test','','fac-amp',1,'900100001','unidad',10,6000,60000,'27001','2026-09-01','Arroz blanco 500 g'),
   ('amp-test','','fac-amp',2,'900100001','unidad',10,3700,37000,'27001','2026-09-01','Arroz x 1 kg'),
   ('amp-test','','fac-amp',3,'900100001','unidad',10,7400,74000,'27001','2026-09-01','Arroz 1000 gr')" >/dev/null
+# ADR 0029 (A32). k17: persona natural de la crisis con $1.200 M (dispara); k18: persona natural de la crisis con $500 M (bajo el piso:
+# no dispara); k19: persona natural de 2023 con $1.200 M (fuera del alcance CRISIS); k20: empresa de la crisis con $1.200 M (no es persona).
+ch "INSERT INTO contratos_observados (id_contrato,nit_entidad,entidad,departamento,ciudad,estado_contrato,tipo_de_contrato,justificacion,modalidad,unspsc,objeto,fecha_firma,persona_natural,proveedor_id,proveedor,valor)
+  VALUES ('k17','E9','Ent 9','Choco','Quibdo','Activo','Obra','Urgencia manifiesta','Contratación directa','72141107','Obra por el sismo','2026-09-30',1,'PN-1111111111111111','Persona natural',1200000000),
+  ('k18','E9','Ent 9','Choco','Quibdo','Activo','Obra','Urgencia manifiesta','Contratación directa','72141107','Obra por el sismo','2026-09-30',1,'PN-2222222222222222','Persona natural',500000000),
+  ('k19','E9','Ent 9','Choco','Quibdo','Activo','Obra','Urgencia manifiesta','Contratación directa','72141107','Obra','2023-03-01',1,'PN-3333333333333333','Persona natural',1200000000),
+  ('k20','E9','Ent 9','Choco','Quibdo','Activo','Obra','Urgencia manifiesta','Contratación directa','72141107','Obra por el sismo','2026-09-30',0,'900555444','EMPRESA EJEMPLO S.A.S.',1200000000)" >/dev/null
 ENV_FILE="${ENV_FILE:-$ROOT/.env}" "$ROOT/db/auditoria/correr.sh" "$T" aud-test >/dev/null
 hz() { ch "SELECT arrayStringConcat(arraySort(groupArray(concat(regla,':',regimen,':',toString(puntos),'/',toString(puntos_ordinario)))),',') FROM hallazgos_contrato WHERE corrida_id='aud-test' AND id_contrato='$1' AND regla IN ($2)"; }
 check "A18 (PROCEDIMIENTO_LEY80) bajo el DL 1420: se registra con 0 puntos y guarda los del regimen ordinario" "$(hz k7 "'A18'")" "A18:URGENCIA_MANIFIESTA_DL1420:0/10"
@@ -267,6 +289,16 @@ hs() { ch "SELECT arrayStringConcat(arraySort(groupArray(concat(regla,':',aplica
 check "k14 (ADR 0028): A31 contratista «No Definido» en la crisis: CONDICIONADA, ALTA, 30 puntos, dice el valor de SECOP y «razon para revisar»" "$(hs k14)" "A31:CONDICIONADA:CONTRATISTA:ALTA:30:1:1"
 check "k15 (ADR 0028): un NIT con puntos y DV es un identificador usable: no dispara A31" "$(hz k15 "'A31'")" ""
 check "k16 (ADR 0028): «No Definido» de 2023 queda fuera del alcance CRISIS: no dispara A31" "$(hz k16 "'A31'")" ""
+ha() { ch "SELECT arrayStringConcat(arraySort(groupArray(concat(regla,':',aplicacion,':',tipo_regla,':',severidad,':',toString(puntos),':',toString(position(condicion,'razon para revisar') > 0 OR position(condicion,'Razon para revisar') > 0),':',toString(match(condicion, '[0-9]{6,}[^0-9.]|PN-|Pedro')) ))),',') FROM hallazgos_contrato WHERE corrida_id='aud-test' AND id_contrato='$1' AND regla='A32'"; }
+check "k17 (ADR 0029): A32 persona natural de la crisis con \$1.200 M: CONDICIONADA, ALTA, 20 puntos, dice razon para revisar y no lleva documento ni nombre" "$(ha k17)" "A32:CONDICIONADA:CONTRATISTA:ALTA:20:1:0"
+check "k18 (ADR 0029): una persona natural bajo el piso de \$1.000 M no dispara A32" "$(ha k18)" ""
+check "k19 (ADR 0029): una persona natural de 2023 queda fuera del alcance CRISIS: no dispara A32" "$(ha k19)" ""
+check "k20 (ADR 0029): una empresa con \$1.200 M no dispara A32 (no es persona natural)" "$(ha k20)" ""
+check "k17 (ADR 0029): el desglose del score suma los 20 puntos de A32" "$(ch "SELECT concat(toString(has(reglas,'A32')),':',toString(arrayExists(x -> x.regla = 'A32' AND x.puntos = 20, desglose))) FROM v_score_contrato WHERE id_contrato='k17'")" "1:1"
+# pn_entidad_motivo (ADR 0029): una senal basta; cedula con nombre de persona sigue siendo persona natural. Los patrones salen de parametros.
+PEM="SELECT arrayStringConcat(groupArray(pn_entidad_motivo(t, d, n, g, tc, j, (SELECT valor_txt FROM parametros_vigentes(emergencia_id = 'historico', a_fecha = now64(3)) WHERE clave = 'pub_pn_razon_social_patron'), (SELECT valor_txt FROM parametros_vigentes(emergencia_id = 'historico', a_fecha = now64(3)) WHERE clave = 'pub_pn_nit_sociedad_patron'), (SELECT valor_txt FROM parametros_vigentes(emergencia_id = 'historico', a_fecha = now64(3)) WHERE clave = 'hist_regimen_esal_justificacion')) AS m), ',') FROM (SELECT * FROM values('t String, d String, n String, g UInt8, tc String, j String',"
+check "pn_entidad_motivo: grupo, forma de sociedad, NIT de sociedad (10 digitos y 900-902) y convenio Decreto 092 sin cedula son entidad" "$(ch "$PEM ('No Definido','No Definido','UT ALGO',1,'Prestación de servicios','Urgencia manifiesta'), ('Cédula de Ciudadanía','11111111','TODO FACIL SAS',0,'Obra','Urgencia manifiesta'), ('Otro','9001511319','Constructora Ejemplo',0,'Obra','Urgencia manifiesta'), ('Cédula de Ciudadanía','901688673','CONSTRUCTORA',0,'Obra','Urgencia manifiesta'), ('Otro','11111111','Casa Ejemplo',0,'Decreto 092 de 2017','Decreto 092 de 2017')))")" "GRUPO,RAZON_SOCIAL,NIT_SOCIEDAD,NIT_SOCIEDAD,DECRETO_092"
+check "pn_entidad_motivo: cedula con nombre de persona, NIT de 9 digitos 8xx (puede ser cedula mas DV) y Decreto 092 con cedula siguen como persona natural" "$(ch "$PEM ('Cédula de Ciudadanía','88229077','Pedro Ejemplo Prueba',0,'Obra','Urgencia manifiesta'), ('Cédula de Ciudadanía','880123456','Maria Ejemplo Prueba',0,'Obra','Urgencia manifiesta'), ('Cédula de Ciudadanía','1105688288','Jazmin Ejemplo Prueba',0,'Decreto 092 de 2017','Decreto 092 de 2017'), ('Cédula de Ciudadanía','903123456','Luis Ejemplo Prueba',0,'Obra','Urgencia manifiesta')))")" ",,,"
 check "k14 (ADR 0028): el desglose del score suma los 30 puntos" "$(ch "SELECT concat(toString(has(reglas,'A31')),':',toString(arrayExists(x -> x.regla = 'A31' AND x.puntos = 30, desglose)))  FROM v_score_contrato WHERE id_contrato='k14'")" "1:1"
 check "k12 (ADR 0025): el hallazgo vencido sigue en el desglose y el score no lo suma" "$(ch "SELECT concat(toString(has(reglas,'A27')),':',toString(arrayExists(x -> x.regla = 'A27' AND x.aplicacion = 'EVIDENCIA_VENCIDA', desglose))) FROM v_score_contrato WHERE id_contrato='k12'")" "0:1"
 check "v_tasa_regla (ADR 0025): A27 marca 2 contratos de crisis con 1 vencida y se calcula sobre el universo puntuado" "$(ch "SELECT concat(toString(contratos),':',toString(evidencia_vencida),':',toString(universo = (SELECT count() FROM v_score_contrato))) FROM v_tasa_regla WHERE regla='A27' AND periodo='TODO'")" "2:1:1"
@@ -274,22 +306,25 @@ hx() { ch "SELECT arrayStringConcat(arraySort(groupArray(concat(regla,':',toStri
 check "k10 sin Croma: A15 25x y A22 0,7 años desde datos abiertos (SECOP Integrado)" "$(hx k10)" "A15:15:25:SECOP_INTEGRADO_DATOS_ABIERTOS,A22:5:0.7:SECOP_INTEGRADO_DATOS_ABIERTOS"
 check "k8 con Croma: A15 solo de Croma aunque tenga historial de datos abiertos" "$(hx k8)" "A15:15:24.9:CROMA:secop_profile"
 check "A14 por linea: 500 g a 6.000 = 1,96x retiene; 1 kg a 3.700 (1.850 por 500 g) pasa; 1.000 g a 7.400 = 1,21x alerta" "$(ch "SELECT arrayStringConcat(groupArray(concat(documento_id,':',toString(linea),':',toString(nivel),':',toString(toFloat64(razon)),':',toString(referencia_ajustada))),',') FROM (SELECT * FROM hallazgos_precio WHERE corrida_id='aud-test' ORDER BY linea)")" "fac-amp:1:RETENCION:1.9588:3063,fac-amp:3:ALERTA:1.2079:3063"
-check "DV de la DIAN en las variantes del NIT (ICSSA 901450894-6)" "$(echo 901450894 | python3 -I "$ROOT/db/nit_variantes.py" 5 | cut -f1)" "'901450894','9014508946','901450894-6','901.450.894-6','901.450.894'"
+check "DV de la DIAN en las variantes del NIT (ICSSA 901450894-6)" "$(DB=$T ch "SELECT arrayStringConcat(arrayMap(p -> concat(p.1, '>', p.2), pares), ',') FROM ($(sed -E 's/[[:space:]]*--.*$//' "$ROOT/db/ingesta/nit_variantes.sql"))" param_nits=%5B%27901450894%27%5D)" "901450894>901450894,9014508946>901450894,901450894-6>901450894,901.450.894-6>901450894,901.450.894>901450894"
 check "cobertura_contratista: k8 AUDITADO, k1 NO_AUDITADO; reglas lista solo las que suman" "$(ch "SELECT arrayStringConcat(groupArray(concat(id_contrato,':',cobertura_contratista,':',toString(has(reglas,'A6')))),',') FROM (SELECT * FROM v_score_contrato WHERE id_contrato IN ('k1','k5','k8') ORDER BY id_contrato)")" "k1:NO_AUDITADO:1,k5:NO_AUDITADO:0,k8:AUDITADO:0"
 check "el desglose suma exactamente puntos_brutos y score = least(brutos, tope)" "$(ch "SELECT countIf(arraySum(arrayMap(x -> toUInt32(x.puntos), desglose)) != puntos_brutos OR score != least(puntos_brutos, 100)) FROM v_score_contrato")" "0"
-check "cada regla de §21 tiene nombre, base legal, puntos, severidad, tipo y aplicacion" "$(ch "SELECT uniqExact(clave) FROM parametros WHERE match(clave, '^aud_(nombre|base_legal|puntos|severidad|tipo|aplicacion)_A[0-9]+$')")" "186"
+check "cada regla de §21 tiene nombre, base legal, puntos, severidad, tipo y aplicacion" "$(ch "SELECT uniqExact(clave) FROM parametros WHERE match(clave, '^aud_(nombre|base_legal|puntos|severidad|tipo|aplicacion)_A[0-9]+$')")" "192"
 echo "-- 45 S10 historial en la compuerta: contratistas de la crisis con su peor contrato en nivel >= gate_historial_nivel_min (ADR 0026)"
 check "45: nivel_min y corte salen de parametros (ALTO, 40)" "$(qs 45_gate_historial "concat(nivel_min,' ',toString(corte))" emergencia_id=s10)" "ALTO 40"
-check "45: solo k8 (CRITICO 70) pediria segunda firma; el ejemplo dice contrato, nivel, score y reglas, sin NIT ni nombre" "$(qs 45_gate_historial "concat(toString(contratistas_s10),' ',toString(contratos_s10),' ',arrayStringConcat(ejemplos,'|'))" emergencia_id=s10)" "1 1 historial: k8 CRITICO 70 (A15, A16, A27, A28)"
+check "45: k8 (CRITICO 70) por nivel y k17 (persona natural, A32) por regla pedirian segunda firma; el ejemplo dice contrato, nivel, score y reglas, sin NIT ni nombre" "$(qs 45_gate_historial "concat(toString(contratistas_s10),' ',toString(contratos_s10),' ',arrayStringConcat(ejemplos,'|'))" emergencia_id=s10)" "2 2 historial: k8 CRITICO 70 (A15, A16, A27, A28)"
+check "45 (ADR 0033): reglas_firma = [A32]; 1 por nivel, 1 solo por A32; el ejemplo por regla dice contrato, regla y valor, sin documento ni hash" "$(qs 45_gate_historial "concat(arrayStringConcat(reglas_firma,','),' ',toString(contratistas_s10_nivel),' ',toString(contratistas_s10_regla),' ',arrayStringConcat(ejemplos_regla,'|'),' ',toString(arrayExists(x -> match(x, 'PN-|[0-9]{8,}'), ejemplos_regla)))" emergencia_id=s10)" "A32 1 1 historial: k17 MEDIO 20 (A32), valor \$1.200 M 0"
+ch "INSERT INTO parametros (emergencia_id,clave,valor_num,valor_txt,unidad,version,vigente_desde,usuario,motivo,fuente) VALUES ('s10v','gate_historial_reglas_firma',0,'','',2,'2026-01-01 00:00:00','u','sin reglas','test')" >/dev/null
+check "45 (ADR 0033): con gate_historial_reglas_firma vacio en la emergencia, solo k8 (por nivel)" "$(qs 45_gate_historial "concat(toString(length(reglas_firma)),' ',toString(contratistas_s10),' ',toString(contratistas_s10_regla))" emergencia_id=s10v)" "0 1 0"
 echo "-- destilado y cobertura por tipo de irregularidad (AUDITORIA_CRISIS §9)"
 check "v_auditoria_destilado: 12 etapas (8 del embudo, 4 sin revisar) y evaluados = universo puntuado" "$(ch "SELECT concat(toString(count()),' ',toString(countIf(grupo='EMBUDO')),' ',toString(sumIf(contratos, clave='EVALUADO') = (SELECT count() FROM v_score_contrato))) FROM v_auditoria_destilado")" "12 8 1"
 check "v_auditoria_destilado: el embudo no crece de EVALUADO a CRITICO, en total y en la crisis" "$(ch "SELECT toString(arrayAll((a, b) -> a >= b, arraySlice(c, 1, 4), arraySlice(c, 2, 4)) AND arrayAll((a, b) -> a >= b, arraySlice(k, 1, 4), arraySlice(k, 2, 4))) FROM (SELECT groupArray(contratos) AS c, groupArray(contratos_crisis) AS k FROM (SELECT * FROM v_auditoria_destilado WHERE orden BETWEEN 3 AND 7 ORDER BY orden))")" "1"
-check "v_auditoria_destilado: contratos y valor por etapa (EVALUADO, CON_HALLAZGOS, MEDIO+, ALTO+, CRITICO, S10, NO_AUDITADO, EVIDENCIA_VENCIDA)" "$(ch "SELECT arrayStringConcat(groupArray(concat(clave,':',toString(contratos),':',toString(contratos_crisis))),',') FROM (SELECT * FROM v_auditoria_destilado WHERE clave IN ('EVALUADO','CON_HALLAZGOS','MEDIO_O_MAS','ALTO_O_MAS','CRITICO','COMPUERTA_S10','NO_AUDITADO','EVIDENCIA_VENCIDA') ORDER BY orden)")" "EVALUADO:28:13,CON_HALLAZGOS:11:11,MEDIO_O_MAS:6:6,ALTO_O_MAS:1:1,CRITICO:1:1,COMPUERTA_S10:1:1,NO_AUDITADO:24:10,EVIDENCIA_VENCIDA:2:1"
+check "v_auditoria_destilado: contratos y valor por etapa (EVALUADO, CON_HALLAZGOS, MEDIO+, ALTO+, CRITICO, S10 con k17 por A32 (ADR 0033), NO_AUDITADO, EVIDENCIA_VENCIDA)" "$(ch "SELECT arrayStringConcat(groupArray(concat(clave,':',toString(contratos),':',toString(contratos_crisis))),',') FROM (SELECT * FROM v_auditoria_destilado WHERE clave IN ('EVALUADO','CON_HALLAZGOS','MEDIO_O_MAS','ALTO_O_MAS','CRITICO','COMPUERTA_S10','NO_AUDITADO','EVIDENCIA_VENCIDA') ORDER BY orden)")" "EVALUADO:32:16,CON_HALLAZGOS:12:12,MEDIO_O_MAS:7:7,ALTO_O_MAS:1:1,CRITICO:1:1,COMPUERTA_S10:2:2,NO_AUDITADO:28:13,EVIDENCIA_VENCIDA:2:1"
 check "v_auditoria_destilado: INGESTADO no tiene periodo (NULL) y su valor es la suma de contratos_observados" "$(ch "SELECT concat(toString(isNull(contratos_crisis)),' ',toString(valor_cop = (SELECT toInt64(sum(valor)) FROM contratos_observados FINAL))) FROM v_auditoria_destilado WHERE clave='INGESTADO'")" "1 1"
 check "v_cobertura_regla: A27 coincide con v_tasa_regla; A26 PENDIENTE sale NULL (no 0); A14 cuenta lineas; A29 queda para la consulta 36" "$(ch "SELECT arrayStringConcat(groupArray(concat(regla,':',grano,':',ifNull(toString(hallazgos),'NULL'),':',ifNull(toString(evidencia_vencida),'NULL'))),',') FROM (SELECT * FROM v_cobertura_regla WHERE regla IN ('A14','A26','A27','A29') ORDER BY regla)")" "A14:LINEA_DE_COMPRA:2:NULL,A26:CONTRATO:NULL:NULL,A27:CONTRATO:2:1,A29:ENTIDAD:NULL:NULL"
 check "v_cobertura_irregularidad: 25 tipos (6 COBERTURA, 16 PARCIAL, 3 SIN_COBERTURA), uno por codigo" "$(ch "SELECT concat(toString(count()),' ',toString(countIf(estado='COBERTURA')),' ',toString(countIf(estado='PARCIAL')),' ',toString(countIf(estado='SIN_COBERTURA')),' ',toString(uniqExact(codigo))) FROM v_cobertura_irregularidad")" "25 6 16 3 25"
-check "v_cobertura_irregularidad: CAPACIDAD marca 3 contratos y 2 suman (el de k12 tiene la evidencia vencida); CONTROL_FISCAL solo tiene A26 PENDIENTE: NULL, no 0" "$(ch "SELECT arrayStringConcat(groupArray(concat(codigo,':',ifNull(toString(contratos),'NULL'),':',ifNull(toString(con_puntos),'NULL'))),',') FROM (SELECT * FROM v_cobertura_irregularidad WHERE codigo IN ('CAPACIDAD','CONTROL_FISCAL') ORDER BY orden)")" "CAPACIDAD:3:2,CONTROL_FISCAL:NULL:NULL"
-check "tipos_irregularidad es idempotente y todo tipo SIN_COBERTURA o PARCIAL dice por que" "$(ch "SELECT concat(toString(count()),' ',toString(countIf(estado != 'COBERTURA' AND length(motivo) < 20))) FROM tipos_irregularidad")" "25 0"
+check "v_cobertura_irregularidad: CAPACIDAD marca 4 contratos y 3 suman (el de k12 tiene la evidencia vencida; k17 es A32); CONTROL_FISCAL solo tiene A26 PENDIENTE: NULL, no 0" "$(ch "SELECT arrayStringConcat(groupArray(concat(codigo,':',ifNull(toString(contratos),'NULL'),':',ifNull(toString(con_puntos),'NULL'))),',') FROM (SELECT * FROM v_cobertura_irregularidad WHERE codigo IN ('CAPACIDAD','CONTROL_FISCAL') ORDER BY orden)")" "CAPACIDAD:4:3,CONTROL_FISCAL:NULL:NULL"
+check "tipos_irregularidad es idempotente y todo tipo SIN_COBERTURA o PARCIAL dice por que" "$(ch "SELECT concat(toString(count()),' ',toString(countIf(estado != 'COBERTURA' AND length(motivo) < 20))) FROM tipos_irregularidad FINAL")" "25 0"
 check "hallazgos_contrato es append-only: una segunda corrida agrega, no reemplaza" "$(ENV_FILE="${ENV_FILE:-$ROOT/.env}" "$ROOT/db/auditoria/correr.sh" "$T" aud-test-2 >/dev/null; ch "SELECT uniqExact(corrida_id) FROM hallazgos_contrato")" "2"
 FNGRD_SIN_RED=1 "$ROOT/db/ingesta_fngrd.sh" "$T" >/dev/null; FNGRD_SIN_RED=1 "$ROOT/db/ingesta_fngrd.sh" "$T" >/dev/null   # idempotencia, sin red
 check "22 FNGRD sismo: 7 FIC, todos CUADRAN con lo declarado, 343.513.641.306,50 en 19 actos, 1 en la subcuenta SISMO 2026, 0 contratos del SNGRD en SECOP" \
@@ -369,7 +404,7 @@ check "dentro del override gana la ultima version vigente a la fecha" "$(pv prio
 ch "$PI ('*','umbral_alerta',0.90,2,'2026-05-01 00:00:00','u','global posterior al override')" async_insert=0 >/dev/null
 check "un global MAS NUEVO no tapa el override de la emergencia (el bug de C1-C4)" "$(pv prio '2026-05-15 00:00:00') / $(pv otra '2026-05-15 00:00:00')" "0.5 emergencia v1 / 0.9 global v2"
 check "una version con vigente_desde futuro no se ve antes de su fecha" "$(pv otra '2026-04-30 00:00:00')" "0.8 global v1"
-check "solo claves de la emergencia + globales: 323 claves" "$(ch "SELECT count() FROM parametros_vigentes(emergencia_id='prio', a_fecha=now64(3))")" "323"
+check "solo claves de la emergencia + globales: 334 claves" "$(ch "SELECT count() FROM parametros_vigentes(emergencia_id='prio', a_fecha=now64(3))")" "334"
 ch "$PI ('observacion','oc_fracc_min_contratos',4,2,'2026-01-01 00:00:00','u','override: C1 ahora exige 4 contratos')" async_insert=0 >/dev/null
 check "C1 respeta el override de la emergencia 'observacion' (k3 ya no completa 4 contratos)" "$(ag C1)" ""
 
@@ -473,6 +508,18 @@ ch "INSERT INTO proveedores (emergencia_id,nit,razon_social,fecha_inscripcion,es
 check "v_proveedores_publico: la persona natural sin NIT ni nombre; la SAS con los suyos" "$(ch "SELECT arrayStringConcat(groupArray(concat(nit_interno,'>',nit,'|',razon_social)),',') FROM (SELECT * FROM v_proveedores_publico WHERE emergencia_id = 'em-pn' ORDER BY nit_interno)")" "88229077>|Persona natural,900777444>900777444|Prov Ejemplo SAS"
 check "v_pn_efectiva_documentos: la cedula y su nombre, no el NIT de la SAS" "$(ch "SELECT arrayStringConcat(groupArray(concat(documento,'|',nombre)),',') FROM (SELECT * FROM v_pn_efectiva_documentos ORDER BY documento)")" "88229077|Pedro Ejemplo Prueba"
 check "Ley 1581: 0 filas publicas con cedula y nombre de persona natural (v_score_contrato, desglose, v_auditoria_delta)" "$(ch "SELECT (SELECT countIf($L1581_NIT OR (persona_natural_efectiva = 1 AND (nit_proveedor != '' OR proveedor != 'Persona natural' OR arrayExists(x -> match(lower(x.condicion), $L1581_TXT), desglose)))) FROM v_score_contrato) + (SELECT countIf($L1581_NIT OR (proveedor = 'Persona natural' AND (nit_proveedor != '' OR match(lower(condicion), $L1581_TXT)))) FROM v_auditoria_delta)")" "0"
+
+echo "== Valores con decimales de SECOP (ADR 0030)"
+# La expresion de las ingestas (db/ingesta_secop.sh, ingesta_procesos_secop.sh, ingesta_fngrd.sh) sobre textos como los publica SECOP.
+check "ADR 0030: '2997526019.11' se lee como 2997526019, '0.4' como 0, '-12.5' como -13, '' y 'No Definido' como 0, un entero queda igual" \
+  "$(ch "SELECT arrayStringConcat(arrayMap(x -> toString(toInt64(round(toDecimal128OrZero(x, 4)))), ['2997526019.11','0.4','-12.5','','No Definido','1500000']), ',')")" "2997526019,0,-13,0,0,1500000"
+check "ADR 0030: ninguna ingesta lee un valor en pesos con toInt64OrZero" "$(grep -hE 'toInt64OrZero\((valor|precio)' "$ROOT"/db/ingesta_*.sh "$ROOT"/db/ingesta/*.sql | wc -l | tr -d ' ')" "0"
+# Contra SECOP: los dos consorcios Unidos UM (valor con decimales) y un contrato que vale $0 de verdad. Corre el control de la ingesta.
+ING=$(ENV_FILE="${ENV_FILE:-$ROOT/.env}" SECOP_SOLO_IDS='CO1.PCCNTR.9949163,CO1.PCCNTR.10107110,CO1.PCCNTR.9964246' "$ROOT/db/ingesta_secop.sh" "$T" 2>&1)
+check "ADR 0030: ningun contrato con valor crudo >= \$1 queda guardado como 0 (control de la ingesta)" "$(grep -c '^OK: 2 contratos con valor crudo >= \$1, 0 guardados como 0$' <<< "$ING")" "1"
+check "ADR 0030: los consorcios con decimales se guardan con su valor (9.067 M y 2.998 M) y el contrato que vale 0 sigue en 0" \
+  "$(ch "SELECT arrayStringConcat(groupArray(concat(id_contrato,'=',toString(valor))),',') FROM (SELECT id_contrato, valor FROM contratos_observados FINAL WHERE id_contrato IN ('CO1.PCCNTR.9949163','CO1.PCCNTR.10107110','CO1.PCCNTR.9964246') ORDER BY id_contrato)")" \
+  "CO1.PCCNTR.10107110=2997526019,CO1.PCCNTR.9949163=9067448840,CO1.PCCNTR.9964246=0"
 
 echo "== resultado: $((n-fail))/$n"
 exit $fail

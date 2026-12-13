@@ -1,5 +1,5 @@
 "use server";
-// Postularse a una convocatoria (ADR 0029): el NIT sale de la entidad del usuario (usuarios_entidad), nunca del formulario.
+// Postularse a una convocatoria (ADR 0037): el NIT sale de la entidad del usuario (usuarios_entidad), nunca del formulario.
 import { q } from "@/lib/ch.ts";
 import { ACCION_ROL } from "@/lib/permisos.ts";
 import { entidadDe, entero, esUsuario, insertar, operador, sha256Archivo, texto, volver } from "@/lib/paneles.ts";

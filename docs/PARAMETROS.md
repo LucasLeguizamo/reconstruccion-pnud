@@ -83,6 +83,25 @@ Evento `ADICION(monto)` o `REDUCCION(monto)` sobre la emergencia:
 | `aprobaciones_reserva` | 2 |
 | `aprobaciones_sobregiro` | 2 (firmas para aceptar un sobregiro sin moverlo ni liberarlo) |
 
+### Concurrencia de la compuerta
+
+Decisión en [ADR 0031](adr/0031-compuerta-en-varias-instancias.md).
+
+La compuerta escribe desde cualquier instancia: funciones de Vercel, varios `next start` o dos despliegues vivos a la vez. Cada clave tiene un turno en ClickHouse (`compuerta_turnos`): una emergencia, `parametros:<e>`, `pqr:<id>` o `pildora:<id>`.
+
+- **Turno con plazo.** El que lo tiene no escribe el libro si le quedan menos del margen.
+- **Defensa en profundidad.** Después de escribir una `ASIGNACION` aceptada, la compuerta relee el rubro. Si quedó por encima del tope, revierte la asignación entera con una `LIBERACION` y un `RECHAZO`, los dos con regla `CONCURRENCIA`. Ninguna regla de gasto cambia.
+- **Turno que no llega en la espera máxima.** Queda un `RECHAZO` `TURNO`. El pedido no se evaluó y se puede reenviar.
+
+Son configuración técnica, no filas de `parametros`: el turno se toma antes de poder leer el libro. Viven en `web/lib/turno.ts` (`TURNO`).
+
+| Parámetro | Valor | Uso |
+|---|---|---|
+| `compuerta_turno_ms` | 30000 | plazo del turno; si la instancia muere, vence solo |
+| `compuerta_turno_margen_ms` | 5000 | con menos plazo que esto, la compuerta no escribe (`TurnoVencido`) |
+| `compuerta_espera_max_ms` | 45000 | espera máxima por el turno antes del `RECHAZO` `TURNO`; mayor que el plazo, para que un turno abandonado no rechace a nadie |
+| `compuerta_reintento_min_ms` / `compuerta_reintento_max_ms` | 25 / 400 | espera entre intentos, exponencial con azar |
+
 ## 3. Factura repetida
 
 | Regla | Nivel | Criterio |
@@ -183,7 +202,7 @@ Score de riesgo 0–100 = suma de señales. Se calcula al **validar** el proveed
 | S7 — Matrícula mercantil no renovada / cancelada | 40 | RUES |
 | S8 — Sanciones SECOP, responsable fiscal o antecedentes disciplinarios | 100 | Croma: `secop/profile`, `contraloria/fiscal-records`, `procuraduria/disciplinary-records` |
 | S9 — Capacidad: lo asignado al proveedor en la emergencia, con la asignación nueva, > 10× su patrimonio (ALERTA) o > 50× (ALTA) | 20 / 40 | RUES vía Croma (`croma_cache`, estados financieros) + libro |
-| S10 — Historial: su peor contrato en SECOP tiene nivel de auditoría ≥ `gate_historial_nivel_min` (ALTO) | 0 (solo segunda firma) | `v_score_contrato` (auditoría del histórico, §21) |
+| S10 — Historial: su peor contrato en SECOP tiene nivel de auditoría ≥ `gate_historial_nivel_min` (ALTO), o algún contrato tiene una regla de `gate_historial_reglas_firma` (A32) | 0 (solo segunda firma) | `v_score_contrato` (auditoría del histórico, §21) |
 
 | Score | Decisión |
 |---|---|
@@ -209,15 +228,16 @@ Score de riesgo 0–100 = suma de señales. Se calcula al **validar** el proveed
 **S10 historial, al asignar** (`historialSecop()` en `web/lib/compuerta.ts`; decisión en [ADR 0026](adr/0026-historial-secop-en-la-compuerta.md)):
 
 - Lee los contratos del proveedor en `v_score_contrato` (última corrida de la auditoría, §21) y toma el de mayor score. Cruce por NIT tal cual, sin dígito de verificación o con él, y por el hash `PN-` que la ingesta guarda para la persona natural (SHA-256 del documento, 16 hex, igual que `db/ingesta_secop.sh`). La cédula usada como NIT (persona natural efectiva, §18 y ADR 0024) cruza por el documento. Ningún texto de S10 lleva NIT, cédula ni nombre: solo el contrato, el nivel, el score y las reglas que suman.
-- Dispara si algún contrato tiene nivel ≥ `gate_historial_nivel_min`. Los cortes de cada nivel en puntos son los de la auditoría (`aud_nivel_*_min`, §21), sin duplicar números; el texto dice el del umbral: «historial: CO1.PCCNTR.10044137 CRITICO 85 (A15, A21, A27); 1 de 1 contrato(s) del proveedor en SECOP con nivel ≥ ALTO (score ≥ 40)».
+- Dispara si algún contrato tiene nivel ≥ `gate_historial_nivel_min` **o** tiene una regla de `gate_historial_reglas_firma` (semilla `A32`), sin importar su nivel ([ADR 0033](adr/0033-a32-pide-segunda-firma-en-s10.md)). A32 suma 20 puntos (`MEDIO`) y con el umbral en `ALTO` una persona natural con un contrato de la crisis de $2.711 M pasaba con una firma; ahora el motivo dice «1 contrato(s) con A32 (CO1.PCCNTR.10065113, valor $2.711.270.601), regla que pide segunda firma sin importar el nivel (gate_historial_reglas_firma)»: contrato, regla y valor, nunca la cédula ni el nombre. Si dispara por nivel, cita el peor contrato; si solo por regla, el de mayor score con la regla. Los cortes de cada nivel en puntos son los de la auditoría (`aud_nivel_*_min`, §21), sin duplicar números; el texto dice el del umbral: «historial: CO1.PCCNTR.10044137 CRITICO 85 (A15, A21, A27); 1 de 1 contrato(s) del proveedor en SECOP con nivel ≥ ALTO (score ≥ 40)».
 - Efecto: el mismo de S9. La asignación exige `aprobaciones_proveedor_alerta` (2) firmas distintas de un `APROBADOR` vigente; sin ellas se rechaza con regla `S10` (`RECHAZO` en el libro con el contrato, el nivel, el score y las reglas en el motivo, y alerta `S10` con el score y el corte). Es una razón para revisar, no una prueba: **nunca rechaza por sí sola ni cambia el estado del proveedor**, y sus 0 puntos no se suman al score de validación.
-- Sin contratos en SECOP o sin ninguno en MEDIO o más, no dispara (A22 ya mira el poco historial en la auditoría). Toda evaluación queda en `proveedor_senales` (`codigo = 'S10'`, `fuente = 'SECOP'`) con `evaluacion_id` = id del pedido. `13_integridad_libro` (I5) exige las firmas a toda `ASIGNACION` con S10 disparada. `db/queries/45_gate_historial.sql` cuenta cuántos contratistas de la crisis la dispararían hoy.
+- Sin contratos en SECOP, o sin ninguno en MEDIO o más ni con una regla de la lista, no dispara (A22 ya mira el poco historial en la auditoría). Toda evaluación queda en `proveedor_senales` (`codigo = 'S10'`, `fuente = 'SECOP'`) con `evaluacion_id` = id del pedido. `13_integridad_libro` (I5) exige las firmas a toda `ASIGNACION` con S10 disparada. `db/queries/45_gate_historial.sql` cuenta cuántos contratistas de la crisis la dispararían hoy: en la corrida `ciclo-1797170960702-dd67-aud`, 19 de 897 (10 por nivel `ALTO` o más y 9 personas naturales solo por A32; antes de ADR 0033 eran 10).
 
 | Parámetro | Valor |
 |---|---|
 | `gate_historial_nivel_min` | `ALTO` (nivel de auditoría desde el que S10 pide segunda firma: `MEDIO`, `ALTO` o `CRITICO`; otro valor hace fallar la compuerta, no se adivina) |
+| `gate_historial_reglas_firma` | `A32` (reglas de auditoría de §21 que piden la segunda firma de S10 sin importar el nivel del contrato; códigos separados por coma; vacío = ninguna. Un código que no tenga la forma `A<n>` hace fallar la compuerta) |
 
-Es una clave de texto: no se edita desde `/parametros` (§16). Bajarla a `MEDIO` endurece el control; subirla a `CRITICO` lo afloja y entra con una versión nueva revisada en el mismo PR que este documento.
+Son claves de texto: no se editan desde `/parametros` (§16, «Claves de texto»). Bajar `gate_historial_nivel_min` a `MEDIO` o sumar una regla a `gate_historial_reglas_firma` endurece el control; subir el nivel a `CRITICO` o quitar una regla de la lista lo afloja y entra con una versión nueva revisada en el mismo PR que este documento.
 
 **Al asignar** (la compuerta, `senalesAsignacion`), S2, S4 y S6 se suman al score con que se validó el proveedor:
 
@@ -538,6 +558,7 @@ Dirección en que cada clave afloja (`*` = cualquier texto; misma tabla en `web/
 | `aud_socio_participacion_min` | sube | menos socios cuentan como vínculo compartido en A16 |
 | `aud_nomina_min_contratos_mes` | sube | hacen falta más contratos en el mes antes de A30 |
 | `aud_smmlv_cop` | sube | más monto en contratación directa antes de A18 |
+| `aud_pn_cuantia_min_cop` | sube | una persona natural puede firmar más monto antes de A32 |
 | `amp_iva_max` | sube | referencia del Acuerdo Marco más alta: más sobreprecio pasa (A14) |
 | `proyeccion_alerta_dias` | baja | menos días de anticipación para avisar que un rubro se agota |
 | `sync_valor_atipico_factor` | sube | un contrato puede valer más veces la mediana de su clase sin alertar |
@@ -567,8 +588,18 @@ Dirección en que cada clave afloja (`*` = cualquier texto; misma tabla en `web/
 | `ciclo_croma_presupuesto` | límite de gasto en Croma por ciclo de auditoría; lo que no entra queda NO_AUDITADO y a la vista, no limpio |
 | `aud_reputacion_croma_presupuesto` | límite de gasto en Croma de la reputación de los contratistas, no un control (con menos, más contratistas quedan NO_AUDITADO, visibles) |
 | `aud_reputacion_cache_ttl_horas` | cada cuánto se vuelve a pagar una consulta de la reputación, no un control |
+| `aud_reputacion_corrida_presupuesto` | límite de gasto en Croma de una corrida nombrada de la reputación, no un control (lo que no entra queda NO_AUDITADO, visible) |
+| `aud_reputacion_historico_top_empresas` | alcance de gasto en Croma de la reputación histórica, no un control (las que quedan fuera siguen NO_AUDITADO, visibles) |
+| `aud_reputacion_historico_croma_presupuesto` | límite de gasto en Croma de la reputación de los contratistas históricos, no un control (con menos, más quedan NO_AUDITADO, visibles) |
 | `aud_regla_ruidosa_pct` | solo marca en `v_tasa_regla` qué reglas no discriminan, no es un control |
 | `aud_nomina_base_meses` | más larga suaviza la línea base de A30, más corta la vuelve sensible a meses atípicos |
+
+**Claves de texto.** No se editan desde `/parametros`; cambian por semilla o migración revisada en el mismo PR que este documento, y quien revisa ese PR mira esta dirección (misma lista en `web/lib/parametros.ts`, `AFLOJA_TEXTO`, y `aflojamientoTexto()` la evalúa):
+
+| Clave de texto | Afloja si | Por qué |
+|---|---|---|
+| `gate_historial_nivel_min` | sube de nivel (MEDIO → ALTO → CRITICO) | menos contratistas con historial en SECOP piden segunda firma al asignarles (S10) |
+| `gate_historial_reglas_firma` | se quita una regla de la lista (o queda vacía) | un contrato con esa regla deja de pedir segunda firma por sí solo; con la lista vacía, una persona natural con un contrato de cuantía atípica (A32, nivel MEDIO) recibe la asignación con una sola firma |
 
 Además, cualquier cambio de `umbral_critico` o `umbral_bloqueo` que los deje **iguales** afloja: desaparece el tramo `CRITICO` y el rubro pasa de `ALERTA` a `BLOQUEADO` sin segunda aprobación.
 
@@ -651,12 +682,15 @@ Valores operativos de demo, implementados en `web/lib/publico/` (PR #12); recali
 | `api_max_filas_consulta` | 5000 | `max_result_rows` de ClickHouse en consultas públicas |
 | `api_max_segundos_consulta` | 10 | `max_execution_time` de ClickHouse; excedido → `503` |
 
-**Persona natural efectiva** (Ley 1581, [ADR 0024](adr/0024-persona-natural-efectiva-ley-1581.md); `v_contratos_std.persona_natural_efectiva`). SECOP marca como jurídica a quien firma con su cédula como NIT. Es persona natural efectiva el proveedor con `persona_natural = 1`, o con un documento que coincide con `pub_pn_documento_patron`, no coincide con `pub_pn_nit_empresa_patron` y cuyo nombre (sin tildes, en minúscula, signos como espacio) no coincide con `pub_pn_razon_social_patron`. Para ella las salidas públicas (`v_score_contrato`, `v_auditoria_delta`, `/api/v1/contratos/auditoria`, `/auditoria`, `/observacion`, el texto de C2) dejan el NIT vacío, el nombre como `Persona natural` y cambian su documento por «el contratista» en el texto del hallazgo. La compuerta en vivo usa la misma función (`pn_efectiva`): `v_proveedores_publico` (`/proveedores`, `/api/v1/emergencias/{id}/proveedores`; buscar por la cédula da 404) y `v_pn_efectiva_documentos`, con la que el motivo del libro, el detalle y el id de las alertas, la línea de auditoría y las PQR públicas cambian documento y nombre por «el contratista». Las tablas internas guardan el dato crudo. Se leen con `parametros_vigentes(emergencia_id = 'historico', …)`; cambian por migración.
+**Persona natural efectiva** (Ley 1581, [ADR 0024](adr/0024-persona-natural-efectiva-ley-1581.md); `v_contratos_std.persona_natural_efectiva`). SECOP marca como jurídica a quien firma con su cédula como NIT. Es persona natural efectiva el proveedor con `persona_natural = 1`, o con un documento que coincide con `pub_pn_documento_patron`, no coincide con `pub_pn_nit_empresa_patron` y cuyo nombre (sin tildes, en minúscula, signos como espacio) no coincide con `pub_pn_razon_social_patron`. Para ella las salidas públicas (`v_score_contrato`, `v_auditoria_delta`, `/api/v1/contratos/auditoria`, `/auditoria`, `/observacion`, el texto de C2) dejan el NIT vacío, el nombre como `Persona natural` y cambian su documento por «el contratista» en el texto del hallazgo. La compuerta en vivo usa la misma función (`pn_efectiva`): `v_proveedores_publico` (`/proveedores`, `/api/v1/emergencias/{id}/proveedores`; buscar por la cédula da 404) y `v_pn_efectiva_documentos`, con la que el motivo del libro, el detalle y el id de las alertas, la línea de auditoría y las PQR públicas cambian documento y nombre por «el contratista». **Entidad que SECOP llama persona natural** ([ADR 0029](adr/0029-entidad-clasificada-como-persona-natural.md)). SECOP marca persona natural a todo proveedor cuyo tipo de documento no es NIT: también a consorcios, uniones temporales, sociedades que firman con otro tipo de documento y a la contraparte de un convenio del Decreto 092. Antes de guardar el proveedor como `PN-<hash>`, la ingesta (`db/ingesta_secop.sh`) llama a `pn_entidad_motivo` (`db/schema.sql`): una sola señal, en este orden, lo saca de la ruta de persona natural y conserva su NIT y su razón social. (1) `GRUPO`: SECOP dice `es_grupo = Si`. (2) `RAZON_SOCIAL`: el nombre trae una forma de sociedad o ESAL (`pub_pn_razon_social_patron`, la misma de arriba). (3) `NIT_SOCIEDAD`: el documento coincide con `pub_pn_nit_sociedad_patron`. (4) `DECRETO_092`: el contrato es de «Decreto 092» (`hist_regimen_esal_justificacion`, §20: la contraparte debe ser una ESAL) y el documento no es una cédula. Con cédula y nombre de persona, un convenio del Decreto 092 sigue siendo persona natural (se oculta; es una rareza que se ve aparte). Quedan en `contratos_observados.tipo_doc_proveedor`, `es_grupo` y `proveedor_entidad_motivo` (sin PII).
+
+Las tablas internas guardan el dato crudo. Se leen con `parametros_vigentes(emergencia_id = 'historico', …)`; cambian por migración.
 
 | Parámetro | Valor |
 |---|---|
 | `pub_pn_documento_patron` | `^[0-9]{6,10}$` (documento solo numérico de 6 a 10 dígitos: cédula, o NIT) |
 | `pub_pn_nit_empresa_patron` | `^[89][0-9]{8,9}$` (NIT de persona jurídica: 9 dígitos que empiezan por 8 o 9, o 10 con el dígito de verificación) |
+| `pub_pn_nit_sociedad_patron` | `^([89][0-9]{9}\|90[0-2][0-9]{6})$` (NIT de sociedad en un documento que SECOP no tipifica como NIT: 10 dígitos que empiezan por 8 o 9, o 9 dígitos 900 a 902; ADR 0029. Un NIT de 9 dígitos 800 a 899 o 903 a 999 puede ser la cédula más el DV de una persona: no basta) |
 | `pub_pn_razon_social_patron` | `(^\| )(s a s\|sas\|s a\|sa\|ltda\|limitada\|sociedad\|cia\|compania\|fundacion\|corporacion\|corp\|asociacion\|consorcio\|union temporal\|ut\|e s p\|esp\|e s e\|ese\|e u\|eu\|cooperativa\|coop\|s en c\|s c a\|sca\|inc\|llc)( \|$)` (sufijo o forma de sociedad en el nombre: con él, un documento con forma de cédula es de una empresa) |
 
 ## 19. Píldoras para la ciudadanía
@@ -774,6 +808,7 @@ Puntaje de auditoría de **cada** contrato de `contratos_observados` (no solo la
 | `A29` | Entidad con procesos sin contrato publicado | `PRINCIPIO` | `APLICA` | **por entidad, no por contrato** (`db/queries/36_publicidad_entidades.sql`, no suma al score de un contrato): de sus procesos de la crisis que esperan contrato y llevan al menos `aud_proceso_sin_contrato_dias` publicados, la fracción sin contrato en SECOP II supera el umbral; muestra la misma tasa antes de la crisis. Ampliación al final de §21 | `aud_publicidad_max_sin_contrato` | `ALTA` | 0 | Ley 1150 art. 13 inc. 2, mod. Ley 2195 art. 53 (publicidad) |
 | `A30` | Urgencia usada para nómina de servicios | `PRINCIPIO` | `CONDICIONADA` | **por entidad, no por contrato** (`db/queries/37_urgencia_nomina_entidades.sql`, no suma al score de un contrato): el mes de la crisis con más contratos de prestación de servicios por urgencia supera el umbral × su promedio mensual previo y tiene al menos `aud_nomina_min_contratos_mes` | `aud_nomina_salto_min` | `MEDIA` | 0 | Ley 80 art. 42 (la urgencia es para conjurar la crisis) |
 | `A31` | Contratista sin identificación | `CONTRATISTA` | `CONDICIONADA` | el `proveedor_id` del contrato de la crisis (`aud_alcance_A31`, ADR 0028) no es un identificador usable: ni un seudónimo `PN-` de persona natural (ADR 0024) ni un NIT o cédula de 5 o más dígitos (con o sin puntos, guion o DV), o son solo ceros: «No Definido», vacío, `000000000`. Sin identificador no se puede cruzar con RUES, sanciones ni historial: nadie puede verificar quién recibió el pago. Indicador, no prueba: el NIT puede estar en el contrato firmado y faltar solo en el dato abierto | 0 | `ALTA` | 30 | Ley 1712 de 2014 (transparencia activa de la contratación); Ley 80 art. 22 y Ley 1150 art. 6 (el contratista debe estar identificado y registrado) |
+| `A32` | Persona natural con contrato de cuantía atípica | `CONTRATISTA` | `CONDICIONADA` | contrato de la crisis (`aud_alcance_A32`, ADR 0029) cuyo contratista es persona natural efectiva (ADR 0024) y cuyo valor es al menos `aud_pn_cuantia_min_cop`. Sus antecedentes en firme (sanciones SECOP, Contraloría, Procuraduría) se consultan por su documento y van a A11 sin publicarlo (ADR 0034); el texto de A32 dice si se consultaron. El texto dice el valor, los SMMLV, las veces la mediana de las personas naturales de la crisis y «razón para revisar: pedir la capacidad técnica y financiera»; nunca el documento ni el nombre. Indicador, no prueba: una persona puede ganar un contrato grande de forma legítima | `aud_pn_cuantia_min_cop` | `ALTA` | 20 | Ley 80 art. 5 y Ley 1150 art. 5 (capacidad del contratista y selección objetiva); CP art. 209 (principios de la función administrativa) |
 
 | Parámetro | Valor |
 |---|---|
@@ -821,13 +856,28 @@ Puntaje de auditoría de **cada** contrato de `contratos_observados` (no solo la
 2. **Antecedentes del representante legal** (21 créditos), con lo que sobre, en el mismo orden: `secop/sanctions-search`, `contraloria/fiscal-records` y `procuraduria/disciplinary-records` sobre su cédula.
 3. **Evaluación** desde la caché (0 créditos). El que no completó la base queda `NO_AUDITADO`, visible; el detalle de S8 dice qué se consultó y qué no.
 
-Cada llamada va a `croma_llamadas` con motivo `reputacion: …`. Ley 1581: cédulas, teléfonos y direcciones solo se comparan por hash; el hallazgo nombra el NIT del otro contratista y el tipo de vínculo, nunca a la persona ni el dato.
+**Persona natural de A32 y corridas nombradas (ADR 0034).** `reputacion --pn` consulta antes que nada las sanciones SECOP, la Contraloría y la Procuraduría (21 créditos) de cada persona natural con contrato de A32, por su documento leído en el momento de SECOP datos abiertos. El resultado va a la tabla interna `pn_antecedentes` (seudónimo `PN-<hash>`, sin documento ni nombre) y alimenta A11. `--motivo reputacion-<nombre>` cuenta el gasto de la corrida sobre su motivo contra `aud_reputacion_corrida_presupuesto`. `--antecedentes procuraduria` limita la fase 2 a la Procuraduría. `--estimar` dice el costo sin llamar a Croma.
+
+Cada llamada va a `croma_llamadas` con motivo `reputacion: …` (o el de la corrida nombrada). Ley 1581: cédulas, teléfonos y direcciones solo se comparan por hash; el hallazgo nombra el NIT del otro contratista y el tipo de vínculo, nunca a la persona ni el dato.
 
 | Parámetro | Valor |
 |---|---|
 | `aud_reputacion_croma_presupuesto` | 5.000 (créditos de Croma para la reputación, sumando todas las corridas con motivo `reputacion`; aparte de `croma_creditos_tope_demo`, que es el tope de la demo en vivo, §11. Autorizado por el usuario el 13-dic-2026 con un saldo de unos 19.400) |
 | `aud_reputacion_cache_ttl_horas` | 168 (siete días: una corrida del ciclo periódico no vuelve a pagar lo consultado esa semana; el TTL de datasets de la skill de Croma) |
+| `aud_reputacion_corrida_presupuesto` | 15.000 (créditos de Croma de una corrida nombrada de la reputación, `reputacion --motivo reputacion-<nombre>`, contados en el ledger sobre ese motivo; ADR 0034. La corrida por defecto, motivo `reputacion: …`, sigue contra `aud_reputacion_croma_presupuesto`. El 13-dic-2026 el usuario autorizó 600 para `reputacion-pn-2026-12` y luego levantó el tope: cubrir todos los contratistas de la crisis aunque se acaben los créditos. 15.000 está por encima del saldo de la cuenta: el freno real es el 402 de Croma, terminal para el proceso) |
 | `aud_socio_participacion_min` | 0.05 (participación desde la que un socio cuenta en A16; el mismo 5 % que define al beneficiario final en la Resolución DIAN 164 de 2021, Ley 2195 de 2022) |
+
+### Ampliación (ADR 0035): reputación de los contratistas históricos
+
+`web/scripts/auditoria.ts historico --presupuesto N [--hilos K] [--evaluar]` revisa a las empresas que solo firmaron antes del sismo o sin fecha (`crisis_estado` `PRE_CRISIS` y `SIN_FECHA`, ningún contrato de la crisis): las `aud_reputacion_historico_top_empresas` mayores por valor histórico, de mayor a menor, con el NIT sin guion ni puntos. Las que ya estaban auditadas o en `croma_cache` cuentan como cubiertas. Personas naturales no (Ley 1581). Ledger con motivo `reputacion-historico-2026-12`. Tope duro `aud_reputacion_historico_croma_presupuesto`, contado sobre el ledger con ese motivo en todas las corridas; cada proceso gasta lo menor entre `--presupuesto` y lo que queda. Antes de cada empresa se reserva su embudo completo (lo que aún pueden gastar las que están en curso cuenta); si no cabe, para ahí y el resto queda `NO_AUDITADO`, visible. También para en el primer 402.
+
+1. **Embudo** por empresa: el de arriba completo, base y antecedentes del representante legal, antes de pasar a la siguiente.
+2. **Evaluación** (`--evaluar`, 0 créditos): las empresas con base pasan por la misma evaluación, con S4, S5 y S6 en «no aplica» (miden la crisis).
+
+| Parámetro | Valor |
+|---|---|
+| `aud_reputacion_historico_top_empresas` | 100 (las 100 empresas históricas de mayor valor; decisión del usuario del 13-dic-2026) |
+| `aud_reputacion_historico_croma_presupuesto` | 10.000 (techo de seguridad en créditos de Croma para los contratistas históricos; decisión del usuario del 13-dic-2026, con un saldo de unos 13.400) |
 
 ### Calibración (ADR 0025): evidencia vencida y reglas ruidosas
 
@@ -842,7 +892,9 @@ Cada llamada va a `croma_llamadas` con motivo `reputacion: …`. Ley 1581: cédu
 | `aud_alcance_A3` | `CRISIS` (cualquier otro valor evalúa todo el universo) |
 | `aud_alcance_A6` | `CRISIS` (idem) |
 | `aud_alcance_A13` | `CRISIS` (idem) |
-| `aud_alcance_A31` | `CRISIS` (idem, ADR 0028: de 17.290 contratos, 34 no traen identificador usable, 1 de ellos de la crisis; los 33 históricos suman $152.327 M y con 30 puntos 33 pasarían a MEDIO o más, uno a ALTO, frente a 5 en MEDIO antes del sismo) |
+| `aud_alcance_A31` | `CRISIS` (idem, ADR 0028: de 17.290 contratos, 34 no traen identificador usable, 1 de ellos de la crisis (con ADR 0029, 4: tres uniones temporales y consorcios que SECOP llamaba persona natural); los 33 históricos suman $152.327 M y con 30 puntos 33 pasarían a MEDIO o más, uno a ALTO, frente a 5 en MEDIO antes del sismo) |
+| `aud_alcance_A32` | `CRISIS` (ADR 0029: 9 de los 985 contratos de la crisis, 0,9 %, y 9 de los 621 contratos con valor de personas naturales, 1,4 % (ADR 0030); la mediana de ellas es $11.326.000. Fuera de la crisis no se mide) |
+| `aud_pn_cuantia_min_cop` | 1.000.000.000 (piso de A32: $1.000 M, 571 SMMLV; sobre él quedan 9 contratos de persona natural, entre $1.001 M y $2.711 M, 7 de ellos en SIN_HALLAZGOS antes de A32; por debajo, el siguiente es de $823 M y los cinco que siguen son arriendos de inmuebles en Pereira, que una persona firma como arrendador) |
 | `aud_regla_ruidosa_pct` | 10 (tasa de acierto, % de todo el universo puntuado, desde la que `v_tasa_regla` marca una regla como ruidosa) |
 
 ### Ampliación (ADR 0016): procesos contra contratos
@@ -856,7 +908,7 @@ A23 y A29 se miden sobre `v_procesos_std` (procesos de SECOP II `p6dx-8zbt` del 
 
 ### Ciclo de auditoría (ADR 0022)
 
-`db/ciclo.sh` corre solo, cada cierto tiempo, las ingestas de datos abiertos, los agentes C1–C5, Croma para los contratistas nuevos y la corrida de auditoría con los parámetros vigentes; cada paso queda en `ciclo_corridas` y lo que cambió, en `v_auditoria_delta`. Croma: solo los contratistas con NIT de la crisis que nunca se auditaron ni tienen perfil en `croma_cache`, de mayor a menor valor, con el embudo `secop/profile` + `rues/entity-by-nit` (sin Procuraduría). No se empieza un contratista cuyo embudo no cabe en lo que queda del presupuesto. Lo que no entra queda `NO_AUDITADO` y se cuenta en el resumen. El tope de cuenta `croma_creditos_tope_demo` (§11) sigue rigiendo encima.
+El ciclo (cron de Vercel `/api/cron/ciclo`, ADR 0032; `db/ciclo.sh` a mano) corre solo, cada cierto tiempo, las ingestas de datos abiertos, los agentes C1–C5, Croma para los contratistas nuevos y la corrida de auditoría con los parámetros vigentes; cada paso queda en `ciclo_corridas` y lo que cambió, en `v_auditoria_delta`. Croma: solo los contratistas con NIT de la crisis que nunca se auditaron ni tienen perfil en `croma_cache`, de mayor a menor valor, con el embudo `secop/profile` + `rues/entity-by-nit` (sin Procuraduría). No se empieza un contratista cuyo embudo no cabe en lo que queda del presupuesto. Lo que no entra queda `NO_AUDITADO` y se cuenta en el resumen. El tope de cuenta `croma_creditos_tope_demo` (§11) sigue rigiendo encima.
 
 | Parámetro | Valor |
 |---|---|
@@ -864,8 +916,13 @@ A23 y A29 se miden sobre `v_procesos_std` (procesos de SECOP II `p6dx-8zbt` del 
 
 | Dato operativo | Valor |
 |---|---|
-| Frecuencia del ciclo | diaria, 11:17 UTC (06:17 en Bogotá), `cron: '17 11 * * *'` en `.github/workflows/ciclo-auditoria.yml`; también se lanza a mano (`workflow_dispatch`). Los datos abiertos de SECOP se actualizan una vez al día: correr más seguido no trae nada nuevo |
-| Tiempo máximo del job | 60 minutos |
+| Frecuencia del ciclo | diaria, en dos entradas de `web/vercel.json`: `fase=ingesta` a las 11:17 UTC (06:17 en Bogotá, `17 11 * * *`) y `fase=auditoria` a las 12:17 UTC (`17 12 * * *`). En el plan Hobby cada una corre en cualquier minuto de su hora: la hora de diferencia mantiene el orden. También se lanza a mano: `GET /api/cron/ciclo?fase=todo` con el Bearer. Los datos abiertos de SECOP se actualizan una vez al día: correr más seguido no trae nada nuevo |
+| Tope de la función (`maxDuration`) | 300 s (máximo del plan Hobby; en Pro se puede subir hasta 800 s) |
+| Margen antes del tope | 45 s: un paso que no empieza antes de 300 − 45 s queda `OMITIDO` y corre en el ciclo siguiente |
+| Ventana del turno | tope + 60 s: un ciclo sin cierre más viejo que eso ya no bloquea (la función murió a mitad) |
+| Horas entre ciclos de la misma fase | 12: una fase que terminó OK hace menos no se repite (`YA_CORRIO`) salvo `forzar=1` |
+| Lote del historial de proveedores | 40 NIT por consulta a rpmr-utcd, que no puede devolver 50.000 filas o más (se truncaría) |
+| Duración medida (13-dic-2026, `next dev`) | `fase=ingesta` 67 s (carril más lento: procesos SECOP, 66–92 s); `fase=auditoria` 22 s; `fase=todo` 123 s. Detalle en ADR 0032 |
 
 ## 22. PQR a la Contraloría desde una anomalía
 
@@ -925,7 +982,7 @@ Las excepciones de antigüedad son especificaciones de paquete y versión exacta
 
 ## 25. Paneles por actor (spec PNUD v2)
 
-Decisión en [ADR 0029](adr/0029-plataforma-por-actor.md). Todo gasto sigue pasando por la compuerta: estos números deciden alertas, pruebas de identidad y sincronización, nunca abren cupo.
+Decisión en [ADR 0037](adr/0037-plataforma-por-actor.md). Todo gasto sigue pasando por la compuerta: estos números deciden alertas, pruebas de identidad y sincronización, nunca abren cupo.
 
 ### Plantilla de rubros R01–R08
 

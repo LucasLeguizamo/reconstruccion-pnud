@@ -1,4 +1,4 @@
-// Panel de contratistas (ADR 0029): solicitud de gasto por rubro → elegir proveedor validado comparando cotizaciones →
+// Panel de contratistas (ADR 0037): solicitud de gasto por rubro → elegir proveedor validado comparando cotizaciones →
 // asignar por la compuerta (bloquea si excede el cupo) → factura electrónica + constancia de recibido → estado.
 import { Suspense } from "react";
 import { io } from "next/cache";

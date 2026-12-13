@@ -1,4 +1,4 @@
-// Hash encadenado del libro y huella diaria (ADR 0029 §8). Función pura: recibe los eventos ya ordenados por (ts, id).
+// Hash encadenado del libro y huella diaria (ADR 0037 §8). Función pura: recibe los eventos ya ordenados por (ts, id).
 // hash_i = SHA-256(hash_{i-1} | JSON canónico del evento). La huella de un día (UTC) es el último hash de ese día:
 // publicada en /transparencia, cualquier reescritura posterior del libro cambia la huella de ese día y de los siguientes.
 import { createHash } from "node:crypto";

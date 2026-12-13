@@ -1,5 +1,5 @@
 "use server";
-// Panel de contratistas (ADR 0029). Crear solicitud (con alerta de compra similar, Caso 2), convertir una solicitud
+// Panel de contratistas (ADR 0037). Crear solicitud (con alerta de compra similar, Caso 2), convertir una solicitud
 // APROBADA en ASIGNACION por la compuerta (bloquea si excede el cupo) y cargar factura + constancia de recibido de SU
 // asignación: el CUFE se valida en la DIAN vía Croma antes de la compuerta (si no existe, se bloquea).
 import { q } from "@/lib/ch.ts";
@@ -123,7 +123,7 @@ export async function cargarSoporte(f: FormData) {
 }
 
 
-// Derecho de respuesta (ADR 0029): el contratista responde un reporte sobre SU asignación sin saber quién reportó.
+// Derecho de respuesta (ADR 0037): el contratista responde un reporte sobre SU asignación sin saber quién reportó.
 export async function responderReporte(f: FormData) {
   const e = texto(f.get("e")), rid = texto(f.get("reporte")), txt = texto(f.get("texto"));
   const u = await operador(ACCION_ROL.responder_reporte, e, `responder el reporte ${rid}`);

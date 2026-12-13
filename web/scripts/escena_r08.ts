@@ -1,4 +1,4 @@
-// Escena de la spec v2 (ADR 0029, PARAMETROS §25): emergencia con rubros R01–R08, sin reserva, lista para la demo
+// Escena de la spec v2 (ADR 0037, PARAMETROS §25): emergencia con rubros R01–R08, sin reserva, lista para la demo
 // de 2 minutos. Como db/escena.sh: cada ADICION, ASIGNACION, FACTURA y RECIBIDO pasa por la compuerta (registrar);
 // solo las fichas (emergencia, rubros, actores, proveedores, catálogo faltante, convocatorias, solicitudes,
 // donaciones y contratos observados sintéticos) se insertan directo. Datos sintéticos, ningún NIT real.

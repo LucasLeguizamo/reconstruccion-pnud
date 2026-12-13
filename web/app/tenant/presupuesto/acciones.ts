@@ -1,5 +1,5 @@
 "use server";
-// Cambio de presupuesto (ADR 0029, PARAMETROS §17 y §25): COORDINADOR + segunda firma de un APROBADOR de OTRA entidad,
+// Cambio de presupuesto (ADR 0037, PARAMETROS §17 y §25): COORDINADOR + segunda firma de un APROBADOR de OTRA entidad,
 // motivo y evidencia obligatorios, y ningún rubro por debajo de lo comprometido. La decisión final es de la compuerta.
 import { registrar, leerEstado, registrarRechazo, type Pedido } from "@/lib/libro.ts";
 import { cliente } from "@/lib/ch.ts";

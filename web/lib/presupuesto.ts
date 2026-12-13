@@ -1,4 +1,4 @@
-// Cambios de presupuesto desde /tenant/presupuesto (ADR 0029, PARAMETROS §25). Puras: arman el pedido de la compuerta
+// Cambios de presupuesto desde /tenant/presupuesto (ADR 0037, PARAMETROS §25). Puras: arman el pedido de la compuerta
 // (adición, reducción, traslado o cambio de %) y calculan la vista previa del impacto con evaluar() + aplicar(), sin
 // escribir nada. La regla de la spec «ningún rubro puede quedar por debajo de lo ya comprometido» se suma a la
 // compuerta: un cambio que dejaría un rubro SOBREGIRADO se rechaza aquí con regla COMPROMETIDO.

@@ -25,15 +25,22 @@ Decisiones difíciles de revertir, con su contexto y las alternativas descartada
 | [0019](0019-indexacion-publica.md) | Vistas públicas indexables con origen explícito, canónicas y exclusión de rutas de operación | Aceptada | 2026-12-12 |
 | [0020](0020-system-one-dos-proveedores.md) | System One con dos proveedores: Jev para juicios cortos y SubQ para contexto largo | Aceptada | 2026-12-13 |
 | [0021](0021-comunidad-open-source.md) | Licencia MIT, contribución, convivencia y comprobaciones públicas sin secretos | Aceptada | 2026-12-12 |
-| [0022](0022-ciclo-de-auditoria-programado.md) | Ciclo de auditoría programado: ingesta, agentes, Croma con presupuesto por ciclo y delta entre corridas | Aceptada | 2026-12-13 |
+| [0022](0022-ciclo-de-auditoria-programado.md) | Ciclo de auditoría programado: ingesta, agentes, Croma con presupuesto por ciclo y delta entre corridas | Aceptada (programación reemplazada por 0032) | 2026-12-13 |
 | [0022](0022-actualizaciones-dependencias.md) | Actualizaciones verificadas, parejas compatibles y límites explícitos del toolchain | Aceptada | 2026-12-13 |
 | [0023](0023-reputacion-de-contratistas-con-croma.md) | Reputación de los contratistas de la crisis con Croma: antecedentes, vínculos y capacidad para todos, por valor y con presupuesto propio | Aceptada | 2026-12-13 |
 | [0024](0024-persona-natural-efectiva-ley-1581.md) | Persona natural efectiva: lo público no muestra la cédula ni el nombre de quien SECOP marca como jurídica (Ley 1581) | Aceptada | 2026-12-13 |
 | [0025](0025-evidencia-vencida-y-reglas-ruidosas.md) | Evidencia vencida (A17, A27, A21) y alcance de las reglas ruidosas (A3, A6, A13), con la tasa de acierto de cada regla | Aceptada | 2026-12-13 |
-| [0026](0026-historial-secop-en-la-compuerta.md) | Señal S10 «historial»: el peor contrato del proveedor en SECOP pide segunda firma antes de asignarle | Aceptada | 2026-12-13 |
-| [0027](0027-instancia-unica-de-la-compuerta.md) | La compuerta escribe desde una sola instancia; el lock distribuido queda como camino de subida | Aceptada | 2026-12-13 |
+| [0026](0026-historial-secop-en-la-compuerta.md) | Señal S10 «historial»: el peor contrato del proveedor en SECOP pide segunda firma antes de asignarle | Aceptada (ampliada por 0033) | 2026-12-13 |
+| [0027](0027-instancia-unica-de-la-compuerta.md) | La compuerta escribe desde una sola instancia; el lock distribuido queda como camino de subida | Reemplazada por 0031 (la instancia única); vigente el test en proceso | 2026-12-13 |
 | [0028](0028-contratista-sin-identificacion-a31.md) | A31 marca al contrato de la crisis cuyo contratista no trae un identificador usable («No Definido»): razón para revisar, 30 puntos, alcance CRISIS | Aceptada (calibración preliminar) | 2026-12-13 |
-| [0029](0029-plataforma-por-actor.md) | Paneles por actor (validador, contratista, proveedor, ciudadano, público) sobre la misma compuerta, entidad por usuario y Croma con respaldo rotulado | Aceptada (demo) | 2026-12-12 |
+| [0029](0029-entidad-clasificada-como-persona-natural.md) | Consorcios, sociedades y convenios del Decreto 092 que SECOP llama persona natural van por la ruta de empresa; A32 marca a la persona natural con contrato de cuantía atípica | Aceptada (calibración preliminar) | 2026-12-13 |
+| [0030](0030-valores-con-decimales-de-secop.md) | La ingesta de SECOP lee los valores con decimales como Decimal128 y los redondea al peso; antes los guardaba como $0 | Aceptada | 2026-12-13 |
+| [0031](0031-compuerta-en-varias-instancias.md) | La compuerta escribe desde varias instancias con un turno en ClickHouse y un reverso compensatorio | Aceptada | 2026-12-13 |
+| [0032](0032-ciclo-de-auditoria-en-vercel-cron.md) | El ciclo de auditoría corre en un cron de Vercel (dos fases, un ciclo a la vez) con el SQL en un solo lugar para bash y TypeScript; reemplaza la programación en GitHub Actions de 0022 | Aceptada | 2026-12-13 |
+| [0033](0033-a32-pide-segunda-firma-en-s10.md) | A32 (persona natural con contrato de cuantía atípica) pide la segunda firma de S10 sin importar el nivel; lista parametrizada `gate_historial_reglas_firma` | Aceptada | 2026-12-13 |
+| [0034](0034-antecedentes-de-persona-natural-a32.md) | Antecedentes de la persona natural de A32 con Croma, sin publicarla (tabla interna pn_antecedentes, A11); corrida nombrada de la reputación con presupuesto propio; NIT con guion | Aceptada | 2026-12-13 |
+| [0035](0035-reputacion-de-contratistas-historicos.md) | Reputación de las 100 empresas contratistas de antes del sismo con Croma: mismo embudo de 0023, tope propio en el ledger y jobs 202 | Aceptada | 2026-12-13 |
+| [0037](0037-plataforma-por-actor.md) | Paneles por actor (validador, contratista, proveedor, ciudadano, público) sobre la misma compuerta, entidad por usuario y Croma con respaldo rotulado | Aceptada (demo) | 2026-12-12 |
 
 ## Cómo agregar una
 

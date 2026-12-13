@@ -1,5 +1,5 @@
 "use server";
-// Donaciones (ADR 0029, PARAMETROS §8 y §25): anunciada → recibida → conciliada. Cada paso es una versión nueva. Solo
+// Donaciones (ADR 0037, PARAMETROS §8 y §25): anunciada → recibida → conciliada. Cada paso es una versión nueva. Solo
 // conciliar suma al total, y lo hace con una ADICION por la compuerta: el actor pasa a VERIFICADO con su compromiso
 // y la compuerta decide (segunda firma sobre adicion_monto_segunda_firma). Si la compuerta rechaza, el actor vuelve a
 // ANUNCIADO con otra versión (append-only).

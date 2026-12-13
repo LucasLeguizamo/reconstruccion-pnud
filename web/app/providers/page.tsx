@@ -1,4 +1,4 @@
-// Panel de proveedores (ADR 0029): convocatorias abiertas por rubro, postularse con objeto y cotización, y ver el estado
+// Panel de proveedores (ADR 0037): convocatorias abiertas por rubro, postularse con objeto y cotización, y ver el estado
 // de validación, las asignaciones y las alertas del propio NIT.
 import { Suspense } from "react";
 import Link from "next/link";

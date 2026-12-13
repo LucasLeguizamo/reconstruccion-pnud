@@ -1,4 +1,4 @@
-// Consultas de Croma de la spec v2 (ADR 0029 §6): DIAN CUFE, antecedentes y OFAC. Solo servidor. Misma caché y tope de
+// Consultas de Croma de la spec v2 (ADR 0037 §6): DIAN CUFE, antecedentes y OFAC. Solo servidor. Misma caché y tope de
 // créditos que la validación de proveedores (consultar()). Sin credencial o si la fuente falla: con CROMA_MOCK=1 responde
 // el mock rotulado; sin CROMA_MOCK falla cerrado (no hay validación a medias).
 import { cliente, q } from "../ch.ts";

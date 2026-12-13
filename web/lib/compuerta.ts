@@ -2,6 +2,8 @@
 // no lee ni escribe nada; la serialización y la persistencia están en libro.ts. Montos en COP enteros, pesos en ppm.
 // Todos los umbrales llegan en `estado.prm` desde la tabla `parametros` (PARAMETROS.md), ninguno vive aquí.
 import { conflictoFunciones } from "./permisos.ts";
+import { reglasFirma } from "./parametros.ts";
+export { reglasFirma };
 
 export const PPM = 1_000_000;
 
@@ -29,6 +31,9 @@ export type Prm = {
   // Señales del proveedor que dependen de la asignación (PARAMETROS §5): S2, S4 y S6 suman al score de la validación.
   s2_puntos: number; s4_puntos: number; s6_puntos: number; s4_multiplo: number; s6_concentracion: number;
   score_alerta_min: number; score_no_validado_min: number;
+  // Reglas de auditoría que piden la segunda firma de S10 sin importar el nivel del contrato (PARAMETROS §5, ADR 0033):
+  // texto con códigos separados por coma (semilla: «A32»). Vacío = ninguna; S10 queda solo por nivel.
+  gate_historial_reglas_firma: string;
   rubro_reserva: string;
 };
 
@@ -59,9 +64,10 @@ export type Proveedor = {
 export const NIVELES_AUDITORIA = ["SIN_HALLAZGOS", "BAJO", "MEDIO", "ALTO", "CRITICO"] as const;
 export type NivelAuditoria = (typeof NIVELES_AUDITORIA)[number];
 export const rangoNivel = (n: string) => NIVELES_AUDITORIA.indexOf(n as NivelAuditoria);
-export type ContratoHistorial = { id_contrato: string; nivel: NivelAuditoria; score: number; reglas: string[]; periodo: string };
-// `contratos`: todos los del proveedor en v_score_contrato. `marcados`: los de nivel MEDIO o más, del mayor score al
-// menor. `persona_natural`: el cruce fue por el hash PN- o por la cédula (ADR 0024): ningún texto lleva documento ni nombre.
+// `valor`: valor del contrato en SECOP (COP enteros; público, no es dato personal). Ausente = no se leyó.
+export type ContratoHistorial = { id_contrato: string; nivel: NivelAuditoria; score: number; reglas: string[]; periodo: string; valor?: number };
+// `contratos`: todos los del proveedor en v_score_contrato. `marcados`: los de nivel MEDIO o más y los que tienen una
+// regla de gate_historial_reglas_firma (ADR 0033), del mayor score al menor. `persona_natural`: el cruce fue por el hash PN- o por la cédula (ADR 0024): ningún texto lleva documento ni nombre.
 export type Historial = {
   contratos: number; marcados: ContratoHistorial[]; persona_natural: boolean; corrida_id: string;
   cortes: Partial<Record<NivelAuditoria, number>>; // aud_nivel_*_min vigentes de la auditoría, para decir el número
@@ -81,6 +87,8 @@ export type SenalCapacidad = {
 export type SenalHistorial = {
   codigo: "S10"; nit: string; evaluada: boolean; disparada: boolean; puntos: 0; nivel: NivelAuditoria | ""; score: number;
   id_contrato: string; reglas: string[]; contratos: number; sobre_umbral: number; umbral: string; corte: number | null;
+  // ADR 0033: reglas de gate_historial_reglas_firma vigentes, las que encontró en el historial y cuántos contratos las tienen.
+  reglas_firma: string[]; reglas_halladas: string[]; por_regla: number;
   valor: string; umbral_txt: string; as_of: null; persona_natural: boolean; resumen: string; detalle: string;
 };
 
@@ -167,7 +175,7 @@ export type Evento = {
   id: string; tipo: string; rubro: string; monto: number; usuario: string; motivo: string;
   regla?: string; tipo_intentado?: string; actor_id?: string; proveedor_nit?: string; asignacion_id?: string; factura_id?: string;
   municipio_dane?: string; item_catalogo?: string; cantidad?: number; pesos?: Record<string, number>; aprobaciones?: string[];
-  detalle?: string; id_secop?: string; // id_secop: contrato SECOP de la asignación, para la sincronización (ADR 0029)
+  detalle?: string; id_secop?: string; // id_secop: contrato SECOP de la asignación, para la sincronización (ADR 0037)
 };
 
 // Alerta explicable que acompaña la decisión (tabla `alertas`): regla, nivel, el número y el umbral.
@@ -243,28 +251,45 @@ export function capacidad(e: Estado, nit: string, monto: number, pat: Patrimonio
 export function historialSecop(e: Estado, nit: string, h: Historial | undefined): SenalHistorial {
   const umbral = e.prm.gate_historial_nivel_min;
   const corte = h?.cortes[umbral as NivelAuditoria] ?? null;
-  const umbral_txt = `nivel ≥ ${umbral}${corte != null ? ` (score ≥ ${corte})` : ""}`;
-  const base = { codigo: "S10" as const, nit, puntos: 0 as const, umbral, corte, umbral_txt, as_of: null, persona_natural: !!h?.persona_natural };
+  const reglas_firma = reglasFirma(e.prm.gate_historial_reglas_firma);
+  const umbral_nivel = `nivel ≥ ${umbral}${corte != null ? ` (score ≥ ${corte})` : ""}`;
+  const umbral_txt = umbral_nivel + (reglas_firma.length ? ` o regla ${reglas_firma.join(", ")}` : "");
+  const base = { codigo: "S10" as const, nit, puntos: 0 as const, umbral, corte, umbral_txt, as_of: null, persona_natural: !!h?.persona_natural, reglas_firma };
   if (!h)
     return { ...base, evaluada: false, disparada: false, nivel: "", score: 0, id_contrato: "", reglas: [], contratos: 0, sobre_umbral: 0,
+      reglas_halladas: [], por_regla: 0,
       valor: "sin dato", resumen: "historial: sin dato", detalle: "Sin dato: no se leyó el histórico de SECOP para este proveedor. S10 no dispara" };
-  const peor = [...h.marcados].sort((a, b) => b.score - a.score || rangoNivel(b.nivel) - rangoNivel(a.nivel))[0];
+  const orden = [...h.marcados].sort((a, b) => b.score - a.score || rangoNivel(b.nivel) - rangoNivel(a.nivel));
   // Un nivel mínimo que no existe cuenta como el más bajo marcado: falla cerrado (más firmas, no menos).
   const min = rangoNivel(umbral) < 0 ? rangoNivel("BAJO") : rangoNivel(umbral);
-  const sobre = h.marcados.filter((c) => rangoNivel(c.nivel) >= min);
+  const porNivel = orden.filter((c) => rangoNivel(c.nivel) >= min);
+  // ADR 0033: una regla de gate_historial_reglas_firma (A32) pide la firma aunque el contrato no llegue al nivel.
+  const porRegla = orden.filter((c) => c.reglas.some((r) => reglas_firma.includes(r)));
+  const sobre = orden.filter((c) => porNivel.includes(c) || porRegla.includes(c));
   const disparada = sobre.length > 0;
+  const reglas_halladas = reglas_firma.filter((r) => porRegla.some((c) => c.reglas.includes(r)));
+  // El contrato que se cita: el peor si el nivel dispara; si solo dispara por regla, el peor de los que tienen la regla.
+  const peor = porNivel[0] ?? porRegla[0] ?? orden[0];
   const quien = h.persona_natural ? "la persona natural (cruce por hash del documento)" : "el proveedor";
   const de = `${h.contratos} contrato(s) de ${quien} en SECOP (corrida ${h.corrida_id || "sin corrida"})`;
   if (!peor)
     return { ...base, evaluada: true, disparada: false, nivel: "", score: 0, id_contrato: "", reglas: [], contratos: h.contratos, sobre_umbral: 0,
+      reglas_halladas: [], por_regla: 0,
       valor: h.contratos ? "sin contratos en MEDIO o más" : "sin contratos en SECOP",
       resumen: `historial: ${h.contratos ? "sin contratos en MEDIO o más" : "sin contratos en SECOP"}`,
-      detalle: `No dispara: ${de}, ninguno en nivel MEDIO o más; umbral ${umbral_txt} (gate_historial_nivel_min)` };
+      detalle: `No dispara: ${de}, ninguno en nivel MEDIO o más${reglas_firma.length ? ` ni con ${reglas_firma.join(", ")}` : ""}; umbral ${umbral_nivel} (gate_historial_nivel_min)` };
   const resumen = `historial: ${peor.id_contrato} ${peor.nivel} ${peor.score}${peor.reglas.length ? ` (${peor.reglas.join(", ")})` : ""}`;
+  // Por regla: contrato, regla y valor; nunca documento ni nombre (ADR 0024).
+  const citado = porRegla[0];
+  const txtRegla = porRegla.length
+    ? `; ${porRegla.length} contrato(s) con ${reglas_halladas.join(", ")} (${citado.id_contrato}${citado.valor != null ? `, valor ${cop(citado.valor)}` : ""}), ` +
+      `regla que pide segunda firma sin importar el nivel (gate_historial_reglas_firma)`
+    : "";
   return { ...base, evaluada: true, disparada, nivel: peor.nivel, score: peor.score, id_contrato: peor.id_contrato, reglas: peor.reglas,
-    contratos: h.contratos, sobre_umbral: sobre.length, valor: `${peor.nivel} ${peor.score} (${peor.id_contrato})`, resumen,
-    detalle: `${disparada ? "Dispara" : "No dispara"}: ${resumen}; ${sobre.length} de ${de} con ${umbral_txt} ` +
-      `(gate_historial_nivel_min). ${disparada ? "Razón para revisar antes de comprometer recursos, no prueba de un incumplimiento" : "Por debajo del umbral"}` };
+    contratos: h.contratos, sobre_umbral: sobre.length, reglas_halladas, por_regla: porRegla.length,
+    valor: `${peor.nivel} ${peor.score} (${peor.id_contrato})`, resumen,
+    detalle: `${disparada ? "Dispara" : "No dispara"}: ${resumen}; ${porNivel.length} de ${de} con ${umbral_nivel} ` +
+      `(gate_historial_nivel_min)${txtRegla}. ${disparada ? "Razón para revisar antes de comprometer recursos, no prueba de un incumplimiento" : "Por debajo del umbral"}` };
 }
 
 export function evaluar(e: Estado, s: Solicitud): Decision {
@@ -377,7 +402,8 @@ function asignar(e: Estado, s: Extract<Solicitud, { tipo: "ASIGNACION" }>): Deci
   if (s10.disparada) alertas.push({ regla: "S10", nivel: "ALERTA", entidad_tipo: "ASIGNACION", entidad_id: s.id, valor: s10.score,
     umbral: s10.corte ?? 0, unidad: "score de auditoría", detalle: `${s.rubro}: ${s10.detalle}. Exige ${e.prm.aprobaciones_proveedor_alerta} firmas distintas`,
     evidencia: JSON.stringify({ fuente: "v_score_contrato", id_contrato: s10.id_contrato, nivel: s10.nivel, score: s10.score, reglas: s10.reglas,
-      sobre_umbral: s10.sobre_umbral, contratos: s10.contratos, gate_historial_nivel_min: s10.umbral }) });
+      sobre_umbral: s10.sobre_umbral, contratos: s10.contratos, gate_historial_nivel_min: s10.umbral,
+      reglas_firma: s10.reglas_halladas, por_regla: s10.por_regla }) });
 
   // Firmas: el usuario cuenta como una; se exige la mayor de las reglas que apliquen (misma lógica que la invariante I5).
   const hay = firmas(s.usuario, s.aprobaciones);
@@ -634,6 +660,33 @@ function aceptarSobregiro(e: Estado, s: Extract<Solicitud, { tipo: "ACEPTAR_SOBR
     eventos: [{ id: s.id, tipo: "SOBREGIRO", rubro: s.rubro, monto: sob, usuario: s.usuario, regla: "ACEPTADO", actor_id: s.actor_id,
       aprobaciones: s.aprobaciones ?? [],
       motivo: `Sobregiro de ${cop(sob)} en ${s.rubro} aceptado (comprometido ${cop(e.comprometido[s.rubro] ?? 0)}, tope ${cop(tope(e, s.rubro))}): ${s.motivo}` }],
+  };
+}
+
+// Defensa en profundidad entre instancias (ADR 0031, PARAMETROS §2 «Concurrencia de la compuerta»). El turno de
+// libro.ts ya excluye; esto cubre lo que el turno no puede: una instancia que escribió con el turno vencido. `e` es el
+// estado releído DESPUÉS de escribir la ASIGNACION `v` (con lectura fuerte: incluye todo lo confirmado antes). Si el
+// rubro quedó por encima del tope, la asignación se revierte entera con eventos nuevos (append-only): LIBERACION regla
+// CONCURRENCIA y RECHAZO CONCURRENCIA, para que el jurado vea lo bloqueado. Cada instancia revierte solo la suya y
+// solo si ve el exceso: la última en confirmar lo ve siempre, así que el tope se recupera; si dos lo ven, se revierten
+// las dos (se pierde una asignación válida, nunca un peso de más). Devuelve null si no hay nada que revertir.
+// No es el sobregiro de una reducción: con el turno, una REDUCCION no puede caer entre evaluar y escribir, y un rubro
+// ya SOBREGIRADO no acepta asignaciones (CUPO).
+export function reversoPorConcurrencia(e: Estado, v: Evento): Decision | null {
+  if (v.tipo !== "ASIGNACION") return null;
+  const t = tope(e, v.rubro);
+  const comp = e.comprometido[v.rubro] ?? 0;
+  if (comp <= t || !(e.asignaciones[v.id]?.monto > 0)) return null;
+  const motivo = `otra escritura comprometió ${v.rubro} al mismo tiempo: tras registrar ${cop(v.monto)} el comprometido quedó en ` +
+    `${cop(comp)} de un tope de ${cop(t)} (+${cop(comp - t)}); la asignación ${v.id} se revierte completa (CONCURRENCIA, ADR 0031)`;
+  const base = { rubro: v.rubro, monto: e.asignaciones[v.id].monto, usuario: v.usuario, motivo, regla: "CONCURRENCIA",
+    asignacion_id: v.id, proveedor_nit: v.proveedor_nit, actor_id: v.actor_id };
+  return {
+    aceptado: false, regla: "CONCURRENCIA", motivo,
+    eventos: [
+      { ...base, id: `${v.id}:reverso`, tipo: "LIBERACION" },
+      { ...base, id: `${v.id}:concurrencia`, tipo: "RECHAZO", tipo_intentado: "ASIGNACION", aprobaciones: v.aprobaciones ?? [] },
+    ],
   };
 }
 

@@ -1,4 +1,4 @@
-// Utilidades de servidor de los paneles por actor (ADR 0029). Solo servidor: lee ClickHouse y la sesión.
+// Utilidades de servidor de los paneles por actor (ADR 0037). Solo servidor: lee ClickHouse y la sesión.
 // Las decisiones sobre plata siguen en la compuerta (libro.ts); aquí solo hay lecturas y el patrón de las acciones.
 import { redirect } from "next/navigation";
 import { q } from "./ch.ts";

@@ -206,7 +206,11 @@ test("en vivo: /proveedores, el libro y las alertas de la compuerta no traen la 
     `SELECT emergencia_id, nit, razon_social FROM proveedores FINAL`)).filter((p) => pareceCedula(p.nit, p.razon_social));
   const libro = await leer<{ emergencia_id: string; nit: string }>(
     `SELECT DISTINCT emergencia_id, proveedor_nit AS nit FROM eventos_libro WHERE proveedor_nit != ''`);
-  const pn = [...crudos, ...libro.filter((x) => pareceCedula(x.nit, "")).map((x) => ({ ...x, razon_social: "" }))];
+  // Un NIT del libro sin nombre solo cuenta como cédula si proveedores no lo da como empresa (p. ej. una unión temporal
+  // con NIT corto, 00012354): si no, el test confunde el NIT de una UT con una cédula.
+  const empresas = new Set((await leer<{ nit: string }>(`SELECT DISTINCT nit FROM proveedores FINAL`)).map((p) => p.nit)
+    .filter((n) => !crudos.some((c) => c.nit === n)));
+  const pn = [...crudos, ...libro.filter((x) => pareceCedula(x.nit, "") && !empresas.has(x.nit)).map((x) => ({ ...x, razon_social: "" }))];
   const em = new Set((await d.emergencias()).map((x) => String(x.id)));
   const fugas = (json: string, docs: typeof pn) => docs.flatMap((p) => [
     ...(new RegExp(`(^|[^\\d])${p.nit}([^\\d]|$)`).test(json) ? [p.nit] : []),

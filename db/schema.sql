@@ -108,6 +108,26 @@ ALTER TABLE eventos_libro MODIFY COLUMN tipo Enum8('ADICION' = 1, 'REDUCCION' = 
     'LIBERACION' = 5, 'FACTURA' = 6, 'RECIBIDO' = 7, 'PAGO' = 8, 'RECHAZO' = 9, 'DESBLOQUEO' = 10, 'SOBREGIRO' = 11, 'RESOLUCION' = 12);
 
 -- -----------------------------------------------------------------------------
+-- compuerta_turnos (ADR 0031): turno por clave (emergencia, PQR, pildora) que excluye entre instancias.
+-- Append-only: pedir y soltar son filas nuevas (PIDE con vencimiento del reloj del servidor, SUELTA); un turno esta
+-- vivo si tiene PIDE sin vencer y ninguna SUELTA. Lo escribe y lee web/lib/turno.ts con insert sincrono y
+-- select_sequential_consistency = 1. TTL en vez de DELETE (insert-mutation-avoid-delete); ORDER BY por la clave que
+-- filtra cada lectura (schema-pk-filter-on-orderby); sin particion (schema-partition-start-without).
+-- -----------------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS compuerta_turnos
+(
+    clave           String,
+    token           String,
+    tipo            Enum8('PIDE' = 1, 'SUELTA' = 2),
+    vence           DateTime64(3, 'UTC'),
+    ts              DateTime64(3, 'UTC') DEFAULT now64(3),
+    instancia       String DEFAULT ''                -- host:pid, para diagnostico
+)
+ENGINE = MergeTree
+ORDER BY (clave, token, ts)
+TTL toDateTime(ts) + INTERVAL 1 DAY;
+
+-- -----------------------------------------------------------------------------
 -- cuadre_rubro + mv_cuadre_rubro
 -- SummingMergeTree por (emergencia_id, rubro): cada insert en el libro aporta
 -- deltas y los merges los suman. El tablero lee UNA fila por rubro, pero siempre
@@ -225,7 +245,7 @@ ORDER BY (usuario_id, emergencia_id, rol, vigente_desde);
 
 -- Migracion compatible para bases ya creadas: agregar un valor al final de un Enum8 solo cambia metadatos
 -- (no reescribe partes) y repetirla es un no-op. Los valores existentes conservan su numero.
--- CONTRATISTA, PROVEEDOR y CONTROL: paneles por actor (ADR 0029); el ciclo programado de ADR 0022 tambien los necesita declarados.
+-- CONTRATISTA, PROVEEDOR y CONTROL: paneles por actor (ADR 0037); el ciclo programado de ADR 0022 tambien los necesita declarados.
 ALTER TABLE roles_asignados MODIFY COLUMN rol Enum8('COORDINADOR' = 1, 'APROBADOR' = 2, 'REVISOR_COMPRAS' = 3, 'RECEPTOR' = 4, 'PAGADOR' = 5, 'SUPERVISOR' = 6, 'COMUNICACIONES' = 7, 'CONTRATISTA' = 8, 'PROVEEDOR' = 9, 'CONTROL' = 10);
 
 -- roles_vigentes(a_fecha): por (usuario, emergencia, rol) la ultima accion con
@@ -367,6 +387,30 @@ ORDER BY (emergencia_id, nit, ts, codigo);
 -- es idempotente. Un solo ALTER con la lista completa: el codigo es clave del ORDER BY y ClickHouse no deja quitarle valores,
 -- asi que un ALTER previo con menos valores fallaria al reaplicar.
 ALTER TABLE proveedor_senales MODIFY COLUMN codigo Enum8('S1' = 1, 'S2' = 2, 'S3' = 3, 'S4' = 4, 'S5' = 5, 'S6' = 6, 'S7' = 7, 'S8' = 8, 'S9' = 9, 'S10' = 10);
+
+-- -----------------------------------------------------------------------------
+-- pn_antecedentes (ADR 0034): antecedentes en firme de la persona natural con un contrato de la crisis de cuantia atipica (A32),
+-- consultados con Croma por su documento (web/scripts/auditoria.ts reputacion --pn). Tabla INTERNA (Ley 1581, ADR 0024): la
+-- llave es el proveedor_id seudonimo de la ingesta (PN-<hash>, o la cedula que SECOP publica como NIT si pn_efectiva la detecta);
+-- no guarda el documento en claro ni el nombre. detalle dice «el contratista», nunca quien es. Alimenta A11 y la cobertura
+-- AUDITADO de v_score_contrato. Append-only (MergeTree): una nueva consulta agrega una fila con otro evaluacion_id; se lee la ultima.
+-- -----------------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS pn_antecedentes
+(
+    proveedor_id     String,                            -- PN-<hash> (o cedula-NIT ya presente en contratos_observados)
+    evaluacion_id    String,
+    con_sanciones    UInt8,                             -- 1 = se consulto secop/sanctions-search
+    con_fiscal       UInt8,                             -- 1 = se consulto contraloria/fiscal-records
+    con_disciplinario UInt8,                            -- 1 = se consulto procuraduria/disciplinary-records
+    antecedentes     UInt8,                             -- cuantos antecedentes en firme encontro
+    fuente           LowCardinality(String) DEFAULT '', -- fuente del primero (SECOP, CONTRALORIA, PROCURADURIA)
+    croma_endpoint   LowCardinality(String) DEFAULT '',
+    detalle          String,                            -- texto legible, sin documento ni nombre
+    motivo           String DEFAULT '',                 -- motivo del ledger de Croma (croma_llamadas)
+    ts               DateTime64(3, 'UTC') DEFAULT now64(3)
+)
+ENGINE = MergeTree
+ORDER BY (proveedor_id, ts);
 
 -- -----------------------------------------------------------------------------
 -- catalogo_items
@@ -685,6 +729,7 @@ FROM values('clave String, valor_num Decimal(18, 6), valor_txt String, unidad St
     ('score_no_validado_min', 60, '', 'puntos', '§5'),
     ('aprobaciones_proveedor_alerta', 2, '', 'firmas', '§5'),
     ('gate_historial_nivel_min', 0, 'ALTO', '', '§5'),
+    ('gate_historial_reglas_firma', 0, 'A32', '', '§5'),
     ('dias_inscripcion_temprana', 30, '', 'dias', '§5'),
     ('monto_max_temprano', 0.10, '', 'ratio', '§5'),
     ('monto_max_tardio', 0.03, '', 'ratio', '§5'),
@@ -1178,6 +1223,11 @@ ALTER TABLE contratos_observados ADD COLUMN IF NOT EXISTS valor_pendiente_ejecuc
 ALTER TABLE contratos_observados ADD COLUMN IF NOT EXISTS duracion String DEFAULT '';
 ALTER TABLE contratos_observados ADD COLUMN IF NOT EXISTS localizacion String DEFAULT '';
 ALTER TABLE contratos_observados ADD COLUMN IF NOT EXISTS ultima_actualizacion Nullable(DateTime64(3, 'UTC'));
+-- Que dijo SECOP del proveedor y por que una entidad no es persona natural (ADR 0029). Ninguna es PII: tipo de documento, si es
+-- grupo (consorcio, union temporal) y la senal que saco al proveedor de la ruta de persona natural.
+ALTER TABLE contratos_observados ADD COLUMN IF NOT EXISTS tipo_doc_proveedor LowCardinality(String) DEFAULT '';
+ALTER TABLE contratos_observados ADD COLUMN IF NOT EXISTS es_grupo UInt8 DEFAULT 0;
+ALTER TABLE contratos_observados ADD COLUMN IF NOT EXISTS proveedor_entidad_motivo LowCardinality(String) DEFAULT '';
 
 -- -----------------------------------------------------------------------------
 -- divipola_departamentos: codigo DANE de departamento y las grafias con que lo escriben SECOP y la TVEC.
@@ -1274,6 +1324,7 @@ FROM values('clave String, valor_num Decimal(18, 6), valor_txt String, unidad St
     ('hist_procesos_croma_presupuesto', 300, '', 'creditos', '§20'),
     ('pub_pn_documento_patron', 0, '^[0-9]{6,10}$', 'regex', '§18'),
     ('pub_pn_nit_empresa_patron', 0, '^[89][0-9]{8,9}$', 'regex', '§18'),
+    ('pub_pn_nit_sociedad_patron', 0, '^([89][0-9]{9}|90[0-2][0-9]{6})$', 'regex', '§18'),
     ('pub_pn_razon_social_patron', 0, '(^| )(s a s|sas|s a|sa|ltda|limitada|sociedad|cia|compania|fundacion|corporacion|corp|asociacion|consorcio|union temporal|ut|e s p|esp|e s e|ese|e u|eu|cooperativa|coop|s en c|s c a|sca|inc|llc)( |$)', 'regex', '§18'))
 WHERE clave NOT IN (SELECT clave FROM parametros WHERE emergencia_id = '*' AND version = 1);
 
@@ -1296,6 +1347,26 @@ WHERE (clave, t) NOT IN (SELECT clave, valor_txt FROM parametros WHERE emergenci
 CREATE OR REPLACE FUNCTION pn_efectiva AS (pn, doc, nombre, p_doc, p_nit, p_razon) ->
     toUInt8(pn = 1 OR (match(doc, p_doc) AND NOT match(doc, p_nit)
                        AND NOT match(trimBoth(replaceRegexpAll(lower(replaceRegexpAll(normalizeUTF8NFD(nombre), '\\p{Mn}', '')), '[^a-z]+', ' ')), p_razon)));
+
+-- -----------------------------------------------------------------------------
+-- pn_entidad_motivo: la ingesta (db/ingesta_secop.sh) la usa ANTES de guardar el proveedor como PN-<hash> (ADR 0029, PARAMETROS §18).
+-- SECOP llama persona natural a todo proveedor cuyo tipo de documento no es NIT, tambien a consorcios, uniones temporales,
+-- sociedades que firman con otro tipo de documento y a la contraparte de un convenio del Decreto 092. Devuelve la senal que prueba
+-- que es una entidad, o '' (queda persona natural). Una sola senal basta; en este orden:
+--   GRUPO          SECOP marca es_grupo = Si (consorcio o union temporal: no es una persona).
+--   RAZON_SOCIAL   el nombre trae una forma de sociedad o ESAL (pub_pn_razon_social_patron, la misma de pn_efectiva).
+--   NIT_SOCIEDAD   el documento es un NIT de sociedad (pub_pn_nit_sociedad_patron): 10 digitos que empiezan por 8 o 9, o 9 digitos
+--                  900-902. Un NIT de 9 digitos 800-899 o 903-999 puede ser la cedula mas el DV de una persona: no basta.
+--   DECRETO_092    convenio del Decreto 092 (hist_regimen_esal_justificacion: contraparte ESAL) con un documento que no es cedula.
+--                  Con cedula y nombre de persona sigue siendo persona natural: se oculta, y es una rareza que se ve aparte.
+-- Los patrones se pasan desde parametros_vigentes(emergencia_id = 'historico'). nombre se normaliza como en pn_efectiva.
+-- -----------------------------------------------------------------------------
+CREATE OR REPLACE FUNCTION pn_entidad_motivo AS (tipodoc, doc, nombre, grupo, tipo_contrato, justificacion, p_razon, p_nit_sociedad, p_esal) ->
+    multiIf(grupo = 1, 'GRUPO',
+            match(trimBoth(replaceRegexpAll(lower(replaceRegexpAll(normalizeUTF8NFD(nombre), '\\p{Mn}', '')), '[^a-z]+', ' ')), p_razon), 'RAZON_SOCIAL',
+            match(replaceRegexpAll(doc, '[^0-9]', ''), p_nit_sociedad), 'NIT_SOCIEDAD',
+            tipodoc NOT IN ('Cédula de Ciudadanía', 'Cédula de Extranjería') AND match(concat(tipo_contrato, ' ', justificacion), p_esal), 'DECRETO_092',
+            '');
 
 -- -----------------------------------------------------------------------------
 -- v_contratos_std: contratos_observados estandarizado, sin tocar la tabla (reglas en docs/HISTORICO.md §2).
@@ -1384,7 +1455,8 @@ SELECT
     multiIf(fecha_firma IS NOT NULL, 'FIRMA', fecha_inicio IS NOT NULL, 'INICIO', 'SIN_FECHA') AS fecha_ref_fuente,
     dateDiff('day', coalesce(fecha_inicio, fecha_firma), fecha_fin) AS plazo_bruto,
     if(plazo_bruto >= 0, plazo_bruto, NULL) AS plazo_dias, dias_adicionados,
-    persona_natural, proveedor_id, nit_std(proveedor_id) AS proveedor_nit_std, -- sin DV: 37 proveedores aparecian con y sin el (ADR 0013)
+    persona_natural, tipo_doc_proveedor, es_grupo, proveedor_entidad_motivo, -- ADR 0029: que dijo SECOP y por que no es PN
+    proveedor_id, nit_std(proveedor_id) AS proveedor_nit_std, -- sin DV: 37 proveedores aparecian con y sin el (ADR 0013)
     -- Persona natural efectiva (Ley 1581, ADR 0024): SECOP marca como juridica a quien firma con su cedula como NIT. Unica
     -- definicion; las vistas publicas ocultan NIT y nombre si es 1. persona_natural no cambia (lo usan las reglas).
     pn_efectiva(persona_natural, proveedor_id, proveedor, p_pn_doc, p_pn_nit, p_pn_razon) AS persona_natural_efectiva,
@@ -2164,7 +2236,7 @@ WITH
     (SELECT valor_num FROM parametros_vigentes(emergencia_id = 'auditoria', a_fecha = now64(3)) WHERE clave = 'aud_nivel_alto_min') AS p_alto,
     (SELECT valor_num FROM parametros_vigentes(emergencia_id = 'auditoria', a_fecha = now64(3)) WHERE clave = 'aud_nivel_medio_min') AS p_medio,
     -- Ley 1581 (ADR 0024): el documento de una persona natural no sale en el texto del hallazgo.
-    ((t, id) -> replaceRegexpAll(replaceRegexpAll(t, concat('(El p|P)roveedor ', id, '\\b'), 'El contratista'), concat('\\b', id, '\\b'), 'el contratista')) AS sin_documento
+    ((t, id) -> replaceRegexpAll(replaceRegexpAll(replaceRegexpAll(t, '(El p|P)roveedor [0-9][0-9.\\-]*', 'El contratista'), concat('(El p|P)roveedor ', id, '\\b'), 'El contratista'), concat('\\b', id, '\\b'), 'el contratista')) AS sin_documento
 SELECT
     c.id_contrato AS id_contrato, c.url AS url, c.entidad_std AS entidad, c.nit_entidad_std AS nit_entidad,
     c.departamento_std_nombre AS departamento, c.proveedor_id AS proveedor_id, c.persona_natural AS persona_natural,
@@ -2187,9 +2259,11 @@ SELECT
        arrayMap(x -> CAST((x.regla, x.tipo_regla, x.aplicacion, x.severidad, x.puntos, x.puntos_ordinario, sin_documento(x.condicion, c.proveedor_id),
                            x.valor_observado, x.umbral, x.unidad, x.fuente), 'Tuple(regla String, tipo_regla String, aplicacion String, severidad String, puntos UInt8, puntos_ordinario UInt8, condicion String, valor_observado Decimal(18, 4), umbral Decimal(18, 4), unidad String, fuente String)'), h.desglose),
        h.desglose) AS desglose,
-    -- AUDITADO: su contratista se verifico con Croma (web/scripts/auditoria.ts). NO_AUDITADO no significa limpio: las reglas de
+    -- AUDITADO: su contratista se verifico con Croma (web/scripts/auditoria.ts): empresa en proveedores 'auditoria', o persona
+    -- natural de A32 con antecedentes consultados (pn_antecedentes, ADR 0034). NO_AUDITADO no significa limpio: las reglas de
     -- contratista (A11, A12, A15-A17, A21, A22, A27, A28) no se evaluaron.
-    if(c.proveedor_id IN (SELECT nit FROM proveedores FINAL WHERE emergencia_id = 'auditoria'), 'AUDITADO', 'NO_AUDITADO') AS cobertura_contratista
+    if(c.proveedor_id IN (SELECT nit FROM proveedores FINAL WHERE emergencia_id = 'auditoria')
+       OR c.proveedor_id IN (SELECT proveedor_id FROM pn_antecedentes), 'AUDITADO', 'NO_AUDITADO') AS cobertura_contratista
 FROM (SELECT v.*, o.ingestado_ts AS ingestado_ts FROM v_contratos_std AS v
       INNER JOIN (SELECT id_contrato, ingestado_ts FROM contratos_observados FINAL) AS o ON o.id_contrato = v.id_contrato) AS c
 LEFT JOIN
@@ -2782,7 +2856,7 @@ WITH
     (SELECT valor_num FROM parametros_vigentes(emergencia_id = 'auditoria', a_fecha = now64(3)) WHERE clave = 'aud_nivel_alto_min') AS p_alto,
     (SELECT valor_num FROM parametros_vigentes(emergencia_id = 'auditoria', a_fecha = now64(3)) WHERE clave = 'aud_nivel_medio_min') AS p_medio,
     (SELECT groupUniqArray(proveedor_id) FROM v_contratos_std WHERE persona_natural_efectiva = 1 AND persona_natural = 0) AS a_pn,
-    ((t, id) -> replaceRegexpAll(replaceRegexpAll(t, concat('(El p|P)roveedor ', id, '\\b'), 'El contratista'), concat('\\b', id, '\\b'), 'el contratista')) AS sin_documento
+    ((t, id) -> replaceRegexpAll(replaceRegexpAll(replaceRegexpAll(t, '(El p|P)roveedor [0-9][0-9.\\-]*', 'El contratista'), concat('(El p|P)roveedor ', id, '\\b'), 'El contratista'), concat('\\b', id, '\\b'), 'el contratista')) AS sin_documento
 SELECT
     c_act AS corrida_actual, ts_act AS ts_actual, c_ant AS corrida_anterior, ts_ant AS ts_anterior,
     d.tipo AS tipo, d.id_contrato AS id_contrato, d.regla AS regla,
@@ -2843,6 +2917,7 @@ FROM values('clave String, valor_num Decimal(18, 6), valor_txt String, unidad St
     ('ciclo_croma_presupuesto', 22, '', 'creditos', '§21'),
     ('aud_reputacion_croma_presupuesto', 5000, '', 'creditos', '§21'),
     ('aud_reputacion_cache_ttl_horas', 168, '', 'horas', '§21'),
+    ('aud_reputacion_corrida_presupuesto', 15000, '', 'creditos', '§21'),
     ('aud_socio_participacion_min', 0.05, '', 'ratio', '§21'),
     ('aud_evidencia_vigencia_meses', 24, '', 'meses', '§21'),
     ('aud_puntos_evidencia_vencida', 0, '', 'puntos', '§21'),
@@ -2864,6 +2939,31 @@ FROM values('clave String, valor_num Decimal(18, 6), valor_txt String, unidad St
     ('aud_severidad_A31', 0, 'ALTA', '', '§21'),
     ('aud_puntos_A31', 30, '', 'puntos', '§21'),
     ('aud_alcance_A31', 0, 'CRISIS', '', '§21'))
+WHERE clave NOT IN (SELECT clave FROM parametros WHERE emergencia_id = '*' AND version = 1);
+
+-- A32, persona natural con contrato de cuantia atipica (ADR 0029, PARAMETROS §21): mismo patron. Solo agrega claves nuevas (version 1).
+INSERT INTO parametros (emergencia_id, clave, valor_num, valor_txt, unidad, version, vigente_desde, usuario, motivo, fuente)
+SELECT '*', clave, valor_num, valor_txt, unidad, 1, toDateTime64('1970-01-01 00:00:01', 3, 'UTC'), 'sistema',
+       'Valor por defecto de docs/PARAMETROS.md', concat('PARAMETROS.md ', seccion)
+FROM values('clave String, valor_num Decimal(18, 6), valor_txt String, unidad String, seccion String',
+    ('aud_nombre_A32', 0, 'Persona natural con contrato de cuantía atípica', '', '§21'),
+    ('aud_base_legal_A32', 0, 'Ley 80 art. 5 y Ley 1150 art. 5 (capacidad del contratista y selección objetiva); CP art. 209 (principios de la función administrativa)', '', '§21'),
+    ('aud_tipo_A32', 0, 'CONTRATISTA', '', '§21'),
+    ('aud_aplicacion_A32', 0, 'CONDICIONADA', '', '§21'),
+    ('aud_severidad_A32', 0, 'ALTA', '', '§21'),
+    ('aud_puntos_A32', 20, '', 'puntos', '§21'),
+    ('aud_pn_cuantia_min_cop', 1000000000, '', 'COP', '§21'),
+    ('aud_alcance_A32', 0, 'CRISIS', '', '§21'))
+WHERE clave NOT IN (SELECT clave FROM parametros WHERE emergencia_id = '*' AND version = 1);
+
+-- Reputacion de los contratistas historicos (ADR 0035, PARAMETROS §21): tope de creditos de Croma (contado sobre el ledger
+-- con el motivo de la corrida) y cuantas empresas historicas, las de mayor valor, se consultan. Mismo patron. Solo agrega claves nuevas (version 1).
+INSERT INTO parametros (emergencia_id, clave, valor_num, valor_txt, unidad, version, vigente_desde, usuario, motivo, fuente)
+SELECT '*', clave, valor_num, valor_txt, unidad, 1, toDateTime64('1970-01-01 00:00:01', 3, 'UTC'), 'sistema',
+       'Valor por defecto de docs/PARAMETROS.md', concat('PARAMETROS.md ', seccion)
+FROM values('clave String, valor_num Decimal(18, 6), valor_txt String, unidad String, seccion String',
+    ('aud_reputacion_historico_croma_presupuesto', 10000, '', 'creditos', '§21'),
+    ('aud_reputacion_historico_top_empresas', 100, '', 'empresas', '§21'))
 WHERE clave NOT IN (SELECT clave FROM parametros WHERE emergencia_id = '*' AND version = 1);
 
 -- -----------------------------------------------------------------------------
@@ -2982,6 +3082,14 @@ FROM values('codigo String, orden UInt8, nombre String, reglas Array(String), fu
      'Solo detecta el identificador ausente («No Definido», vacío, ceros) en los contratos de la crisis (ADR 0028). No verifica que un NIT bien formado exista ni que su dígito de verificación sea correcto, y los 33 contratos históricos sin identificador quedan fuera del puntaje (alcance CRISIS).'))
 WHERE codigo NOT IN (SELECT codigo FROM tipos_irregularidad);
 
+-- ADR 0029: CAPACIDAD suma A32 (persona natural con contrato de cuantia atipica). Version 2 del tipo, sin UPDATE; idempotente.
+INSERT INTO tipos_irregularidad (codigo, orden, nombre, reglas, fuente, estado, motivo, version)
+SELECT 'CAPACIDAD', 5, 'Capacidad frente al patrimonio del registro mercantil', ['A17', 'A27', 'A32', 'S9'],
+       'RUES por Croma (estados financieros de la renovación); SECOP II datos abiertos (A32, cuantía de la persona natural); compuerta al asignar (S9)', 'PARCIAL',
+       'Empresas: solo contratistas verificados con Croma. El patrimonio es el del año fiscal anterior a la renovación: si el balance es viejo, el hallazgo queda como EVIDENCIA_VENCIDA y no suma (ADR 0025). Consorcios y uniones temporales no tienen matrícula. Personas naturales: no se consultan (Ley 1581); A32 solo marca la cuantía atípica de su contrato, no mide su patrimonio (ADR 0029).',
+       2
+WHERE 'A32' NOT IN (SELECT arrayJoin(reglas) FROM tipos_irregularidad FINAL WHERE codigo = 'CAPACIDAD');
+
 -- -----------------------------------------------------------------------------
 -- v_cobertura_regla: cuantos hallazgos deja hoy cada regla del catalogo y sobre que universo, con el grano de la regla.
 --   CONTRATO (A de contrato)  v_tasa_regla de la ultima corrida (periodo TODO), sobre todo el universo puntuado
@@ -3087,8 +3195,8 @@ SETTINGS join_use_nulls = 1;
 -- -----------------------------------------------------------------------------
 -- v_auditoria_destilado: el embudo de la ultima corrida, de lo ingestado a lo que la compuerta frena, con contratos y valor en
 -- COP en total y por periodo (CRISIS, PRE_CRISIS). grupo EMBUDO: cada etapa es un filtro sobre la anterior, salvo la ultima
--- (S10), que no depende de CRITICO: son los contratos con nivel >= gate_historial_nivel_min que la compuerta citaria al
--- asignarle a ese contratista (ADR 0026). grupo SIN_REVISAR: lo que no es limpio ni sucio porque no se reviso (no evaluado,
+-- (S10), que no depende de CRITICO: son los contratos con nivel >= gate_historial_nivel_min, o con una regla de
+-- gate_historial_reglas_firma (A32, ADR 0033), que la compuerta citaria al asignarle a ese contratista (ADR 0026). grupo SIN_REVISAR: lo que no es limpio ni sucio porque no se reviso (no evaluado,
 -- contratista sin verificar con Croma, persona natural sin NIT consultable) o porque la evidencia vencio (ADR 0025).
 -- La etapa 1 lee contratos_observados (antes de estandarizar no hay periodo: sus columnas por periodo son NULL).
 -- Mismas reglas de nivel que v_score_contrato; un gate_historial_nivel_min desconocido cuenta como BAJO (falla cerrado, igual
@@ -3100,6 +3208,8 @@ WITH
     (SELECT valor_txt FROM parametros_vigentes(emergencia_id = '*', a_fecha = now64(3)) WHERE clave = 'gate_historial_nivel_min') AS p_gate,
     ['SIN_HALLAZGOS', 'BAJO', 'MEDIO', 'ALTO', 'CRITICO'] AS orden_nivel,
     if(indexOf(orden_nivel, p_gate) = 0, 2, indexOf(orden_nivel, p_gate)) AS p_rango,
+    arrayFilter(x -> x != '', splitByRegexp('[,; ]+', upper(ifNull((SELECT valor_txt FROM parametros_vigentes(emergencia_id = '*', a_fecha = now64(3))
+        WHERE clave = 'gate_historial_reglas_firma'), '')))) AS p_reglas_firma,
     (SELECT groupUniqArray(id_contrato) FROM hallazgos_contrato WHERE corrida_id = ultima AND aplicacion = 'EVIDENCIA_VENCIDA') AS vencidos
 SELECT orden, clave, etapa, grupo, contratos, valor_cop, contratos_crisis, valor_crisis_cop, contratos_pre, valor_pre_cop, ultima AS corrida_id
 FROM
@@ -3126,8 +3236,9 @@ FROM
             (5, 'MEDIO_O_MAS', 'Nivel MEDIO o más', 'EMBUDO', evaluado = 1 AND indexOf(orden_nivel, nivel) >= 3),
             (6, 'ALTO_O_MAS', 'Nivel ALTO o más', 'EMBUDO', evaluado = 1 AND indexOf(orden_nivel, nivel) >= 4),
             (7, 'CRITICO', 'Nivel CRÍTICO: prioridad de revisión alta', 'EMBUDO', evaluado = 1 AND nivel = 'CRITICO'),
-            (8, 'COMPUERTA_S10', concat('En la compuerta: nivel ', p_gate, ' o más, S10 pide segunda firma al asignar'), 'EMBUDO',
-                evaluado = 1 AND proveedor_id != '' AND indexOf(orden_nivel, nivel) >= p_rango),
+            (8, 'COMPUERTA_S10', concat('En la compuerta: nivel ', p_gate, ' o más',
+                if(empty(p_reglas_firma), '', concat(' o regla ', arrayStringConcat(p_reglas_firma, ', '))), ', S10 pide segunda firma al asignar'), 'EMBUDO',
+                evaluado = 1 AND proveedor_id != '' AND (indexOf(orden_nivel, nivel) >= p_rango OR hasAny(reglas, p_reglas_firma))),
             (10, 'NO_EVALUADO', 'Ingestados después de la corrida: sin evaluar', 'SIN_REVISAR', evaluado = 0),
             (11, 'NO_AUDITADO', 'Contratista sin verificar con Croma (NO_AUDITADO): sus reglas de contratista no se corrieron', 'SIN_REVISAR',
                 cobertura_contratista = 'NO_AUDITADO'),

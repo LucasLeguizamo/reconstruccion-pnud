@@ -1,4 +1,4 @@
-// Sincronización con SECOP (PARAMETROS §25, ADR 0029). Todo aquí es puro: cruza contratos observados (fuera del libro)
+// Sincronización con SECOP (PARAMETROS §25, ADR 0037). Todo aquí es puro: cruza contratos observados (fuera del libro)
 // con las asignaciones del libro por número de contrato SECOP y NIT, y suma los hallazgos que no son de conciliación
 // (valor atípico, antecedentes del proveedor, facturas). Nunca crea eventos en el libro: solo alerta y, si el contrato
 // no está registrado, pone al proveedor en revisión.

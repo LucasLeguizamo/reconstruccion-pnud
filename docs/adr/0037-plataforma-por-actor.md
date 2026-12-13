@@ -1,4 +1,4 @@
-# ADR-0029: Paneles por actor sobre la misma compuerta (spec PNUD v2)
+# ADR-0037: Paneles por actor sobre la misma compuerta (spec PNUD v2)
 
 **Estado**: Aceptada (demo)
 **Fecha**: 2026-12-12

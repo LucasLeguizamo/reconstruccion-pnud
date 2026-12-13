@@ -1,5 +1,5 @@
 "use server";
-// Ciudadanía (ADR 0029 §4–§5, PARAMETROS §25): registro estricto (cédula vigente en la Registraduría y nombre igual al
+// Ciudadanía (ADR 0037 §4–§5, PARAMETROS §25): registro estricto (cédula vigente en la Registraduría y nombre igual al
 // oficial), un registro por dispositivo y pocos por red, CAPTCHA y Ley 1581; OTP por SMS; reportes con evidencia guardada
 // una sola vez, EXIF, lugar y fecha contra el proyecto, edición o IA, conflicto de interés, hora del servidor, radicado y
 // hash encadenado. Nada de esto escribe en el libro.

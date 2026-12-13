@@ -26,14 +26,14 @@ Este documento manda sobre `PLAN.md` donde se contradigan. Los números viven en
 | Pieza | Herramienta | Por qué |
 |---|---|---|
 | Base de datos | **ClickHouse Cloud** (patrocinador) | libro append-only, cuadre por rubro en una vista materializada, alertas en SQL (mediana, MAD, ventanas) sobre SECOP |
-| App + API | **Next.js** (App Router, server actions), TypeScript, `@clickhouse/client` | interfaz y API de dominio; si se aloja en Vercel, separar la compuerta persistente según [AGENTES.md](AGENTES.md) |
+| App + API | **Next.js** (App Router, server actions), TypeScript, `@clickhouse/client` | interfaz y API de dominio; en Vercel, compuerta incluida ([ADR 0031](adr/0031-compuerta-en-varias-instancias.md)) |
 | Agentes | **Eve de Vercel**, integrado con Next.js | raíz de auditoría, especialistas de extracción/comparabilidad y workflows; contratos y fases en [AGENTES.md](AGENTES.md). Implementación pendiente |
 | Compuerta de cupo | cola en memoria por emergencia, **un solo proceso Node** | ClickHouse no tiene transacciones; serializar evita doble asignación. Ver §5 riesgo |
 | IA | **Claude API** (`claude-sonnet-5-5`) con salida estructurada | extraer datos de RUT/cámara de comercio y facturas PDF/XML → JSON; normalizar ítem a catálogo |
 | Evaluación semántica | **Jev de TypeSafe AI**, SDK server-only y modelo fijado al integrar | comparar atributos de líneas con evidencia; piloto en observación y revisión humana. Diseño aceptado, implementación pendiente: [JEV.md](JEV.md) |
 | Similaridad de ítems | ClickHouse (`ngramDistance` / `cosineDistance` sobre embeddings) | no hace falta una vector DB aparte |
 | UI | Tailwind v4 + shadcn con `--base ui-sdk` (UI SDK) + Liquid Glass UI | una sola base de primitivas; controles de vidrio en WebGL2 con fallback CSS; datos en componentes planos, que se leen bien proyectados |
-| Deploy | un servicio Node persistente (Railway/Fly) o local + video de respaldo; web/Eve en Vercel requiere compuerta persistente separada | Vercel serverless rompe la cola en memoria; la durabilidad de Eve no sustituye exclusión por emergencia ni idempotencia contable; ver [AGENTES.md](AGENTES.md) |
+| Deploy | **Vercel** (funciones en `iad1`, junto a ClickHouse us-east-1), o `next start` local + video de respaldo | la compuerta excluye entre instancias con un turno por emergencia en ClickHouse y revierte con eventos nuevos lo que pase el tope ([ADR 0031](adr/0031-compuerta-en-varias-instancias.md)); la durabilidad de Eve no sustituye esa exclusión ni la idempotencia contable |
 | Datos públicos | **Croma API** (`https://api.croma.run`; la cuenta hoy tiene el plan gratuito, 1.500 créditos/mes) | SECOP I+II, proveedores, sanciones y RUES con una sola llave; ver §1.1 |
 | DIAN (CUFE) | **Croma** `dian/electronic-document` (live, 10 cr.) | el reto asumía que había que simularla; Croma ya la expone. Mock solo de respaldo |
 | Respaldo | datos.gov.co (Socrata, `jbjy-vk9h`) para precios; para proveedores, la caché `croma_cache` (sin mocks: §1.1 regla 5) | si se acaban los créditos o cae la red |
@@ -216,7 +216,7 @@ Test de propiedades: secuencias aleatorias de eventos → después de cada uno, 
 | Inscripción abierta | siempre; la tardía con monto máximo menor |
 | Ley 1581 | datos personales (rep. legal, quien recibe) en tabla separada, visibles solo con rol; el tablero público agrega y no muestra personas |
 
-**Riesgo conocido**: la cola en memoria vale para un proceso. La compuerta lo exige: no escribe desde funciones serverless ni desde un worker de cluster ([ADR 0027](adr/0027-instancia-unica-de-la-compuerta.md)). Producción: relectura con consistencia fuerte y reverso compensatorio, o lock distribuido (ClickHouse Keeper o un Postgres pequeño como dueño del cupo). Se dice en el pitch como siguiente paso.
+**Concurrencia entre instancias** ([ADR 0031](adr/0031-compuerta-en-varias-instancias.md), que reemplaza la instancia única de [ADR 0027](adr/0027-instancia-unica-de-la-compuerta.md)): cola en memoria por emergencia dentro de cada instancia y turno con plazo en ClickHouse (`compuerta_turnos`) entre instancias; tras escribir una asignación se relee el rubro con consistencia fuerte y, si pasó el tope, se revierte con `LIBERACION` + `RECHAZO` `CONCURRENCIA` (append-only). Límite: 3 o 4 viajes a ClickHouse por operación; con mucho volumen por emergencia, el dueño del cupo pasa a Postgres o Redis.
 
 ---
 
@@ -230,7 +230,7 @@ Se graba sobre la escena de `db/escena.sh` (ver PLAN §4 para el estado inicial 
 | 10–20 | `/cuadre` de la escena: 6 rubros, `AGUA` en rojo, `SAL` en naranja | "Una plataforma, todos los actores. Ningún peso sale sin pasar la compuerta." | semáforo 80/95/100 % |
 | 20–30 | asignación de 10 M a Albergue con `Albergues Andinos` (sin asignaciones previas: no pide firma por D5): aprobada, la barra sube | "Cupo disponible, proveedor validado: pasa." | invariante 1 |
 | 30–45 | asignación de 30 M a Agua: **BLOQUEADO** en grande; el panel «Lo que el sistema detuvo» marca 1 | "Agua está al 100 %. La compuerta lo detiene y lo deja en el libro." | `CUPO` |
-| 45–55 | asignación de 10 M a Albergue con `ARQHOSP SAS` (NIT 901655627): pide segunda firma, «historial: CO1.PCCNTR.10044137 CRITICO 85 (A15, A21, A27)»; firma `aprob1`; corte a `/auditoria`, tarjeta «Del histórico a la compuerta (S10)»: «10 de 898» | "El historial también cuenta: un contrato crítico en SECOP exige segunda firma. Una razón para revisar, no una prueba." | S10 (ADR 0026) |
+| 45–55 | asignación de 10 M a Albergue con `ARQHOSP SAS` (NIT 901655627): pide segunda firma, «historial: CO1.PCCNTR.10044137 CRITICO 85 (A15, A21, A27)»; firma `aprob1`; corte a `/auditoria`, tarjeta «Del histórico a la compuerta (S10)»: «19 de 897» (10 por nivel ALTO o más, 9 personas naturales solo por A32, ADR 0033) | "El historial también cuenta: un contrato crítico en SECOP exige segunda firma. Una razón para revisar, no una prueba." | S10 (ADR 0026) |
 | 45–60 | recorte de 400 M: topes se recalculan, Reserva absorbe primero, **Salud SOBREGIRADO** con su monto | "Un actor retira 400 millones. Los topes se recalculan al instante; nada se cancela, pero Salud no puede asignar más." | reducción + `SOBREGIRO` |
 | 60–72 | `/factura`: pagar FE-1100 sin recibido → 🔴 I3; cargar otra vez el CUFE de FE-1001 → 🔴 D1; pagar FE-1090, carpas a $1.850.000 con techo $980.000 → 🔴 «+89 %, pago retenido» | "Sin recibido no hay pago. Factura duplicada y sobreprecio, detenidos antes del giro." | I3, D1, sobreprecio |
 | 72–85 | panel de detenidos por regla y monto; consulta ClickHouse en vivo (cuadre a fecha) | "Libro completo en ClickHouse: quién bloqueó qué, y el cuadre a cualquier fecha. Las alertas son SQL sobre datos públicos." | libro append-only |

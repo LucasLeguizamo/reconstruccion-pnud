@@ -2,7 +2,7 @@
 // sesion.ts las usa con los roles que lee de `roles_vigentes` y la cookie que firma.
 import { createHmac, scrypt as scryptCb, timingSafeEqual, type ScryptOptions } from "node:crypto";
 
-// CONTRATISTA, PROVEEDOR y CONTROL: paneles por actor (ADR 0029). CONTROL (Contraloría) solo lee el panel de validadores.
+// CONTRATISTA, PROVEEDOR y CONTROL: paneles por actor (ADR 0037). CONTROL (Contraloría) solo lee el panel de validadores.
 export const ROLES = ["COORDINADOR", "APROBADOR", "REVISOR_COMPRAS", "RECEPTOR", "PAGADOR", "SUPERVISOR", "COMUNICACIONES",
   "CONTRATISTA", "PROVEEDOR", "CONTROL"] as const;
 export type Rol = (typeof ROLES)[number];
@@ -23,7 +23,7 @@ export const ACCION_ROL = {
   pago: "PAGADOR",
   cambiar_parametros: "SUPERVISOR",
   aprobar_pildora: "COMUNICACIONES", // aprobar o rechazar una píldora para la ciudadanía (ADR 0004)
-  // Paneles por actor (ADR 0029, PARAMETROS §17 y §25). La plata sigue pasando por la compuerta.
+  // Paneles por actor (ADR 0037, PARAMETROS §17 y §25). La plata sigue pasando por la compuerta.
   solicitar_gasto: "CONTRATISTA",
   decidir_solicitud: "COORDINADOR",
   asignar_solicitud: "CONTRATISTA", // convierte una solicitud APROBADA en ASIGNACION (la compuerta decide el cupo)

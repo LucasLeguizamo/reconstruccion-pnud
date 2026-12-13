@@ -1,4 +1,4 @@
-// Solicitudes de gasto y cotizaciones (ADR 0029). Puras. Una solicitud no toca el cupo: el validador la aprueba o la
+// Solicitudes de gasto y cotizaciones (ADR 0037). Puras. Una solicitud no toca el cupo: el validador la aprueba o la
 // bloquea con justificación y evidencia, y solo entonces el contratista la convierte en ASIGNACION por la compuerta.
 import { conflictoFunciones } from "./permisos.ts";
 

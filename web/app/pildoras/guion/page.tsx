@@ -1,4 +1,4 @@
-// Guiones de píldora de 45 s (spec v2, ADR 0029). Solo lectura: arma el guion de cada hecho elegible con guion() (pura) y
+// Guiones de píldora de 45 s (spec v2, ADR 0037). Solo lectura: arma el guion de cada hecho elegible con guion() (pura) y
 // lo muestra tramo por tramo para la revisión humana. El render MP4 de 45 s está pendiente; hoy se renderiza la píldora de
 // 8 s de ADR 0004 desde /cuadre.
 // Criterios públicos de selección: (1) bloqueos de la compuerta por regla objetiva, (2) hallazgos ciudadanos confirmados,

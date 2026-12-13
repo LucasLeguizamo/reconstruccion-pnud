@@ -7,13 +7,13 @@ Esta auditoría da un puntaje a **cada** contrato SECOP de la base (17.245, de l
 - Régimen legal: NORMATIVA §7 (PR #32, ADR 0011).
 - Datos: PR #30 (`v_contratos_std`, `v_linea_base_unspsc`, `regimen`).
 
-Todas las cifras salen de la corrida `aud-1797135501516` sobre la base `pnud`, del 12-dic-2026, ya con la recalibración de ADR 0013. Para reproducirlas, correr `db/auditoria/correr.sh pnud` y las consultas `db/queries/30`–`37`.
+Todas las cifras salen de la corrida `aud-1797135501516` sobre la base `pnud`, del 12-dic-2026, ya con la recalibración de ADR 0013. Las de §2 (último párrafo), §3 y §9 son de la corrida `aud-valores-1797180000` (13-dic-2026), después de corregir los valores con decimales de SECOP ([ADR 0030](adr/0030-valores-con-decimales-de-secop.md)). Para reproducirlas, correr `db/auditoria/correr.sh pnud` y las consultas `db/queries/30`–`37`.
 
 Ningún nivel es prueba de un incumplimiento. CRÍTICO quiere decir **prioridad de revisión alta**: los datos públicos justifican mirar ese contrato primero (NORMATIVA §7.8).
 
 ## 1. Método
 
-1. **Reglas A1-A31** (`db/queries/30_auditoria_reglas.sql`). Cada contrato produce una fila por regla que no cumple. Cada fila trae la condición en texto, el valor observado, el umbral, la severidad, los puntos y la fuente (`SECOP_DATOS_ABIERTOS` o `CROMA:<tool>`).
+1. **Reglas A1-A32** (`db/queries/30_auditoria_reglas.sql`). Cada contrato produce una fila por regla que no cumple. Cada fila trae la condición en texto, el valor observado, el umbral, la severidad, los puntos y la fuente (`SECOP_DATOS_ABIERTOS` o `CROMA:<tool>`).
    - `correr.sh` guarda esas filas en `hallazgos_contrato`, que es append-only.
    - `v_score_contrato` lee la última corrida.
    - El score es la suma de puntos, con un tope de 100. El desglose suma exacto, y `verificar.sh` lo comprueba.
@@ -59,6 +59,8 @@ De los 1.082 contratos de urgencia firmados desde el 10 de agosto, 712 se firmar
 
 **Niveles (todos los contratos).** Hay 2 CRÍTICO, 1 ALTO, 28 MEDIO, 6.758 BAJO y 10.456 SIN_HALLAZGOS. En la crisis la distribución es: 2 CRÍTICO, 1 ALTO, 7 MEDIO, 572 BAJO y 359 SIN_HALLAZGOS.
 
+**Con los valores con decimales corregidos (ADR 0030, corrida `aud-valores-1797180000`, misma caché de Croma, 0 créditos).** De los 985 contratos de la crisis: 4 CRÍTICO, 9 ALTO, 48 MEDIO, 595 BAJO y 329 SIN_HALLAZGOS (antes 4, 11, 44, 613 y 313). Los dos consorcios `Unidos UM` ($12.065 M) dejan de ser ALTO porque A13 («valor $0») ya no los marca. En todo el universo: 4 CRÍTICO, 9 ALTO, 56 MEDIO, 973 BAJO y 16.251 SIN_HALLAZGOS.
+
 **Con A15 y A22 de datos abiertos (ADR 0015, corrida `aud-1797137335196`).** En la crisis quedan 2 CRÍTICO, 1 ALTO, 11 MEDIO, 627 BAJO y 344 SIN_HALLAZGOS, de 985 contratos. Hay cuatro MEDIO más que en la corrida anterior:
 
 - Innpacta: A15 más A19.
@@ -73,22 +75,22 @@ El universo de cada regla son los contratos de su período. Las reglas que usan 
 | Regla | Tipo | No cumplen (todos) | En la crisis | En la crisis que suman |
 |---|---|---:|---:|---:|
 | A1 adición > 50 % | PROCEDIMIENTO_LEY80 | 4 (de 211 con modificaciones leídas) | 4 | 2 (urgencia ordinaria) |
-| A2 facturado/pagado > valor | PRINCIPIO | 50 | 1 | 1 |
+| A2 facturado/pagado > valor | PRINCIPIO | 2 (antes 50: el valor con decimales se leía como $0) | 0 | 0 |
 | A3 plazo > 180 días | PROCEDIMIENTO_LEY80 | 1.776 | 7 | 1 |
 | A4 termina después de la vigencia del desastre (indicador) | PRINCIPIO | 3 | 3 | 3 |
 | A5 rubro OTRO en obra, suministro o compraventa (informativa) | PRINCIPIO | 1.337 | 52 | 0 |
 | A6 objeto sin mención de emergencia | PRINCIPIO | 4.003 | 119 | 25 (94 son el mismo hecho que A19) |
-| A7 fraccionamiento (C1) | PROCEDIMIENTO_LEY80 | 59 | 0 | 0 |
-| A8 concentración (C2) | CONTRATISTA | 91 | 5 | 5 |
-| A9 monto > máx(15 × mediana, p99) | PRINCIPIO | 41 | 22 | 22 |
-| A10 monto > p95 | PRINCIPIO | 217 | 20 | 20 |
+| A7 fraccionamiento (C1) | PROCEDIMIENTO_LEY80 | 73 | 0 | 0 |
+| A8 concentración (C2) | CONTRATISTA | 91 | 6 | 6 |
+| A9 monto > máx(15 × mediana, p99) | PRINCIPIO | 43 | 22 | 22 |
+| A10 monto > p95 | PRINCIPIO | 223 | 20 | 20 |
 | A11 sanción en firme | CONTRATISTA | 0 | 0 | 0 |
 | A12 matrícula < 90 días | CONTRATISTA | 0 | 0 | 0 |
-| A13 calidad del dato | CALIDAD_DATO | 1.888 | 38 | 38 |
-| A15 experiencia (> 10 × su mayor contrato previo; Croma o datos abiertos, ADR 0015) | CONTRATISTA | 19 | 19 | 19 (3 de Croma, 16 de datos abiertos) |
+| A13 calidad del dato (solo la crisis, ADR 0025) | CALIDAD_DATO | 8 (antes 40) | 8 | 8 |
+| A15 experiencia (> 10 × su mayor contrato previo; Croma o datos abiertos, ADR 0015) | CONTRATISTA | 26 | 26 | 26 |
 | A16 representante compartido (indicador) | CONTRATISTA | 1 | 1 | 1 |
 | A17 capacidad (> 10 × patrimonio) | CONTRATISTA | 2 | 2 | 2 |
-| A18 contratación directa > 1.000 SMMLV | PROCEDIMIENTO_LEY80 | 770 | 49 | 0 |
+| A18 contratación directa > 1.000 SMMLV | PROCEDIMIENTO_LEY80 | 852 | 52 | 0 |
 | A19 conexidad no documentada en el objeto (solo DL 1420, indicador) | PRINCIPIO | 486 | 486 | 486 (5 puntos) |
 | A22 sin historial en SECOP (< 1 año; Croma o datos abiertos, ADR 0015) | CONTRATISTA | 79 | 79 | 79 (5 de Croma, 74 de datos abiertos) |
 | A27 capacidad grave (> 50 × patrimonio) | CONTRATISTA | 3 | 3 | 3 |
@@ -96,7 +98,8 @@ El universo de cada regla son los contratos de su período. Las reglas que usan 
 | A29 publicidad por entidad: procesos sin contrato publicado (`db/queries/36`, ADR 0016) | PRINCIPIO | 2 de 9 entidades (FNGRD 99,7 %, Fiduprevisora 100 %) | — | — |
 | A23 proceso sin contrato publicado, por proceso (`db/queries/43`, ADR 0016) | PRINCIPIO | 378 procesos, $1,25 billones de precio base | — | — |
 | A30 urgencia usada para nómina de servicios, por entidad (`db/queries/37`) | PRINCIPIO | 2 entidades | — | — |
-| A31 contratista sin identificación («No Definido», vacío o ceros; solo la crisis, ADR 0028) | CONTRATISTA | 1 | 1 | 1 (30 puntos) |
+| A31 contratista sin identificación («No Definido», vacío o ceros; solo la crisis, ADR 0028) | CONTRATISTA | 4 (1 de ADR 0028 y 3 consorcios y uniones temporales que ADR 0029 saca de persona natural) | 4 | 4 (30 puntos) |
+| A32 persona natural con contrato de cuantía atípica (piso `aud_pn_cuantia_min_cop` $1.000 M; solo la crisis, ADR 0029) | CONTRATISTA | 9 | 9 | 9 (20 puntos) |
 
 **A14, precio unitario, por línea de compra (ADR 0015, `db/queries/41`, tabla `hallazgos_precio`).** De las 87 órdenes de la TVEC desde el 10 de agosto, 15 líneas nombran un producto del Acuerdo Marco de Ayudas Humanitarias 2026 y 11 se pueden evaluar (las otras no tienen departamento). Tres superan el umbral de retención, y las tres son café:
 
@@ -190,7 +193,7 @@ Otros casos reales:
 - **RUES.** El año de los estados financieros es el de la renovación y reporta el año fiscal anterior. Uniones temporales y consorcios no tienen matrícula (Ley 80 art. 7).
 - **Supuestos de puntos.** Los puntos son una calibración preliminar (PARAMETROS §21). Los umbrales de contratista se calibraron con 15 casos.
 - **A29 y A23 miden procesos contra contratos** (ADR 0016). Las transferencias se cuentan aparte, y un proceso con menos de 30 días publicado no cuenta. Las entidades territoriales del SNGRD, la UNGRD y el Fondo Milagro cumplen. El precio base del FNGRD trae valores absurdos, así que las sumas sirven para ordenar.
-- **Ciclo programado** (ADR 0022). La auditoría se repite sola una vez al día (`db/ciclo.sh`, `.github/workflows/ciclo-auditoria.yml`). Cada ciclo verifica con Croma a los contratistas nuevos de mayor valor hasta `ciclo_croma_presupuesto`. El resto sigue `NO_AUDITADO`, y `/auditoria` muestra qué cambió desde la corrida anterior. Las cifras de este documento son de la corrida del 13 de diciembre de 2026: las corridas siguientes pueden moverlas.
+- **Ciclo programado** (ADR 0022). La auditoría se repite sola una vez al día (cron de Vercel `/api/cron/ciclo`, ADR 0032; `db/ciclo.sh` a mano). Cada ciclo verifica con Croma a los contratistas nuevos de mayor valor hasta `ciclo_croma_presupuesto`. El resto sigue `NO_AUDITADO`, y `/auditoria` muestra qué cambió desde la corrida anterior. Las cifras de este documento son de la corrida del 13 de diciembre de 2026: las corridas siguientes pueden moverlas.
 
 ## 8. Gasto de Croma
 
@@ -225,24 +228,24 @@ El grupo **SIN_REVISAR** separa lo que no está limpio ni sucio, sino sin revisa
 - `NO_AUDITADO`: contratista sin verificar con Croma. Sus reglas de contratista no se corrieron. `NO_AUDITADO_PN` es la parte de personas naturales, que no tienen NIT consultable.
 - `EVIDENCIA_VENCIDA`: el hallazgo sigue visible, pero no suma (ADR 0025).
 
-Corrida `aud-1797155357179` (13-dic-2026), base `pnud`:
+Corrida `aud-valores-1797180000` (13-dic-2026), base `pnud`:
 
 | Etapa | Contratos | Valor | Crisis | Valor crisis | Antes del sismo | Valor antes |
 |---|---:|---:|---:|---:|---:|---:|
-| Ingestados de SECOP II | 17.290 | $13,68 billones | — | — | — | — |
-| Estandarizados (`v_contratos_std`) | 17.290 | $13,68 billones | 985 | $381.951 M | 14.453 | $9,62 billones |
-| Evaluados en la última corrida | 17.290 | $13,68 billones | 985 | $381.951 M | 14.453 | $9,62 billones |
-| Con al menos un hallazgo que suma | 1.075 | $2,63 billones | 658 | $236.711 M | 394 | $2,35 billones |
-| MEDIO o más | 54 | $96.453 M | 46 | $95.891 M | 5 | $328 M |
+| Ingestados de SECOP II | 17.293 | $14,64 billones | — | — | — | — |
+| Estandarizados (`v_contratos_std`) | 17.293 | $14,64 billones | 985 | $410.314 M | 14.453 | $10,44 billones |
+| Evaluados en la última corrida | 17.293 | $14,64 billones | 985 | $410.314 M | 14.453 | $10,44 billones |
+| Con al menos un hallazgo que suma | 1.042 | $2,99 billones | 656 | $302.049 M | 367 | $2,64 billones |
+| MEDIO o más | 69 | $153.543 M | 61 | $152.981 M | 5 | $328 M |
 | ALTO o más | 13 | $25.375 M | 13 | $25.375 M | 0 | $0 |
 | CRÍTICO | 4 | $13.765 M | 4 | $13.765 M | 0 | $0 |
 | En la compuerta: S10 (nivel ALTO o más) | 13 | $25.375 M | 13 | $25.375 M | 0 | $0 |
-| *Sin revisar:* contratista sin verificar | 16.854 | $13,32 billones | 646 | $74.915 M | 14.366 | $9,57 billones |
-| *Sin revisar:* de ellos, persona natural | 11.617 | $1,56 billones | 620 | $73.115 M | 9.581 | $1,09 billones |
+| *Sin revisar:* contratista sin verificar | 16.857 | $14,28 billones | 646 | $101.298 M | 14.366 | $10,39 billones |
+| *Sin revisar:* de ellos, persona natural | 11.443 | $0,83 billones | 607 | $37.380 M | 9.435 | $0,70 billones |
 | *Sin revisar:* con evidencia vencida | 2 | $112 M | 2 | $112 M | 0 | $0 |
 | *Sin revisar:* sin evaluar | 0 | $0 | 0 | $0 | 0 | $0 |
 
-En la crisis, 339 de 985 contratos tienen al contratista verificado. De los 646 sin verificar, 620 son de personas naturales. Las corridas siguientes mueven estas cifras: la página siempre lee la última.
+En la crisis, 339 de 985 contratos tienen al contratista verificado. De los 646 sin verificar, 607 son de personas naturales. Las corridas siguientes mueven estas cifras: la página siempre lee la última.
 
 ### 9.2 Cobertura por tipo de irregularidad (`tipos_irregularidad`)
 
@@ -269,7 +272,7 @@ Una regla `PENDIENTE` sale sin cifra (NULL), no en 0: no se evaluó.
 | Sobreprecio / precio unitario frente al Gobierno | A14, SOBREPRECIO | PARCIAL | A14: 3 de 11 líneas | Los contratos de SECOP no traen ítems. No hay lista oficial de precios ni APU para la obra del sismo |
 | Monto atípico | A9, A10, C4 | COBERTURA | 913 contratos | Compara totales, no precios unitarios |
 | Falta de experiencia | A15, A22, S3, S4 | PARCIAL | 103 contratos | Compara montos, no el objeto. Solo personas jurídicas de la crisis |
-| Capacidad frente al patrimonio (RUES) | A17, A27, S9 | PARCIAL | 33 contratos (2 vencidos) | Solo contratistas verificados. Balance del año anterior a la renovación |
+| Capacidad frente al patrimonio (RUES) | A17, A27, A32, S9 | PARCIAL | 42 contratos (2 vencidos) | Empresas: solo contratistas verificados con Croma. Balance del año anterior a la renovación. Personas naturales: no se consultan (Ley 1581); A32 solo marca la cuantía atípica de su contrato (ADR 0029) |
 | Sanciones, antecedentes e investigaciones | A11, A20, S8 | PARCIAL | 0 en firme | A20 sin fuente. No se cuenta el incumplimiento reiterado (Ley 1474 art. 90) |
 | Cartelización, vínculos y accionistas | A16, S5 | PARCIAL | 6 contratos | Socios solo de vigiladas por Supersociedades. El RUB no es consultable. No se comparan los oferentes de un proceso |
 | Matrícula y existencia | A12, A21, S1, S7 | PARCIAL | 22 contratos | Solo verificados. S7 marca a entidades sin matrícula (falso positivo) |
@@ -281,7 +284,7 @@ Una regla `PENDIENTE` sale sin cifra (NULL), no en 0: no se evaluó.
 | Adiciones y modificaciones | A1, A2, A25, C5 | PARCIAL | 56 contratos | Modificaciones leídas para una parte (cota inferior). A25 sin fuente |
 | Pagos y procesos sin contrato (FNGRD) | A23, A29 | PARCIAL | A23: 378 de 1.094 procesos. A29: 2 de 9 entidades | El contrato puede estar como documento del proceso. La plata del FNGRD va por transferencias (ADR 0018) |
 | Contrato sin fecha o valor | A13 | COBERTURA | 40 contratos | — |
-| Contratista no identificable | A31 | PARCIAL | 1 contrato ($1.800 M) | Solo el identificador ausente en la crisis. No verifica que un NIT bien formado exista ni su DV. Los 33 históricos sin identificador no puntúan (alcance CRISIS, ADR 0028) |
+| Contratista no identificable | A31 | PARCIAL | 4 contratos (uno de $1.800 M y tres uniones temporales y consorcios, $19.670 M, $9.067 M y $2.998 M; los dos últimos venían como $0 por el decimal, ADR 0030) | Solo el identificador ausente en la crisis. No verifica que un NIT bien formado exista ni su DV. Los 33 históricos sin identificador no puntúan (alcance CRISIS, ADR 0028) |
 | Factura o contrato duplicado | D1-D4, C3 | PARCIAL | C3: 33 contratos | Las facturas de los contratos de SECOP no son públicas |
 | Gasto duplicado entre actores | D6 | PARCIAL | 0 | Solo los actores que registran en la compuerta |
 | Pago sin entrega comprobada | CONSTANCIA | PARCIAL | 1 rechazo | No hay fuente pública de la entrega en SECOP |
