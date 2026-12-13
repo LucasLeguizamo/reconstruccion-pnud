@@ -12,6 +12,8 @@ Que se lee del md (solo esto, el resto del documento es prosa):
     y no estan sembradas: no se leen.
   - §1 (tabla «Codigo | Rubro | % del presupuesto»): produce peso_inicial_<CODIGO> = porcentaje / 100.
   - §12 (tabla «Convencion | Valor»): solo `rubro_reserva` (texto).
+  - §21 (tabla «Regla | Tipo | Aplicacion | Condicion | Umbral | Severidad | Puntos | Fuente legal»): por cada regla `A<n>`
+    produce aud_tipo_A<n>, aud_aplicacion_A<n>, aud_severidad_A<n> (texto entre `comillas`) y aud_puntos_A<n> (numero).
 
 Normalizacion minima del valor (lo demas se compara tal cual):
   - se descarta todo lo que sigue al primer numero/booleano («20.000.000 (≈ USD ...)» -> 20000000;
@@ -88,6 +90,13 @@ def leer_md(md):
                 cod = re.findall(r"`([A-Z]+)`", f[0])
                 if cod:
                     out[f"peso_inicial_{cod[0]}"] = f[2]
+        elif e == ["regla", "tipo", "aplicacion", "condicion", "umbral", "severidad", "puntos", "fuente legal"]:
+            # §21 criterios de auditoria: una fila por regla A<n> -> aud_tipo_, aud_aplicacion_, aud_severidad_ (texto) y aud_puntos_.
+            for f in filas:
+                cod = re.findall(r"`(A\d+)`", f[0])
+                if cod:
+                    out[f"aud_tipo_{cod[0]}"], out[f"aud_aplicacion_{cod[0]}"] = f[1], f[2]
+                    out[f"aud_severidad_{cod[0]}"], out[f"aud_puntos_{cod[0]}"] = f[5], f[6]
         elif e[:2] == ["convencion", "valor"]:
             for f in filas:
                 if f[0] == "`rubro_reserva`":

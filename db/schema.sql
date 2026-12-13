@@ -1259,3 +1259,293 @@ FROM values('clave String, v Decimal(18, 6), unidad String, motivo String',
     ('oc_concentracion', 0.70, 'ratio', 'ADR 0009: con 0.30 alertaba el 76,6 por ciento de las entidades-ano pre-crisis'),
     ('oc_monto_multiplo', 15, 'veces', 'ADR 0009: con 5 alertaba el 12,9 por ciento de los contratos pre-crisis'))
 WHERE (clave, v) NOT IN (SELECT clave, valor_num FROM parametros WHERE emergencia_id = '*');
+
+-- =============================================================================
+-- Auditoria historica de la crisis (docs/AUDITORIA_CRISIS.md, PARAMETROS §21, ADR 0010). Solo agrega objetos al final.
+-- =============================================================================
+
+-- -----------------------------------------------------------------------------
+-- contratos_modificaciones  (OBSERVACION EXTERNA, como contratos_observados)
+-- Adiciones, prorrogas y otras modificaciones de contratos de SECOP II leidas con Croma
+-- (secop/modifications-search, 1 credito por pagina de 100). Fuera del libro: no mueve cupo.
+-- ReplacingMergeTree(ingestado_ts): releer la misma modificacion no duplica (insert-mutation-avoid-update).
+-- Una fila con id_modificacion = '' y tipo 'SIN_MODIFICACIONES' marca un contrato consultado uno a uno que no
+-- tiene modificaciones: asi la regla A1 distingue "cumple" de "no evaluado".
+-- Adicion estimada = max(valor reportado, valor publicado) - min(valor reportado): cota inferior.
+-- ORDER BY (id_contrato, id_modificacion): la regla agrega por contrato (schema-pk-filter-on-orderby).
+-- -----------------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS contratos_modificaciones
+(
+    id_contrato      String,                            -- CO1.PCCNTR..., sin el prefijo secop_ii:
+    id_modificacion  String,                            -- CO1.CTRMOD..., '' = consultado sin modificaciones
+    tipo             String DEFAULT '',                 -- texto de SECOP (kind)
+    descripcion      String DEFAULT '',                 -- objeto del contrato segun SECOP
+    valor_reportado  Int64 DEFAULT 0,                   -- added_value de Croma: en SECOP II es el VALOR DEL CONTRATO tras la
+                                                        -- modificacion, no el delta (verificado: coincide con el valor publicado)
+    dias_agregados   Int32 DEFAULT 0,
+    fecha_registro   Nullable(Date),
+    consulta         String DEFAULT '',                 -- busqueda de Croma que la trajo (request_hash en croma_cache)
+    fuente           LowCardinality(String) DEFAULT 'CROMA_SECOP_MODIFICACIONES',
+    ingestado_ts     DateTime64(3, 'UTC') DEFAULT now64(3)
+)
+ENGINE = ReplacingMergeTree(ingestado_ts)
+ORDER BY (id_contrato, id_modificacion);
+
+-- -----------------------------------------------------------------------------
+-- ciiu_rubro: division CIIU Rev. 4 A.C. (2 digitos) a rubros de respuesta compatibles, para la senal S2
+-- (PARAMETROS §5) en la auditoria de proveedores. Una division puede servir a varios rubros (comercio, asistencia social).
+-- Mapa de DISENO, corregible sin UPDATE: ReplacingMergeTree(version).
+-- -----------------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS ciiu_rubro
+(
+    division   String,
+    rubro      LowCardinality(String),
+    nombre     String,
+    version    UInt64
+)
+ENGINE = ReplacingMergeTree(version)
+ORDER BY (division, rubro);
+
+INSERT INTO ciiu_rubro (division, rubro, nombre, version)
+SELECT division, rubro, nombre, 1
+FROM values('division String, rubro String, nombre String',
+    ('10', 'ALI', 'Elaboracion de productos alimenticios'), ('11', 'ALI', 'Elaboracion de bebidas'), ('56', 'ALI', 'Expendio de comidas'),
+    ('36', 'AGUA', 'Captacion y suministro de agua'), ('37', 'AGUA', 'Evacuacion de aguas residuales'), ('38', 'AGUA', 'Recoleccion de desechos'), ('39', 'AGUA', 'Saneamiento ambiental'),
+    ('41', 'ALB', 'Construccion de edificios'), ('42', 'ALB', 'Obras de ingenieria civil'), ('43', 'ALB', 'Actividades especializadas de construccion'),
+    ('71', 'ALB', 'Arquitectura e ingenieria'), ('13', 'ALB', 'Productos textiles'), ('31', 'ALB', 'Muebles y colchones'), ('22', 'ALB', 'Productos de caucho y plastico'),
+    ('42', 'AGUA', 'Obras de ingenieria civil (acueducto)'), ('43', 'AGUA', 'Actividades especializadas de construccion (redes)'),
+    ('21', 'SAL', 'Productos farmaceuticos'), ('32', 'SAL', 'Otras industrias (instrumentos medicos)'), ('86', 'SAL', 'Atencion de la salud humana'), ('87', 'SAL', 'Atencion residencial medicalizada'),
+    ('19', 'LOG', 'Combustibles'), ('49', 'LOG', 'Transporte terrestre'), ('50', 'LOG', 'Transporte acuatico'), ('51', 'LOG', 'Transporte aereo'), ('52', 'LOG', 'Almacenamiento'), ('77', 'LOG', 'Alquiler de maquinaria y vehiculos'),
+    ('46', 'AGUA', 'Comercio al por mayor'), ('46', 'ALB', 'Comercio al por mayor'), ('46', 'SAL', 'Comercio al por mayor'), ('46', 'ALI', 'Comercio al por mayor'), ('46', 'LOG', 'Comercio al por mayor'),
+    ('47', 'AGUA', 'Comercio al por menor'), ('47', 'ALB', 'Comercio al por menor'), ('47', 'SAL', 'Comercio al por menor'), ('47', 'ALI', 'Comercio al por menor'), ('47', 'LOG', 'Comercio al por menor'),
+    ('88', 'AGUA', 'Asistencia social sin alojamiento'), ('88', 'ALB', 'Asistencia social sin alojamiento'), ('88', 'SAL', 'Asistencia social sin alojamiento'), ('88', 'ALI', 'Asistencia social sin alojamiento'), ('88', 'LOG', 'Asistencia social sin alojamiento'),
+    ('94', 'AGUA', 'Asociaciones (socorro)'), ('94', 'ALB', 'Asociaciones (socorro)'), ('94', 'SAL', 'Asociaciones (socorro)'), ('94', 'ALI', 'Asociaciones (socorro)'), ('94', 'LOG', 'Asociaciones (socorro)'))
+WHERE (division, rubro) NOT IN (SELECT division, rubro FROM ciiu_rubro);
+
+
+-- -----------------------------------------------------------------------------
+-- auditoria_corridas + hallazgos_contrato  (ADR 0010, PARAMETROS §21)
+-- Una corrida de db/auditoria/correr.sh evalua TODOS los contratos de contratos_observados contra las reglas A1-A26
+-- y deja una fila por contrato x regla incumplida. Append-only como el libro: cada corrida agrega filas con su
+-- corrida_id y nunca hace UPDATE/DELETE (insert-mutation-avoid-update). La version de los parametros usados queda en
+-- cada fila (version_parametros = hash de las claves aud_*, oc_* y hist_* vigentes) para reproducir el puntaje.
+-- MergeTree plano. hallazgos_contrato ORDER BY (corrida_id, id_contrato, regla): la vista lee una corrida y agrega
+-- por contrato, lectura de rango contigua (schema-pk-filter-on-orderby). severidad es Enum8 (schema-types-enum).
+-- -----------------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS auditoria_corridas
+(
+    corrida_id          String,
+    ts                  DateTime64(3, 'UTC'),
+    contratos           UInt32,                         -- contratos evaluados (todo contratos_observados)
+    hallazgos           UInt32,
+    version_parametros  String,
+    usuario             String DEFAULT 'auditoria'
+)
+ENGINE = MergeTree
+ORDER BY (ts, corrida_id);
+
+CREATE TABLE IF NOT EXISTS hallazgos_contrato
+(
+    corrida_id          String,
+    ts                  DateTime64(3, 'UTC'),
+    id_contrato         String,
+    regla               LowCardinality(String),         -- A1..A26 (PARAMETROS §21)
+    tipo_regla          LowCardinality(String),         -- PROCEDIMIENTO_LEY80, PRINCIPIO, CONTRATISTA, CALIDAD_DATO
+    aplicacion          LowCardinality(String),         -- APLICA (incumplimiento) o CONDICIONADA (indicador)
+    regimen             LowCardinality(String),         -- v_contratos_std.regimen: ESPECIAL_DESASTRE, URGENCIA_MANIFIESTA_DL1420, URGENCIA_MANIFIESTA_ORDINARIA, ORDINARIO
+    condicion           String,                         -- texto legible de lo que no se cumplio, con el numero
+    valor_observado     Decimal(18, 4),
+    umbral              Decimal(18, 4),
+    unidad              LowCardinality(String),
+    severidad           Enum8('BAJA' = 1, 'MEDIA' = 2, 'ALTA' = 3, 'CRITICA' = 4),
+    puntos              UInt8,                          -- los que suman al score: 0 si la regla no aplica al regimen
+    puntos_ordinario    UInt8,                          -- los que sumaria en regimen ordinario (analisis ingenuo)
+    fuente              LowCardinality(String),         -- SECOP_DATOS_ABIERTOS o CROMA:<herramienta>
+    url                 String DEFAULT '',
+    version_parametros  String
+)
+ENGINE = MergeTree
+ORDER BY (corrida_id, id_contrato, regla);
+
+-- Semilla de PARAMETROS §21 (criterios de auditoria): mismas reglas que la semilla principal (version 1, global '*').
+INSERT INTO parametros (emergencia_id, clave, valor_num, valor_txt, unidad, version, vigente_desde, usuario, motivo, fuente)
+SELECT '*', clave, valor_num, valor_txt, unidad, 1, toDateTime64('1970-01-01 00:00:01', 3, 'UTC'), 'sistema',
+       'Valor por defecto de docs/PARAMETROS.md', concat('PARAMETROS.md ', seccion)
+FROM values('clave String, valor_num Decimal(18, 6), valor_txt String, unidad String, seccion String',
+    ('aud_vigencia_desastre_meses', 12, '', 'meses', '§21'),
+    ('aud_prorroga_desastre_meses', 12, '', 'meses', '§21'),
+    ('aud_plazo_max_dias', 180, '', 'dias', '§21'),
+    ('aud_adicion_max', 0.50, '', 'ratio', '§21'),
+    ('aud_monto_percentil', 0.95, '', 'ratio', '§21'),
+    ('aud_matricula_min_dias', 90, '', 'dias', '§21'),
+    ('aud_capacidad_multiplo', 10, '', 'veces', '§21'),
+    ('aud_capacidad_multiplo_grave', 50, '', 'veces', '§21'),
+    ('aud_experiencia_multiplo', 10, '', 'veces', '§21'),
+    ('aud_experiencia_min_anios', 1, '', 'anios', '§21'),
+    ('aud_smmlv_cop', 1750905, '', 'COP', '§21'),
+    ('aud_menor_cuantia_max_smmlv', 1000, '', 'SMMLV', '§21'),
+    ('aud_score_tope', 100, '', 'puntos', '§21'),
+    ('aud_nivel_critico_min', 60, '', 'puntos', '§21'),
+    ('aud_nivel_alto_min', 40, '', 'puntos', '§21'),
+    ('aud_nivel_medio_min', 20, '', 'puntos', '§21'),
+    ('aud_inicio_crisis', 0, '2026-08-10', 'fecha', '§21'),
+    ('aud_fecha_decreto_desastre', 0, '2026-08-11', 'fecha', '§21'),
+    ('aud_objeto_palabras_emergencia', 0, 'sism,sísm,terremot,emergencia,calamidad,desastre,urgencia,damnificad,afectad,albergue,humanitari,mitiga,riesgo', '', '§21'),
+    ('aud_objeto_palabras_sismo', 0, 'sism,sísm,terremot,10 de agosto', '', '§21'),
+    ('aud_tipo_A1', 0, 'PROCEDIMIENTO_LEY80', '', '§21'),
+    ('aud_aplicacion_A1', 0, 'APLICA', '', '§21'),
+    ('aud_severidad_A1', 0, 'ALTA', '', '§21'),
+    ('aud_puntos_A1', 20, '', 'puntos', '§21'),
+    ('aud_tipo_A2', 0, 'PRINCIPIO', '', '§21'),
+    ('aud_aplicacion_A2', 0, 'CONDICIONADA', '', '§21'),
+    ('aud_severidad_A2', 0, 'MEDIA', '', '§21'),
+    ('aud_puntos_A2', 10, '', 'puntos', '§21'),
+    ('aud_tipo_A3', 0, 'PROCEDIMIENTO_LEY80', '', '§21'),
+    ('aud_aplicacion_A3', 0, 'CONDICIONADA', '', '§21'),
+    ('aud_severidad_A3', 0, 'BAJA', '', '§21'),
+    ('aud_puntos_A3', 5, '', 'puntos', '§21'),
+    ('aud_tipo_A4', 0, 'PRINCIPIO', '', '§21'),
+    ('aud_aplicacion_A4', 0, 'APLICA', '', '§21'),
+    ('aud_severidad_A4', 0, 'MEDIA', '', '§21'),
+    ('aud_puntos_A4', 15, '', 'puntos', '§21'),
+    ('aud_tipo_A5', 0, 'PRINCIPIO', '', '§21'),
+    ('aud_aplicacion_A5', 0, 'CONDICIONADA', '', '§21'),
+    ('aud_severidad_A5', 0, 'BAJA', '', '§21'),
+    ('aud_puntos_A5', 5, '', 'puntos', '§21'),
+    ('aud_tipo_A6', 0, 'PRINCIPIO', '', '§21'),
+    ('aud_aplicacion_A6', 0, 'CONDICIONADA', '', '§21'),
+    ('aud_severidad_A6', 0, 'BAJA', '', '§21'),
+    ('aud_puntos_A6', 5, '', 'puntos', '§21'),
+    ('aud_tipo_A7', 0, 'PROCEDIMIENTO_LEY80', '', '§21'),
+    ('aud_aplicacion_A7', 0, 'CONDICIONADA', '', '§21'),
+    ('aud_severidad_A7', 0, 'BAJA', '', '§21'),
+    ('aud_puntos_A7', 5, '', 'puntos', '§21'),
+    ('aud_tipo_A8', 0, 'CONTRATISTA', '', '§21'),
+    ('aud_aplicacion_A8', 0, 'CONDICIONADA', '', '§21'),
+    ('aud_severidad_A8', 0, 'BAJA', '', '§21'),
+    ('aud_puntos_A8', 5, '', 'puntos', '§21'),
+    ('aud_tipo_A9', 0, 'PRINCIPIO', '', '§21'),
+    ('aud_aplicacion_A9', 0, 'CONDICIONADA', '', '§21'),
+    ('aud_severidad_A9', 0, 'MEDIA', '', '§21'),
+    ('aud_puntos_A9', 10, '', 'puntos', '§21'),
+    ('aud_tipo_A10', 0, 'PRINCIPIO', '', '§21'),
+    ('aud_aplicacion_A10', 0, 'CONDICIONADA', '', '§21'),
+    ('aud_severidad_A10', 0, 'BAJA', '', '§21'),
+    ('aud_puntos_A10', 5, '', 'puntos', '§21'),
+    ('aud_tipo_A11', 0, 'CONTRATISTA', '', '§21'),
+    ('aud_aplicacion_A11', 0, 'APLICA', '', '§21'),
+    ('aud_severidad_A11', 0, 'CRITICA', '', '§21'),
+    ('aud_puntos_A11', 60, '', 'puntos', '§21'),
+    ('aud_tipo_A12', 0, 'CONTRATISTA', '', '§21'),
+    ('aud_aplicacion_A12', 0, 'CONDICIONADA', '', '§21'),
+    ('aud_severidad_A12', 0, 'MEDIA', '', '§21'),
+    ('aud_puntos_A12', 10, '', 'puntos', '§21'),
+    ('aud_tipo_A13', 0, 'CALIDAD_DATO', '', '§21'),
+    ('aud_aplicacion_A13', 0, 'CONDICIONADA', '', '§21'),
+    ('aud_severidad_A13', 0, 'BAJA', '', '§21'),
+    ('aud_puntos_A13', 5, '', 'puntos', '§21'),
+    ('aud_tipo_A14', 0, 'PRINCIPIO', '', '§21'),
+    ('aud_aplicacion_A14', 0, 'PENDIENTE', '', '§21'),
+    ('aud_severidad_A14', 0, 'PENDIENTE', '', '§21'),
+    ('aud_puntos_A14', 0, '', 'puntos', '§21'),
+    ('aud_tipo_A15', 0, 'CONTRATISTA', '', '§21'),
+    ('aud_aplicacion_A15', 0, 'APLICA', '', '§21'),
+    ('aud_severidad_A15', 0, 'MEDIA', '', '§21'),
+    ('aud_puntos_A15', 15, '', 'puntos', '§21'),
+    ('aud_tipo_A16', 0, 'CONTRATISTA', '', '§21'),
+    ('aud_aplicacion_A16', 0, 'APLICA', '', '§21'),
+    ('aud_severidad_A16', 0, 'ALTA', '', '§21'),
+    ('aud_puntos_A16', 25, '', 'puntos', '§21'),
+    ('aud_tipo_A17', 0, 'CONTRATISTA', '', '§21'),
+    ('aud_aplicacion_A17', 0, 'APLICA', '', '§21'),
+    ('aud_severidad_A17', 0, 'MEDIA', '', '§21'),
+    ('aud_puntos_A17', 20, '', 'puntos', '§21'),
+    ('aud_tipo_A18', 0, 'PROCEDIMIENTO_LEY80', '', '§21'),
+    ('aud_aplicacion_A18', 0, 'APLICA', '', '§21'),
+    ('aud_severidad_A18', 0, 'MEDIA', '', '§21'),
+    ('aud_puntos_A18', 10, '', 'puntos', '§21'),
+    ('aud_tipo_A19', 0, 'PRINCIPIO', '', '§21'),
+    ('aud_aplicacion_A19', 0, 'APLICA', '', '§21'),
+    ('aud_severidad_A19', 0, 'MEDIA', '', '§21'),
+    ('aud_puntos_A19', 10, '', 'puntos', '§21'),
+    ('aud_tipo_A20', 0, 'CONTRATISTA', '', '§21'),
+    ('aud_aplicacion_A20', 0, 'PENDIENTE', '', '§21'),
+    ('aud_severidad_A20', 0, 'PENDIENTE', '', '§21'),
+    ('aud_puntos_A20', 0, '', 'puntos', '§21'),
+    ('aud_tipo_A21', 0, 'CONTRATISTA', '', '§21'),
+    ('aud_aplicacion_A21', 0, 'APLICA', '', '§21'),
+    ('aud_severidad_A21', 0, 'ALTA', '', '§21'),
+    ('aud_puntos_A21', 30, '', 'puntos', '§21'),
+    ('aud_tipo_A22', 0, 'CONTRATISTA', '', '§21'),
+    ('aud_aplicacion_A22', 0, 'CONDICIONADA', '', '§21'),
+    ('aud_severidad_A22', 0, 'BAJA', '', '§21'),
+    ('aud_puntos_A22', 5, '', 'puntos', '§21'),
+    ('aud_tipo_A23', 0, 'PRINCIPIO', '', '§21'),
+    ('aud_aplicacion_A23', 0, 'PENDIENTE', '', '§21'),
+    ('aud_severidad_A23', 0, 'PENDIENTE', '', '§21'),
+    ('aud_puntos_A23', 0, '', 'puntos', '§21'),
+    ('aud_tipo_A24', 0, 'PROCEDIMIENTO_LEY80', '', '§21'),
+    ('aud_aplicacion_A24', 0, 'PENDIENTE', '', '§21'),
+    ('aud_severidad_A24', 0, 'PENDIENTE', '', '§21'),
+    ('aud_puntos_A24', 0, '', 'puntos', '§21'),
+    ('aud_tipo_A25', 0, 'PRINCIPIO', '', '§21'),
+    ('aud_aplicacion_A25', 0, 'PENDIENTE', '', '§21'),
+    ('aud_severidad_A25', 0, 'PENDIENTE', '', '§21'),
+    ('aud_puntos_A25', 0, '', 'puntos', '§21'),
+    ('aud_tipo_A26', 0, 'PRINCIPIO', '', '§21'),
+    ('aud_aplicacion_A26', 0, 'PENDIENTE', '', '§21'),
+    ('aud_severidad_A26', 0, 'PENDIENTE', '', '§21'),
+    ('aud_puntos_A26', 0, '', 'puntos', '§21'),
+    ('aud_tipo_A27', 0, 'CONTRATISTA', '', '§21'),
+    ('aud_aplicacion_A27', 0, 'APLICA', '', '§21'),
+    ('aud_severidad_A27', 0, 'ALTA', '', '§21'),
+    ('aud_puntos_A27', 40, '', 'puntos', '§21'),
+    ('aud_tipo_A28', 0, 'CONTRATISTA', '', '§21'),
+    ('aud_aplicacion_A28', 0, 'CONDICIONADA', '', '§21'),
+    ('aud_severidad_A28', 0, 'MEDIA', '', '§21'),
+    ('aud_puntos_A28', 20, '', 'puntos', '§21'),
+    ('aud_tipo_A29', 0, 'PRINCIPIO', '', '§21'),
+    ('aud_aplicacion_A29', 0, 'APLICA', '', '§21'),
+    ('aud_severidad_A29', 0, 'ALTA', '', '§21'),
+    ('aud_puntos_A29', 0, '', 'puntos', '§21'))
+WHERE clave NOT IN (SELECT clave FROM parametros WHERE emergencia_id = '*' AND version = 1);
+
+-- -----------------------------------------------------------------------------
+-- v_score_contrato: puntaje de auditoria de CADA contrato con la ultima corrida (ADR 0010). Todos los contratos de
+-- contratos_observados aparecen (0 puntos si no tienen hallazgos). puntos_brutos = suma exacta de desglose.puntos;
+-- score_ordinario = lo que daria un analisis ingenuo que aplica la Ley 80 tambien al regimen especial de desastre;
+-- score = least(puntos_brutos, aud_score_tope); nivel por los cortes aud_nivel_*_min. Sin JOIN a parametros: entran
+-- como escalares (query-join-consider-alternatives). evaluado = 0 si el contrato se ingesto despues de la corrida.
+-- -----------------------------------------------------------------------------
+CREATE OR REPLACE VIEW v_score_contrato AS
+WITH
+    (SELECT argMax(corrida_id, ts) FROM auditoria_corridas) AS ultima,
+    (SELECT max(ts) FROM auditoria_corridas) AS ultima_ts,
+    (SELECT valor_num FROM parametros_vigentes(emergencia_id = 'auditoria', a_fecha = now64(3)) WHERE clave = 'aud_score_tope') AS p_tope,
+    (SELECT valor_num FROM parametros_vigentes(emergencia_id = 'auditoria', a_fecha = now64(3)) WHERE clave = 'aud_nivel_critico_min') AS p_critico,
+    (SELECT valor_num FROM parametros_vigentes(emergencia_id = 'auditoria', a_fecha = now64(3)) WHERE clave = 'aud_nivel_alto_min') AS p_alto,
+    (SELECT valor_num FROM parametros_vigentes(emergencia_id = 'auditoria', a_fecha = now64(3)) WHERE clave = 'aud_nivel_medio_min') AS p_medio
+SELECT
+    c.id_contrato AS id_contrato, c.url AS url, c.entidad_std AS entidad, c.nit_entidad_std AS nit_entidad,
+    c.departamento_std_nombre AS departamento, c.proveedor_id AS proveedor_id, c.proveedor AS proveedor, c.persona_natural AS persona_natural,
+    c.tipo_de_contrato AS tipo_de_contrato, c.rubro_sugerido AS rubro_sugerido, c.unspsc AS unspsc, c.objeto AS objeto,
+    c.fecha_firma AS fecha_firma, c.fecha_fin AS fecha_fin, c.valor AS valor, c.valor_facturado AS valor_facturado, c.valor_pagado AS valor_pagado,
+    c.periodo AS periodo, c.crisis_estado AS crisis_estado,
+    c.regimen AS regimen,
+    ultima AS corrida_id, c.ingestado_ts <= ultima_ts AS evaluado,
+    toUInt32(ifNull(h.puntos_brutos, 0)) AS puntos_brutos,
+    toUInt32(least(puntos_brutos, p_tope)) AS score,
+    multiIf(score >= p_critico, 'CRITICO', score >= p_alto, 'ALTO', score >= p_medio, 'MEDIO', score > 0, 'BAJO', 'SIN_HALLAZGOS') AS nivel,
+    toUInt32(least(ifNull(h.puntos_ord_brutos, 0), p_tope)) AS score_ordinario,
+    multiIf(score_ordinario >= p_critico, 'CRITICO', score_ordinario >= p_alto, 'ALTO', score_ordinario >= p_medio, 'MEDIO', score_ordinario > 0, 'BAJO', 'SIN_HALLAZGOS') AS nivel_ordinario,
+    ifNull(h.n_hallazgos, 0) AS n_hallazgos, h.reglas AS reglas, h.desglose AS desglose
+FROM (SELECT v.*, o.ingestado_ts AS ingestado_ts FROM v_contratos_std AS v
+      INNER JOIN (SELECT id_contrato, ingestado_ts FROM contratos_observados FINAL) AS o ON o.id_contrato = v.id_contrato) AS c
+LEFT JOIN
+(
+    SELECT id_contrato, sum(puntos) AS puntos_brutos, sum(puntos_ordinario) AS puntos_ord_brutos, count() AS n_hallazgos,
+           arraySort(groupArray(regla)) AS reglas,
+           arraySort(x -> -x.puntos, groupArray(CAST((regla, tipo_regla, aplicacion, toString(severidad), puntos, puntos_ordinario, condicion, valor_observado, umbral, unidad, fuente),
+               'Tuple(regla String, tipo_regla String, aplicacion String, severidad String, puntos UInt8, puntos_ordinario UInt8, condicion String, valor_observado Decimal(18, 4), umbral Decimal(18, 4), unidad String, fuente String)'))) AS desglose
+    FROM hallazgos_contrato WHERE corrida_id = ultima GROUP BY id_contrato
+) AS h ON h.id_contrato = c.id_contrato;
