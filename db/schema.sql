@@ -1480,8 +1480,8 @@ FROM values('clave String, valor_num Decimal(18, 6), valor_txt String, unidad St
     ('aud_nombre_A14', 0, 'Precio unitario sobre la referencia', '', '§21'),
     ('aud_base_legal_A14', 0, 'Ley 80 art. 23 (economía)', '', '§21'),
     ('aud_tipo_A14', 0, 'PRINCIPIO', '', '§21'),
-    ('aud_aplicacion_A14', 0, 'PENDIENTE', '', '§21'),
-    ('aud_severidad_A14', 0, 'PENDIENTE', '', '§21'),
+    ('aud_aplicacion_A14', 0, 'APLICA', '', '§21'),
+    ('aud_severidad_A14', 0, 'MEDIA', '', '§21'),
     ('aud_puntos_A14', 0, '', 'puntos', '§21'),
     ('aud_nombre_A15', 0, 'Contrato desproporcionado a su experiencia', '', '§21'),
     ('aud_base_legal_A15', 0, 'Ley 80 art. 23 (responsabilidad); Ley 1150 art. 5 (experiencia)', '', '§21'),
@@ -1691,8 +1691,8 @@ FROM values('clave String, valor_num Decimal(18, 6), valor_txt String, unidad St
     ('aud_nombre_A14', 0, 'Precio unitario sobre la referencia', '', '§21'),
     ('aud_base_legal_A14', 0, 'Ley 80 art. 23 (economía)', '', '§21'),
     ('aud_tipo_A14', 0, 'PRINCIPIO', '', '§21'),
-    ('aud_aplicacion_A14', 0, 'PENDIENTE', '', '§21'),
-    ('aud_severidad_A14', 0, 'PENDIENTE', '', '§21'),
+    ('aud_aplicacion_A14', 0, 'APLICA', '', '§21'),
+    ('aud_severidad_A14', 0, 'MEDIA', '', '§21'),
     ('aud_puntos_A14', 0, '', 'puntos', '§21'),
     ('aud_nombre_A15', 0, 'Contrato desproporcionado a su experiencia', '', '§21'),
     ('aud_base_legal_A15', 0, 'Ley 80 art. 23 (responsabilidad); Ley 1150 art. 5 (experiencia)', '', '§21'),
@@ -1958,3 +1958,212 @@ CREATE TABLE IF NOT EXISTS transferencias_fngrd
 )
 ENGINE = ReplacingMergeTree(ingestado_ts)
 ORDER BY (resolucion, tipo);
+-- =============================================================================
+-- Experiencia del contratista con datos abiertos y precio unitario contra el Acuerdo Marco de Ayudas Humanitarias 2026
+-- (ADR 0015, PARAMETROS §20 y ampliacion de §21). Solo agrega objetos al final. 0 creditos de Croma.
+-- =============================================================================
+
+-- -----------------------------------------------------------------------------
+-- proveedor_historial  (OBSERVACION EXTERNA, fuera del libro)
+-- Historial de contratacion de cada NIT de los contratos auditados ANTES de `corte` (hist_crisis_desde), leido de SECOP
+-- Integrado (datos abiertos rpmr-utcd: SECOP I y SECOP II juntos; SECOP II solo no alcanza, hay contratistas con toda
+-- su historia en SECOP I). Lo escribe db/ingesta_historial_proveedor.sh. Un NIT consultado sin contratos previos queda
+-- con n_previos = 0: asi A22 distingue "sin historial" de "no consultado". Sin PII: solo NIT de proveedores con NIT,
+-- cifras agregadas y la URL publica del mayor contrato.
+-- Valores atipicos: un contrato previo con valor >= hist_valor_absurdo_cop no entra al mayor ni al acumulado (queda en
+-- n_descartados / max_descartado, p. ej. ICSSA con un contrato de SECOP I de $957.042 millones). Estados sin experiencia
+-- (hist_estados_sin_experiencia: borrador, cancelado...) no se cuentan.
+-- ReplacingMergeTree(version): reingestar reemplaza la lectura anterior del mismo NIT y corte, sin UPDATE
+-- (insert-mutation-avoid-update). ORDER BY (nit, corte): las reglas A15/A22 buscan por NIT (schema-pk-filter-on-orderby).
+-- -----------------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS proveedor_historial
+(
+    nit                  String,                            -- NIT sin digito de verificacion ni puntos
+    corte                Date,                              -- contratos firmados antes de esta fecha
+    n_previos            UInt32,                            -- contratos distintos antes del corte (con los descartados)
+    n_secop_i            UInt32,
+    n_secop_ii           UInt32,
+    valor_previo_total   Int64,                             -- sin los descartados
+    mayor_previo         Int64,                             -- mayor valor de contrato previo, sin los descartados
+    mayor_previo_id      String DEFAULT '',
+    mayor_previo_fecha   Nullable(Date),
+    primer_contrato      Nullable(Date),
+    ultimo_previo        Nullable(Date),
+    n_descartados        UInt32 DEFAULT 0,                  -- valor >= hist_valor_absurdo_cop
+    max_descartado       Int64 DEFAULT 0,
+    fuente               LowCardinality(String) DEFAULT 'SECOP_INTEGRADO_DATOS_ABIERTOS',
+    dataset              LowCardinality(String) DEFAULT 'rpmr-utcd',
+    url                  String DEFAULT '',                 -- URL publica del mayor contrato previo
+    version              UInt64,
+    ingestado_ts         DateTime64(3, 'UTC') DEFAULT now64(3)
+)
+ENGINE = ReplacingMergeTree(version)
+ORDER BY (nit, corte);
+
+-- -----------------------------------------------------------------------------
+-- amp_producto: los 27 productos del Acuerdo Marco de Ayudas Humanitarias 2026 de Colombia Compra Eficiente y como se
+-- reconocen en la descripcion de una linea (TVEC o factura). Mismo esquema que precio_item_regla: filtro_fuente para el
+-- servidor de datos abiertos; patron / excluir RE2 sobre la descripcion normalizada (minusculas, sin tildes, la enie
+-- queda n). base_cantidad y base_unidad = presentacion del catalogo CCE (g, ml o und): el precio de la linea se lleva a
+-- esa presentacion antes de comparar. Reglas explicables y versionadas (ReplacingMergeTree).
+-- -----------------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS amp_producto
+(
+    codigo          String,                             -- AMP:<PRODUCTO>, igual a precios_referencia.item_catalogo
+    nombre          String,
+    presentacion    String,
+    base_cantidad   Float64,
+    base_unidad     LowCardinality(String),             -- g, ml, und
+    filtro_fuente   Array(String),
+    patron          String,
+    excluir         String DEFAULT '',
+    activo          UInt8 DEFAULT 1,
+    version         UInt64
+)
+ENGINE = ReplacingMergeTree(version)
+ORDER BY codigo;
+
+INSERT INTO amp_producto (codigo, nombre, presentacion, base_cantidad, base_unidad, filtro_fuente, patron, excluir, version)
+SELECT codigo, nombre, presentacion, base_cantidad, base_unidad, filtro_fuente, patron, excluir, 1
+FROM values('codigo String, nombre String, presentacion String, base_cantidad Float64, base_unidad String, filtro_fuente Array(String), patron String, excluir String',
+    ('AMP:ACEITE', 'Aceite Vegetal', '1000 Centimetros Cubicos', 1000, 'ml', ['aceite'], '\\baceite\\b', 'motor|lubric|esencial|corporal|bebe|oliva|hidraul|ambientador|varitas|aromatic|almendra|coco|mineral|cabello|capilar|2t|4t|automo|maquina'),
+    ('AMP:ARROZ', 'Arroz', '500 Gramos', 500, 'g', ['arroz'], '\\barroz\\b', 'galleta|cereal|inflad|torta|pudin|bebida|leche|harina|preparad|con pollo|tostad'),
+    ('AMP:AZUCAR', 'Azucar', '500 Gramos', 500, 'g', ['az%car'], '\\bazucar\\b', 'sin azucar|edulcorante|stevia|sobre|sachet|splenda|dispensador|azucarera'),
+    ('AMP:CAFE', 'Cafe', '500 Gramos', 500, 'g', ['caf'], '^cafe\\b', 'cafeter|cafetera|vaso|mezclador|termo|greca|maquina|descafeinad|capsula|sobre|sachet|stick|crema|azucar'),
+    ('AMP:CHOCOLATE', 'Chocolate', '500 Gramos', 500, 'g', ['chocolate'], '\\bchocolate\\b', 'bebida|leche|galleta|cobertura|chocolatina|torta|helado|cereal|cacao en polvo|sobre|sachet'),
+    ('AMP:FRIJOL', 'Frijol', '500 Gramos', 500, 'g', ['fr%jol'], '\\bfrijol', 'lata|enlatad|conserva|preparad|harina|sopa'),
+    ('AMP:LENTEJA', 'Lenteja', '500 Gramos', 500, 'g', ['lenteja'], '\\blenteja', 'lata|conserva|preparad|sopa'),
+    ('AMP:HARINA_MAIZ', 'Harina de maiz', '500 Gramos', 500, 'g', ['harina'], 'harina (precocida )?de maiz', 'mezcla|tortilla'),
+    ('AMP:LECHE_POLVO', 'Leche en polvo', '360 Gramos', 360, 'g', ['leche en polvo'], 'leche en polvo', 'formula|infantil|etapa|bebe|deslactosad'),
+    ('AMP:ATUN', 'Lomito de atun', '160 Gramos', 160, 'g', ['at%n ', 'atun'], '\\batun\\b', 'salsa|pate|pastel|ensalada'),
+    ('AMP:PANELA', 'Panela', '250 Gramos', 250, 'g', ['panela'], '\\bpanela\\b', 'bebida|limonada|agua de panela|aromatica'),
+    ('AMP:PASTA', 'Pasta', '500 Gramos', 500, 'g', ['pasta', 'espagueti', 'spaghetti', 'macarr', 'fideo'], '\\bpastas? (larga|corta|alimenticia|spaghetti|espagueti|tornillo|macarron|conchita|fideo)|\\bespagueti|\\bspaghetti|\\bmacarron|\\bfideo', 'dental|dientes|muro|lija|resane|sopa|instantanea|ramen|pintura'),
+    ('AMP:SAL', 'Sal', '500 Gramos', 500, 'g', ['sal refinada', 'sal yodada', 'sal marina', 'sal de cocina', 'refisal'], '\\bsal (refinada|yodada|marina|de cocina|fina)|\\brefisal', 'sales|frutas|mineralizad|ganad|bovino|piscina|suavizador|rehidrat|epsom'),
+    ('AMP:HARINA_TRIGO', 'Harina de Trigo Fortificada', '500 Gramos', 500, 'g', ['harina'], 'harina de trigo', 'mezcla|tortilla|premezcla'),
+    ('AMP:CEPILLO_ADULTO', 'Cepillo de Dientes en Cerda Suave para Adulto', '1 Unidad', 1, 'und', ['cepillo'], 'cepillo (de )?(dientes|dental)', 'nino|infantil|kids|electric|protesis|interdental|limpieza|ropa|pelo|cabello|inodoro|bano|piso'),
+    ('AMP:CEPILLO_NINO', 'Cepillo de Dientes en Cerda Suave para Nino', '1 Unidad', 1, 'und', ['cepillo'], 'cepillo (de )?(dientes|dental).*(nino|infantil|kids)', 'electric'),
+    ('AMP:CREMA_DENTAL', 'Crema de Dientes', '75 Centimetros cubicos', 75, 'ml', ['dental', 'dientes', 'dent%frico'], 'crema (de )?dient|crema dental|pasta dental|dentifrico', 'cepillo|kit'),
+    ('AMP:DESODORANTE', 'Desodorante en Crema', '50 Gramos', 50, 'g', ['desodorante'], '\\bdesodorante\\b', 'ambient|calzado|pies|sanitario|inodoro|kit'),
+    ('AMP:JABON_BANO', 'Jabon de Bano', '110 Gramos', 110, 'g', ['jab'], 'jabon (en barra )?(de )?(bano|tocador)', 'liquido|ropa|loza|lavaplatos|dispensador|espuma|kit'),
+    ('AMP:JABON_ROPA', 'Jabon en Barra para Lavar Ropa', '235 Gramos', 235, 'g', ['jab'], 'jabon (en barra )?(para )?(lavar )?(la )?ropa|jabon (en )?barra (para )?(lavar|ropa)', 'polvo|liquido|detergente|kit'),
+    ('AMP:PEINILLA', 'Peinilla Plastica tamano grande', '1 Unidad', 1, 'und', ['peinilla'], '\\bpeinilla', 'piojos|metal|mascota|perro|kit'),
+    ('AMP:PAPEL_HIGIENICO', 'Rollo de Papel Higienico x 25 metros doble hoja Color Blanco', '1 Unidad', 1, 'und', ['higi%nico'], 'papel higienico', 'industrial|jumbo|dispensador|institucional|kit|250 m|500 m'),
+    ('AMP:TOALLA', 'Toalla en Hilo de 0.50x0.90 Metros', '1 Unidad', 1, 'und', ['toalla'], 'toalla (de |en )?(hilo|algodon|bano|cuerpo)', 'papel|higienic|interfoliad|cocina|nube|desechable|manos|mano|dispensador'),
+    ('AMP:TOALLAS_HIGIENICAS', 'Toallas higienicas medianas', '10 Unidades', 10, 'und', ['toalla'], 'toallas? higienic', 'kit|protector'),
+    ('AMP:PANAL', 'Panal desechable', '10 Unidades', 10, 'und', ['pañal', 'panal'], '\\bpanal(es)?\\b', 'adulto|tela|mascota|cambiador|panalera|kit|humedos?|pomada|crema'),
+    ('AMP:CAJA_EMPAQUE', 'Caja de empaque', '1 Unidad', 1, 'und', ['caja de cart', 'caja de empaque'], 'caja (de )?(carton|empaque)', 'archivo|herramient|plastica|organizador|seguridad|fuerte|ref|torta|ponque|pizza|resma|guantes'),
+    ('AMP:MANO_OBRA_EMPAQUE', 'Mano de obra empaquetar', '1 Unidad', 1, 'und', ['mano de obra'], 'mano de obra (de |para )?empaq', ''))
+WHERE codigo NOT IN (SELECT codigo FROM amp_producto);
+
+-- -----------------------------------------------------------------------------
+-- amp_region_departamento: region del Acuerdo Marco de Ayudas Humanitarias 2026 a codigo DANE, con el porcentaje maximo
+-- de distribucion que el catalogo CCE permite sumar en ese departamento (hojas «Region N - Dist» del catalogo de
+-- precios 2026). La region 2 no tiene oferta en el catalogo 2026. Mapa de datos del catalogo, corregible sin UPDATE.
+-- -----------------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS amp_region_departamento
+(
+    acuerdo            LowCardinality(String),           -- CCE_AMP_2026
+    region             LowCardinality(String),           -- texto del catalogo: «Región 3»
+    departamento       String,                           -- codigo DANE de 2 digitos
+    distribucion_max   Decimal(9, 4),                    -- ratio sobre el precio del producto
+    version            UInt64
+)
+ENGINE = ReplacingMergeTree(version)
+ORDER BY (acuerdo, departamento);
+
+INSERT INTO amp_region_departamento (acuerdo, region, departamento, distribucion_max, version)
+SELECT 'CCE_AMP_2026', region, departamento, distribucion_max, 1
+FROM values('region String, departamento String, distribucion_max Decimal(9, 4)',
+    ('Región 1', '11', 0.17), ('Región 1', '15', 0.17), ('Región 1', '85', 0.38), ('Región 1', '25', 0.17), ('Región 1', '94', 0.17),
+    ('Región 1', '95', 0.17), ('Región 1', '50', 0.38), ('Región 1', '97', 0.17), ('Región 1', '99', 0.38),
+    ('Región 3', '05', 0.17), ('Región 3', '17', 0.17), ('Región 3', '27', 0.17), ('Región 3', '63', 0.17), ('Región 3', '66', 0.17),
+    ('Región 4', '91', 0.17), ('Región 4', '18', 0.17), ('Región 4', '19', 0.24), ('Región 4', '41', 0.17), ('Región 4', '52', 0.24),
+    ('Región 4', '86', 0.17), ('Región 4', '73', 0.17), ('Región 4', '76', 0.17),
+    ('Región 5', '08', 0.25), ('Región 5', '13', 0.25), ('Región 5', '20', 0.17), ('Región 5', '23', 0.37), ('Región 5', '44', 0.17),
+    ('Región 5', '47', 0.25), ('Región 5', '88', 0.29), ('Región 5', '70', 0.37))
+WHERE (SELECT count() FROM amp_region_departamento WHERE acuerdo = 'CCE_AMP_2026') = 0;
+
+-- -----------------------------------------------------------------------------
+-- v_lineas_amp: lineas de compra con precio unitario (TVEC y facturas del libro) reconocidas como un producto del Acuerdo
+-- Marco de Ayudas Humanitarias, con la cantidad de la presentacion leida de la descripcion (500 g, 1 kg, 900 ml, x 12 und)
+-- y el precio llevado a la presentacion del catalogo CCE. medida_ok = 0 si el producto se mide en g o ml y la linea no
+-- dice cuanto trae: esa linea no se evalua (no se adivina el tamano). Grano: una linea.
+-- -----------------------------------------------------------------------------
+CREATE OR REPLACE VIEW v_lineas_amp AS
+WITH
+    (x -> trimBoth(replaceRegexpAll(lower(replaceRegexpAll(normalizeUTF8NFD(x), '\\p{Mn}', '')), '\\s+', ' '))) AS norm,
+    (SELECT groupArray((codigo, patron, excluir, base_cantidad, base_unidad)) FROM amp_producto FINAL WHERE activo = 1) AS reglas
+SELECT
+    l.origen AS origen, l.documento_id AS documento_id, l.linea AS linea, l.emergencia_id AS emergencia_id, l.fecha AS fecha,
+    l.region AS region, l.nit AS nit, l.descripcion AS descripcion, l.unidad AS unidad, l.cantidad AS cantidad,
+    l.precio_unitario AS precio_unitario,
+    arrayFirst(r -> match(l.descripcion, r.2) AND (r.3 = '' OR NOT match(l.descripcion, r.3)), reglas) AS regla,
+    regla.1 AS producto, regla.4 AS base_cantidad, regla.5 AS base_unidad,
+    -- medida de la presentacion: primer «<numero> <unidad>» de peso o volumen; kg y litros a g y ml (g y ml se tratan igual).
+    -- «libra» sin numero = 500 g (libra comercial colombiana)
+    extractGroups(l.descripcion, '(\\d+(?:[.,]\\d+)?)\\s*(kg|kilos?|kilogramos?|grms?|grs?|gramos?|gm|g|ml|cc|cm3|litros?|lts?|l|libras?|lbs?)(?:\\b|x\\d)') AS m,
+    multiIf(length(m) = 2, toFloat64OrZero(replaceAll(m[1], ',', '.')) * multiIf(match(m[2], '^(kg|kilo|litro|lt|l$)'), 1000, match(m[2], '^(libra|lb)'), 500, 1),
+            match(l.descripcion, '\\blibras?\\b'), 500, 0) AS medida,
+    -- unidades por paquete: «x 12 und», «500gx3u», «paquete por 10 unidades», «pqx6», «x 4 rollos»
+    extractGroups(l.descripcion, '(?:x|\\bpor|\\bpa?q(?:uete)?(?: ?x| por)?)\\s*(\\d+)\\s*(?:und|unid|unidades|u\\b|rollos?|paquetes?|bolsas?)') AS p,
+    if(length(p) = 1, greatest(toFloat64OrZero(p[1]), 1), 1) AS por_paquete,
+    multiIf(base_unidad = 'und', por_paquete, medida > 0, medida * por_paquete, 0) AS cantidad_en_linea,
+    cantidad_en_linea > 0 AS medida_ok,
+    if(medida_ok, toInt64(round(l.precio_unitario * base_cantidad / cantidad_en_linea)), 0) AS precio_presentacion
+FROM
+(
+    SELECT 'TVEC' AS origen, orden_id AS documento_id, linea, '' AS emergencia_id, fecha, region, nit_proveedor AS nit,
+           descripcion, unidad, cantidad, precio_unitario
+    FROM v_tvec_lineas
+    UNION ALL
+    SELECT 'FACTURA', factura_id, linea, emergencia_id, fecha,
+           if(length(municipio_dane) >= 2, substring(municipio_dane, 1, 2), 'NAL'), nit, norm(descripcion), norm(unidad),
+           toFloat64(cantidad), precio_unitario
+    FROM factura_items
+) AS l
+WHERE producto != '';
+
+-- -----------------------------------------------------------------------------
+-- hallazgos_precio: A14 (PARAMETROS §21, ampliacion; ADR 0015). Una fila por linea de compra cuyo precio unitario supera
+-- la referencia del Acuerdo Marco de Ayudas Humanitarias 2026 ajustada. Mismo patron que hallazgos_contrato:
+-- append-only, cada corrida de db/auditoria/correr.sh agrega filas con su corrida_id y el hash de los parametros.
+-- Va aparte porque el grano es la linea de una orden de la TVEC o de una factura, no un contrato del indice SECOP:
+-- no suma al score de ningun contrato (como A29, que es por entidad).
+-- -----------------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS hallazgos_precio
+(
+    corrida_id           String,
+    ts                   DateTime64(3, 'UTC'),
+    regla                LowCardinality(String),            -- A14
+    origen               LowCardinality(String),            -- TVEC o FACTURA
+    documento_id         String,                            -- orden de la TVEC o factura del libro
+    linea                UInt16,
+    emergencia_id        LowCardinality(String) DEFAULT '',
+    fecha                Date,
+    region               LowCardinality(String),            -- codigo DANE del departamento
+    nit                  String DEFAULT '',
+    descripcion          String,
+    producto             LowCardinality(String),            -- AMP:<PRODUCTO>
+    precio_unitario      Int64,                             -- tal como lo publica la linea
+    precio_presentacion  Int64,                             -- llevado a la presentacion del catalogo CCE
+    referencia           Int64,                             -- minimo de la region en el catalogo CCE, sin IVA
+    referencia_ajustada  Int64,                             -- x (1 + distribucion) x (1 + amp_iva_max) x prima_emergencia
+    razon                Decimal(18, 4),                    -- precio_presentacion / referencia_ajustada
+    nivel                Enum8('ALERTA' = 1, 'RETENCION' = 2),
+    severidad            Enum8('BAJA' = 1, 'MEDIA' = 2, 'ALTA' = 3, 'CRITICA' = 4),
+    condicion            String,
+    fuente               LowCardinality(String),            -- CCE_AMP_2026
+    version_parametros   String
+)
+ENGINE = MergeTree
+ORDER BY (corrida_id, origen, documento_id, linea);
+
+-- Parametros nuevos (PARAMETROS §20): mismo patron que las semillas de arriba (version 1, global '*', solo si falta la clave).
+INSERT INTO parametros (emergencia_id, clave, valor_num, valor_txt, unidad, version, vigente_desde, usuario, motivo, fuente)
+SELECT '*', clave, valor_num, valor_txt, unidad, 1, toDateTime64('1970-01-01 00:00:01', 3, 'UTC'), 'sistema',
+       'Valor por defecto de docs/PARAMETROS.md', concat('PARAMETROS.md ', seccion)
+FROM values('clave String, valor_num Decimal(18, 6), valor_txt String, unidad String, seccion String',
+    ('hist_estados_sin_experiencia', 0, '(?i)^(borrador|cancelado|anulado|en aprobaci[oó]n|enviado proveedor)$', 'regex', '§20'),
+    ('amp_iva_max', 0.19, '', 'ratio', '§20'))
+WHERE clave NOT IN (SELECT clave FROM parametros WHERE emergencia_id = '*' AND version = 1);
+

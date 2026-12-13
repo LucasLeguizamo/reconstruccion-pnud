@@ -24,8 +24,8 @@ echo "== 0. base limpia"
 DB=default ch "DROP DATABASE IF EXISTS $T" >/dev/null
 "$ROOT/db/apply.sh" "$T" || exit 1
 "$ROOT/db/apply.sh" "$T" || exit 1   # idempotencia
-check "schema idempotente: 289 parametros, sin duplicar" "$(ch "SELECT count() FROM parametros")" "289"
-check "45 objetos (44 tablas y vistas + MV)" "$(ch "SELECT count() FROM system.tables WHERE database='$T'")" "45"
+check "schema idempotente: 291 parametros, sin duplicar" "$(ch "SELECT count() FROM parametros")" "291"
+check "50 objetos (49 tablas y vistas + MV)" "$(ch "SELECT count() FROM system.tables WHERE database='$T'")" "50"
 "$ROOT/db/apply.sh" "$T" "$ROOT/db/test/escenario.sql" || exit 1
 
 echo "== 1. cuadre"
@@ -47,7 +47,7 @@ check "D2 NIT + numero" "$(qs 05_d2_nit_numero "arrayStringConcat(groupArray(con
 check "D3 sha256" "$(qs 06_d3_sha256 "arrayStringConcat(groupArray(concat(entidad_id,'<-',original_id)),',')" emergencia_id=$E factura_id=)" "fac-3002<-fac-3001"
 # fac-n7 repite a fac-n6 (mismo NIT, mismo dia, 5 carpas) con el precio 0,99 % mas alto: con tolerancia de precio (ADR 0008) es casi duplicado.
 check "D4 casi duplicado (100 % items; n7 a +0,99 % de precio tambien)" "$(qs 07_d4_casi_duplicado "arrayStringConcat(groupArray(concat(entidad_id,'<-',original_id,' ',toString(valor))),',')" emergencia_id=$E factura_id=)" "fac-1001-dup<-fac-1001 1,fac-n7<-fac-n6 1"
-check "sobreprecio: carpas +89 % (local, bloquea) y colchoneta (SECOP, bloquea)" "$(qs 08_sobreprecio "arrayStringConcat(groupArray(concat(entidad_id,':',nivel,':',fuente_ref,':',toString(pct_sobre_referencia))),',')" emergencia_id=$E factura_id= "as_of=2026-08-12 13:00:00")" "fac-colch:BLOQUEA:SECOP:75,fac-over:BLOQUEA:LOCAL:88.8"
+check "sobreprecio: carpas +89 % (local, bloquea) y colchoneta (referencia externa, bloquea)" "$(qs 08_sobreprecio "arrayStringConcat(groupArray(concat(entidad_id,':',nivel,':',fuente_ref,':',toString(pct_sobre_referencia))),',')" emergencia_id=$E factura_id= "as_of=2026-08-12 13:00:00")" "fac-colch:BLOQUEA:EXTERNA:75,fac-over:BLOQUEA:LOCAL:88.8"
 check "sobreprecio: texto legible" "$(qs 08_sobreprecio "detalle" emergencia_id=$E factura_id=fac-over "as_of=2026-08-12 13:00:00")" 'Carpa 4 personas a $1.850.000; mediana de esta emergencia $980.000 (n=7) (+89 %), z robusto 29.3, limite con prima 1.1 = $1.078.000'
 check "sobreprecio: factura sana no dispara" "$(qs 08_sobreprecio "count()" emergencia_id=$E factura_id=fac-n3 "as_of=2026-08-12 13:00:00")" "0"
 check "S5 vinculos compartidos" "$(qs 09_s5_vinculos "arrayStringConcat(groupArray(concat(entidad_id,'~',arrayStringConcat(vinculado_con,','),' ',toString(puntos))),';')" emergencia_id=$E nit=)" "900100003~900100004 25;900100004~900100003 25"
@@ -200,6 +200,19 @@ ch "INSERT INTO croma_cache (endpoint,request_hash,request_json,response_json,st
   ('rues/entity-by-nit','t8','{\"document_number\":\"900777111\"}','{\"financials\":[{\"year\":\"2026\",\"equity\":10000000}]}',200,'2026-10-01',0),
   ('rues/entity-by-nit','t9','{\"document_number\":\"900777222\"}','{\"financials\":[{\"year\":\"2026\",\"equity\":20000000}]}',200,'2026-10-01',0),
   ('supersociedades/insolvency-processes-search','t8i','{}','{\"data\":{\"results\":[{\"document_number\":\"900777111\",\"process\":\"Reorganizacion\",\"admission_date\":\"2025-03-01\",\"stage\":\"confirmado\",\"active\":true}]}}',200,'2026-10-01',0)" >/dev/null
+# ADR 0015. k10: contratista SIN perfil de Croma; su historial sale de datos abiertos (proveedor_historial): mayor previo 20 M,
+# primer contrato 2025-12-01 (0,7 años al decreto). k8 tambien tiene fila en proveedor_historial, pero Croma gana (no se duplica).
+ch "INSERT INTO contratos_observados (id_contrato,nit_entidad,entidad,departamento,ciudad,estado_contrato,tipo_de_contrato,justificacion,modalidad,unspsc,objeto,fecha_firma,persona_natural,proveedor_id,proveedor,valor)
+  VALUES ('k10','E9','Ent 9','Choco','Quibdo','Activo','Obra','Urgencia manifiesta','Contratación directa','72141103','Albergues temporales por el sismo','2026-09-28',0,'9007773337','Prov 10',500000000)" >/dev/null
+ch "INSERT INTO proveedor_historial (nit,corte,n_previos,n_secop_i,n_secop_ii,valor_previo_total,mayor_previo,mayor_previo_id,mayor_previo_fecha,primer_contrato,ultimo_previo,version) VALUES
+  ('900777333','2026-08-10',2,1,1,30000000,20000000,'CO1.PCCNTR.1','2026-02-01','2025-12-01','2026-02-01',1),
+  ('900777111','2026-08-10',1,0,1,1000000,1000000,'CO1.PCCNTR.2','2024-01-01','2024-01-01','2024-01-01',1)" >/dev/null
+# A14 (ADR 0015): techo CCE de arroz en la Region 3 (Choco) $2.000 sin IVA; ajustada = 2.000 x 1,17 x 1,19 x 1,1 = $3.063.
+ch "INSERT INTO precios_referencia (item_catalogo,region,fecha,fuente_id,precio_unitario,unspsc_code,fuente,as_of) VALUES ('AMP:ARROZ','27','2026-01-01','CCE_AMP_2026:Región 3:500 Gramos',2000,'','CCE_AMP_2026','2026-01-01 00:00:00')" >/dev/null
+ch "INSERT INTO factura_items (emergencia_id,item_catalogo,factura_id,linea,nit,unidad,cantidad,precio_unitario,subtotal,municipio_dane,fecha,descripcion) VALUES
+  ('amp-test','','fac-amp',1,'900100001','unidad',10,6000,60000,'27001','2026-09-01','Arroz blanco 500 g'),
+  ('amp-test','','fac-amp',2,'900100001','unidad',10,3700,37000,'27001','2026-09-01','Arroz x 1 kg'),
+  ('amp-test','','fac-amp',3,'900100001','unidad',10,7400,74000,'27001','2026-09-01','Arroz 1000 gr')" >/dev/null
 ENV_FILE="${ENV_FILE:-$ROOT/.env}" "$ROOT/db/auditoria/correr.sh" "$T" aud-test >/dev/null
 hz() { ch "SELECT arrayStringConcat(arraySort(groupArray(concat(regla,':',regimen,':',toString(puntos),'/',toString(puntos_ordinario)))),',') FROM hallazgos_contrato WHERE corrida_id='aud-test' AND id_contrato='$1' AND regla IN ($2)"; }
 check "A18 (PROCEDIMIENTO_LEY80) bajo el DL 1420: se registra con 0 puntos y guarda los del regimen ordinario" "$(hz k7 "'A18'")" "A18:URGENCIA_MANIFIESTA_DL1420:0/10"
@@ -210,6 +223,11 @@ check "A19 en k5 (DL 1420, CANDIDATO) es CONDICIONADA con 5; A6 no suma porque e
 hv() { ch "SELECT arrayStringConcat(arraySort(groupArray(concat(regla,':',toString(puntos),':',toString(toFloat64(valor_observado)),'/',toString(toFloat64(umbral))))),',') FROM hallazgos_contrato WHERE corrida_id='aud-test' AND id_contrato='$1' AND regla IN ('A15','A16','A17','A27','A28')"; }
 check "k8: A15 24,9x vs 10x, A16 2 vinculados, A27 60x patrimonio vs 50x, A28 insolvencia activa (5)" "$(hv k8)" "A15:15:24.9/10,A16:10:2/0,A27:40:60/50,A28:5:1/0"
 check "k9: A17 15x su patrimonio vs 10x (sin A27)" "$(hv k9)" "A17:20:15/10"
+hx() { ch "SELECT arrayStringConcat(arraySort(groupArray(concat(regla,':',toString(puntos),':',toString(toFloat64(valor_observado)),':',fuente))),',') FROM hallazgos_contrato WHERE corrida_id='aud-test' AND id_contrato='$1' AND regla IN ('A15','A22')"; }
+check "k10 sin Croma: A15 25x y A22 0,7 años desde datos abiertos (SECOP Integrado)" "$(hx k10)" "A15:15:25:SECOP_INTEGRADO_DATOS_ABIERTOS,A22:5:0.7:SECOP_INTEGRADO_DATOS_ABIERTOS"
+check "k8 con Croma: A15 solo de Croma aunque tenga historial de datos abiertos" "$(hx k8)" "A15:15:24.9:CROMA:secop_profile"
+check "A14 por linea: 500 g a 6.000 = 1,96x retiene; 1 kg a 3.700 (1.850 por 500 g) pasa; 1.000 g a 7.400 = 1,21x alerta" "$(ch "SELECT arrayStringConcat(groupArray(concat(documento_id,':',toString(linea),':',toString(nivel),':',toString(toFloat64(razon)),':',toString(referencia_ajustada))),',') FROM (SELECT * FROM hallazgos_precio WHERE corrida_id='aud-test' ORDER BY linea)")" "fac-amp:1:RETENCION:1.9588:3063,fac-amp:3:ALERTA:1.2079:3063"
+check "DV de la DIAN en las variantes del NIT (ICSSA 901450894-6)" "$(echo 901450894 | python3 -I "$ROOT/db/nit_variantes.py" 5 | cut -f1)" "'901450894','9014508946','901450894-6','901.450.894-6','901.450.894'"
 check "cobertura_contratista: k8 AUDITADO, k1 NO_AUDITADO; reglas lista solo las que suman" "$(ch "SELECT arrayStringConcat(groupArray(concat(id_contrato,':',cobertura_contratista,':',toString(has(reglas,'A6')))),',') FROM (SELECT * FROM v_score_contrato WHERE id_contrato IN ('k1','k5','k8') ORDER BY id_contrato)")" "k1:NO_AUDITADO:1,k5:NO_AUDITADO:0,k8:AUDITADO:0"
 check "el desglose suma exactamente puntos_brutos y score = least(brutos, tope)" "$(ch "SELECT countIf(arraySum(arrayMap(x -> toUInt32(x.puntos), desglose)) != puntos_brutos OR score != least(puntos_brutos, 100)) FROM v_score_contrato")" "0"
 check "cada regla de §21 tiene nombre, base legal, puntos, severidad, tipo y aplicacion" "$(ch "SELECT uniqExact(clave) FROM parametros WHERE match(clave, '^aud_(nombre|base_legal|puntos|severidad|tipo|aplicacion)_A[0-9]+$')")" "180"
@@ -245,7 +263,7 @@ check "dentro del override gana la ultima version vigente a la fecha" "$(pv prio
 ch "$PI ('*','umbral_alerta',0.90,2,'2026-05-01 00:00:00','u','global posterior al override')" async_insert=0 >/dev/null
 check "un global MAS NUEVO no tapa el override de la emergencia (el bug de C1-C4)" "$(pv prio '2026-05-15 00:00:00') / $(pv otra '2026-05-15 00:00:00')" "0.5 emergencia v1 / 0.9 global v2"
 check "una version con vigente_desde futuro no se ve antes de su fecha" "$(pv otra '2026-04-30 00:00:00')" "0.8 global v1"
-check "solo claves de la emergencia + globales: 289 claves" "$(ch "SELECT count() FROM parametros_vigentes(emergencia_id='prio', a_fecha=now64(3))")" "289"
+check "solo claves de la emergencia + globales: 291 claves" "$(ch "SELECT count() FROM parametros_vigentes(emergencia_id='prio', a_fecha=now64(3))")" "291"
 ch "$PI ('observacion','oc_fracc_min_contratos',4,2,'2026-01-01 00:00:00','u','override: C1 ahora exige 4 contratos')" async_insert=0 >/dev/null
 check "C1 respeta el override de la emergencia 'observacion' (k3 ya no completa 4 contratos)" "$(ag C1)" ""
 
