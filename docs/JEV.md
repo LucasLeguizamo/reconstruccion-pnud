@@ -1,6 +1,8 @@
 # Jev: decisión de arquitectura y diseño de implementación
 
-Fecha: 2026-12-12. Decisión aceptada para el diseño del proyecto. Implementación, migraciones y evaluación con API pendientes. No se ha instalado el SDK ni realizado una llamada a TypeSafe. Recibir una key no habilita decisiones automáticas.
+Fecha: 2026-12-12. Decisión aceptada para el diseño del proyecto. **Implementado: arnés de evaluación** (`web/lib/jev/`, `web/scripts/evaluar-jev.ts`, corpus sintético en `web/test/fixtures/jev-comparabilidad.json`), con el modelo fijado `jev-1.14.0` vía REST (`fetch`, sin SDK). Primer informe en [evaluaciones/](evaluaciones/). Pendientes: persistencia, rutas de API y uso en la app. Recibir una key no habilita decisiones automáticas.
+
+Correr: `cd web && npm run jev:evaluar` (llama a Jev, guarda `docs/evaluaciones/jev-comparabilidad-<fecha>.{md,json}`); `npm run jev:evaluar -- --recalcular <json> --prob-min 0.8` re-mide otra política sin volver a llamar al modelo.
 
 ## Decisión y alcance
 

@@ -346,7 +346,7 @@ Corren sobre el índice de contratos de urgencia manifiesta de SECOP II (`contra
 
 El rubro sugerido de cada contrato sale del segmento UNSPSC (tabla `unspsc_rubro`, p. ej. 50 → ALI, 42/51/85 → SAL, 78/15 → LOG); lo que no mapea queda `OTRO`.
 
-## 15. Jev: piloto de evaluación semántica (pendiente de implementar)
+## 15. Jev: piloto de evaluación semántica (arnés implementado; app pendiente)
 
 Decisión y diseño en [JEV.md](JEV.md). Configuración inicial propuesta para pruebas; no son límites legales ni resultados de calibración. No reutilizar `ia_confianza_min_campo` como umbral de Jev. Los parámetros de activación sin valor impiden automatización; no se sustituyen por valores implícitos.
 
@@ -372,7 +372,7 @@ Decisión y diseño en [JEV.md](JEV.md). Configuración inicial propuesta para p
 | `jev_meta_cobertura_min` | sin fijar | cobertura objetivo con las restricciones de error anteriores |
 | `jev_evaluacion_muestra_min` | sin fijar | acordar suficiencia de evaluación y distribución por categoría/región |
 
-`TYPESAFE_MODEL` es configuración de despliegue fijada a un modelo disponible y registrada por evaluación. `TYPESAFE_API_KEY` es un secreto del proceso; nunca una fila de `parametros`. Sin modelo, key o umbrales de activación válidos no hay automatización. Si no puede estimarse el consumo antes de una llamada, no despachar en lugar de saltar el presupuesto; tokens en vuelo cuentan para el límite. El costo monetario se estima con tarifa y fecha verificadas al integrar, sin asumir precios permanentes.
+`TYPESAFE_MODEL` es configuración de despliegue fijada a un modelo disponible y registrada por evaluación. `TYPESAFE_API_KEY` (o su alias `JEV_KEY`) es un secreto del proceso; nunca una fila de `parametros`. Sin modelo, key o umbrales de activación válidos no hay automatización. Si no puede estimarse el consumo antes de una llamada, no despachar en lugar de saltar el presupuesto; tokens en vuelo cuentan para el límite. El costo monetario se estima con tarifa y fecha verificadas al integrar, sin asumir precios permanentes.
 
 ## 16. Cambios de parámetros en vivo: reglas de validación
 
