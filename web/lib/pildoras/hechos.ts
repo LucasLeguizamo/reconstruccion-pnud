@@ -6,7 +6,9 @@
 
 export const TIPOS_EVENTO = ["RECHAZO", "SOBREGIRO", "DESBLOQUEO", "ADICION", "REDUCCION"] as const;
 export type TipoEvento = (typeof TIPOS_EVENTO)[number];
-export type TipoHecho = TipoEvento | "RESUMEN";
+// SECOP: una señal de los agentes C1–C5 sobre un contrato real de urgencia manifiesta (secop.ts).
+// PANORAMA: los contratos de urgencia firmados en los últimos días, según SECOP II.
+export type TipoHecho = TipoEvento | "RESUMEN" | "SECOP" | "PANORAMA";
 
 export const esEventoPildora = (tipo: string): tipo is TipoEvento => (TIPOS_EVENTO as readonly string[]).includes(tipo);
 
@@ -21,6 +23,17 @@ export type Datos = {
   lineas: { texto: string; cifra: string }[]; // desglose opcional (resumen: por regla)
   fecha: string; // AAAA-MM-DD del hecho, hora de Colombia
   fuente: string; // ruta de /api/v1 de donde salieron los datos
+  // Solo SECOP/PANORAMA (secop.ts): filas del tiquete en lugar de las de siempre, una nota fija del código para el
+  // cierre («una señal no es una prueba») y el texto de la fuente al pie.
+  filas?: [string, string][];
+  nota?: string;
+  pie_fuente?: string;
+  objeto?: string; // solo SECOP: qué se compró, del contrato tal cual (texto del código en pantalla; Claude no lo ve así)
+  // Hook (ADR 0036), se agregan después de que Claude redacta: las 3 propuestas tal cual (con «{CIFRA}»), cuál se
+  // usó (-1: ninguna pasó la verificación y se usa el titular) y el texto final en pantalla, con la cifra del código.
+  hooks?: string[];
+  hook_elegido?: number;
+  hook?: string;
 };
 
 export type EntradaClaude = {
@@ -30,7 +43,13 @@ export type EntradaClaude = {
   nombre_regla: string;
   regla_explicada: string; // REGLA_CLARA: punto de partida para regla_en_claro
   rubro: string; // nombre del rubro (agua, albergue...), sin montos
+  // Si la cifra grande es un monto en pesos o un conteo. Sin el número: solo para saber si el hook puede usar {CIFRA}.
+  cifra_es: "monto" | "conteo";
   reglas_del_dia?: string[]; // resumen: nombres de las reglas que actuaron, sin conteos
+  // SECOP: lugar del contrato (departamento y municipio, datos públicos) y su objeto sin cifras. Sin entidad ni proveedor.
+  lugar?: string;
+  objeto?: string;
+  rubros_del_periodo?: string[]; // PANORAMA: en qué se contrató más, sin montos
 };
 
 // Etiquetas de rubro de PARAMETROS §1 en lenguaje claro.
@@ -124,7 +143,8 @@ export function datosDeEvento(e: string, ev: EventoPublico, ctx: Contexto = {}):
   }
   return {
     datos: { ...base, cifra, etiqueta_cifra: etiqueta },
-    entrada: { tipo_hecho: ev.tipo, que_paso: que, nombre_regla: base.nombre_regla, regla_explicada: REGLA_CLARA[regla] ?? "", rubro },
+    entrada: { tipo_hecho: ev.tipo, que_paso: que, nombre_regla: base.nombre_regla, regla_explicada: REGLA_CLARA[regla] ?? "", rubro,
+      cifra_es: cifra.startsWith("$") ? "monto" : "conteo" },
   };
 }
 
@@ -151,6 +171,7 @@ export function datosDeResumen(e: string, fecha: string, dia: DiaLibro): { datos
         ? "Resumen del día: se reservó dinero para compras de la emergencia y el sistema detuvo intentos que no cumplían las reglas."
         : "Resumen del día: se reservó dinero para compras de la emergencia y ninguna solicitud tuvo que ser detenida.",
       nombre_regla: NOMBRE_REGLA[principal] ?? principal, regla_explicada: REGLA_CLARA[principal] ?? "", rubro: "", reglas_del_dia: [...new Set(nombres)],
+      cifra_es: "conteo",
     },
   };
 }

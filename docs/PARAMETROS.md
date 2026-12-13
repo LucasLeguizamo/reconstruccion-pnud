@@ -648,9 +648,65 @@ Son configuración de la app (no filas de `parametros`: no cambian ninguna regla
 | `pildora_modelo` | `claude-sonnet-5-5` | redacta con salida estructurada (JSON: titular, frase, regla_en_claro); respaldo del servidor ante rechazo de seguridad |
 | `pildora_esfuerzo` | low | `output_config.effort`: textos cortos, no razonamiento |
 | `pildora_max_tokens` | 1024 | tope de la respuesta de Claude |
-| `pildora_max_caracteres` | titular 60 · frase 140 · regla 90 | más largo = la verificación lo rechaza |
+| `pildora_max_caracteres` | titular 60 · frase 140 · regla 90 · hook 70 | más largo = la verificación lo rechaza (el hook, contando la cifra ya puesta; un hook largo solo se descarta) |
 | `pildora_sello` | «Datos del libro · /api/v1» | pie de cada video |
 | `pildora_zona_horaria` | America/Bogota | qué es «el día» del resumen diario |
+
+**Voz en off (ADR 0036, opcional).** Solo si hay `ELEVENLABS_API_KEY`; sin ella la píldora sale muda. La voz lee el texto ya verificado y la cifra **en palabras escritas por el código** (`web/lib/pildoras/numeros.ts`), nunca dígitos. Si falla, la píldora sale muda con aviso. Copia en `VOZ` de `web/lib/pildoras/config.ts`.
+
+| Parámetro | Valor de demo | Uso |
+|---|---|---|
+| `voz_modelo` | `eleven_multilingual_v2` | modelo de ElevenLabs (español; el más estable para narración) |
+| `voz_id` | `ELEVENLABS_VOICE_ID` (respaldo `JBFqnCBsd6RMkjVDRZzb`) | voz de la Voice Library; elegir una en español latinoamericano |
+| `voz_formato` | `mp3_44100_128` | audio que se mezcla en el MP4 |
+| `voz_ajustes` | estabilidad 0,45 · similitud 0,8 · estilo 0,2 · refuerzo del locutor sí · velocidad 1,2 | `voice_settings` de ElevenLabs: entonación viva y ritmo de red social (1,2 es el máximo), sin sonar inestable |
+| `voz_max_caracteres_guion` | 400 | ≈ 18–20 s de voz a velocidad 1,2; más largo = sin voz y con aviso |
+| `voz_margen_final_s` | 0,5 | el video dura lo que la voz más este margen… |
+| `voz_duracion_max_s` | 30 | …sin pasar de este tope ni bajar de `pildora_duracion_s` |
+| `voz_tope_ms` | 60000 | espera máxima de la llamada a ElevenLabs |
+
+**Plantilla «periódico de papel» (ADR 0036).** Cuatro escenas que siguen el guion de la voz (hook, cifra, regla, cierre), cabezote fijo y subtítulos palabra por palabra cuando hay voz. Copia en `PAPEL` de `web/lib/pildoras/config.ts`.
+
+| Parámetro | Valor de demo | Uso |
+|---|---|---|
+| `papel_duracion_muda_s` | 11 | sin voz: duración total |
+| `papel_inicios_mudos_s` | 0 · 2,2 · 5,2 · 8,2 | sin voz: cuándo entra cada escena |
+| `papel_duracion_min_con_voz_s` | 8 | con voz: mínimo (el tope es `voz_duracion_max_s`) |
+| `papel_adelanto_escena_s` | 0,1 | la escena entra un poco antes de que la voz empiece su parte |
+| `papel_palabras_por_subtitulo` | 3 | palabras por bloque de subtítulo (también corta en puntuación) |
+| `papel_marca_demo` | sí | las píldoras del libro llevan «Demo · datos simulados» mientras la emergencia sea de demostración |
+| `papel_cabezote` | «Boletín del gasto» · «Edición ciudadana» | nombre del periódico en el cabezote |
+| `papel_presentador` | sí · «Tigre Vigía» | un tigre dibujado presenta la noticia y mueve la boca con la voz; su lugar cambia con el estilo |
+| `papel_presentador_zoom_escena` | 0,72 | con presentador, la tarjeta de cada escena se reduce a este tamaño |
+
+**Píldoras desde SECOP (ADR 0036).** Señales C1–C5 sobre contratos reales de urgencia manifiesta y el panorama de lo contratado. Copia en `PILDORA_SECOP` de `web/lib/pildoras/config.ts`.
+
+| Parámetro | Valor | Efecto |
+|---|---|---|
+| `pildora_secop_mostrar_entidad` | sí | la entidad pública aparece en el tiquete; el proveedor nunca |
+| `pildora_secop_max_caracteres_objeto` | 160 | largo del objeto del contrato que ve Claude, ya sin cifras |
+| `pildora_secop_max_caracteres_objeto_pantalla` | 120 | «Qué se compró» en el video: el objeto del contrato tal cual, cortado en palabra |
+| `pildora_secop_ventana_panorama_dias` | 30 | días que resume la píldora de panorama |
+| `pildora_secop_orden_reglas` | C5 · C4 · C3 · C1 · C2 | qué señales se proponen primero como píldora |
+
+**Música y efectos (ADR 0036).** Base musical y efectos sintetizados por `web/scripts/sonidos.ts` (sin muestras de terceros, sin licencias), mezclados en el MP4: papel al entrar cada escena, rotulador en el resaltado, golpe del sello, campanita al aparecer la cifra. Si faltan los archivos, la píldora sale sin sonido. Copia en `SONIDO` de `web/lib/pildoras/config.ts`.
+
+| Parámetro | Valor | Efecto |
+|---|---|---|
+| `sonido_musica_con_voz` | 0,12 | volumen de la música cuando hay voz en off |
+| `sonido_musica_sin_voz` | 0,35 | volumen de la música en una píldora muda |
+| `sonido_efectos` | 0,6 | volumen de los efectos |
+
+**Vigía (ADR 0036).** Rondas que generan como BORRADOR las píldoras de los hechos nuevos. Copia en `VIGIA` de `web/lib/pildoras/config.ts`.
+
+| Parámetro | Valor | Efecto |
+|---|---|---|
+| `vigia_cada_min` | 15 | minutos entre rondas con `--cada` |
+| `vigia_max_por_ronda` | 5 | píldoras por ronda (cada una gasta una llamada a Claude y a ElevenLabs) |
+| `vigia_max_secop_por_ronda` | 2 | de esas, cuántas pueden venir de SECOP |
+| `vigia_ventana_eventos_h` | 48 | solo hechos del libro de las últimas horas |
+| `vigia_reintentos_verificador` | 2 | rechazos del verificador tras los que el hecho se deja |
+| `vigia_hora_resumen` | 20 | desde esta hora (Colombia) se generan el resumen del día y el panorama |
 
 ## 20. Histórico de contratación y precios de referencia
 
@@ -713,7 +769,7 @@ Puntaje de auditoría de **cada** contrato de `contratos_observados` (no solo la
 
 **Score** = Σ puntos de las reglas incumplidas, con tope `aud_score_tope`; el desglose suma exactamente los puntos brutos. **Nivel**: `CRITICO` ≥ `aud_nivel_critico_min`, `ALTO` ≥ `aud_nivel_alto_min`, `MEDIO` ≥ `aud_nivel_medio_min`, `BAJO` > 0, `SIN_HALLAZGOS` = 0.
 
-**Régimen del contrato**: el de `v_contratos_std.regimen` (§20, NORMATIVA §7.2): `ESPECIAL_DESASTRE` (SNGRD, Ley 1523 art. 66, derecho privado), `URGENCIA_MANIFIESTA_DL1420` (urgencia del ámbito del sismo que el Decreto Legislativo 1420 da por comprobada), `URGENCIA_MANIFIESTA_ORDINARIA` (Ley 80 arts. 42-43: acto propio de urgencia y control fiscal) y `ORDINARIO`. En todos rigen los principios (CP arts. 209 y 267; Ley 80 art. 23), las inhabilidades, la publicación en SECOP II y el control fiscal. Las reglas que miden contra la línea base o los umbrales de C1-C4 (A3, A5-A10) solo miran contratos de urgencia (`es_urgencia`), la población con que se calibraron (ADR 0009).
+**Régimen del contrato**: el de `v_contratos_std.regimen` (§20, NORMATIVA §7.2): `ESPECIAL_DESASTRE` (SNGRD, Ley 1523 art. 66, derecho privado), `URGENCIA_MANIFIESTA_DL1420` (urgencia del ámbito del sismo que el Decreto Legislativo 1420 da por comprobada), `URGENCIA_MANIFIESTA_ORDINARIA` (Ley 80 arts. 42-43: acto propio de urgencia y control fiscal) y `ORDINARIO`. En todos rigen los principios (CP arts. 209 y 267; Ley 80 art. 23), las inhabilidades, la publicación en SECOP II y el control fiscal. Las reglas que miden contra la línea base o los umbrales de C1-C4 (A3, A5-A10) solo miran contratos de urgencia (`es_urgencia`), la población con que se calibraron (ADR 0036).
 
 **Tipo de regla**: `PROCEDIMIENTO_LEY80` (no suma en `ESPECIAL_DESASTRE` ni en `URGENCIA_MANIFIESTA_DL1420`; se registra con 0 puntos y el texto «se habría marcado en régimen ordinario»; A18 tampoco suma en `URGENCIA_MANIFIESTA_ORDINARIA`, que es causal legal de contratación directa), `PRINCIPIO`, `CONTRATISTA`, `CALIDAD_DATO`. **Aplicación**: `APLICA` (incumplimiento), `CONDICIONADA` (solo indicador, puntos bajos, nunca se presenta como incumplimiento), `PENDIENTE` (reservada, 0 puntos, sin fuente todavía). Los umbrales de las reglas de contratista (A15-A17, A22, A27, A28) se calibraron con los 15 mayores contratistas de la crisis (AUDITORIA_CRISIS.md). `puntos_ordinario` guarda lo que sumaría un análisis ingenuo que aplica la Ley 80 a todo.
 

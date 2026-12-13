@@ -40,6 +40,7 @@ Decisiones difíciles de revertir, con su contexto y las alternativas descartada
 | [0033](0033-a32-pide-segunda-firma-en-s10.md) | A32 (persona natural con contrato de cuantía atípica) pide la segunda firma de S10 sin importar el nivel; lista parametrizada `gate_historial_reglas_firma` | Aceptada | 2026-12-13 |
 | [0034](0034-antecedentes-de-persona-natural-a32.md) | Antecedentes de la persona natural de A32 con Croma, sin publicarla (tabla interna pn_antecedentes, A11); corrida nombrada de la reputación con presupuesto propio; NIT con guion | Aceptada | 2026-12-13 |
 | [0035](0035-reputacion-de-contratistas-historicos.md) | Reputación de las 100 empresas contratistas de antes del sismo con Croma: mismo embudo de 0023, tope propio en el ledger y jobs 202 | Aceptada | 2026-12-13 |
+| [0036](0036-voz-en-off-de-las-pildoras.md) | Voz en off de las píldoras con ElevenLabs: la cifra se dice en palabras desde el libro, nunca desde un modelo | Propuesta (enmienda 0004) | 2026-12-12 |
 
 ## Cómo agregar una
 

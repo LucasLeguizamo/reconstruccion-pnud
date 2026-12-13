@@ -6,7 +6,7 @@
 import { execFile } from "node:child_process";
 import { copyFile, mkdir, mkdtemp, rm, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { promisify } from "node:util";
 
 const ejecutar = promisify(execFile);
@@ -17,28 +17,40 @@ const PREFIJO = process.env.PILDORAS_URL ?? "/pildoras";
 const HYPERFRAMES = "hyperframes@0.10.40";
 const TOPE_MS = 5 * 60_000;
 
-export type Renderizador = (html: string, id: string) => Promise<string>;
+// Adjuntos: archivos que la plantilla referencia en ./assets/ (la voz en off, ADR 0036).
+export type Adjunto = { nombre: string; datos: Uint8Array };
+export type Renderizador = (html: string, id: string, adjuntos?: Adjunto[]) => Promise<string>;
 
 // En una función de Vercel no hay Chrome ni `pnpm dlx`, y el disco (salvo /tmp) es de solo lectura y no persiste:
 // el render no puede correr ahí. Se avisa ANTES de gastar la llamada a Claude. Devuelve null si se puede renderizar.
 export const renderNoDisponible = (env: Record<string, string | undefined> = process.env): string | null =>
   env.VERCEL ? "en Vercel no se renderizan MP4 (sin Chrome ni disco persistente): generá la píldora con `pnpm pildoras` en un equipo con disco y subí el MP4 (ADR 0031)" : null;
 
-export const renderizarMp4: Renderizador = async (html, id) => {
+export const renderizarMp4: Renderizador = async (html, id, adjuntos = []) => {
   const no = renderNoDisponible();
   if (no) throw new Error(no);
   if (!/^[\w-]{1,80}$/.test(id)) throw new Error(`id de píldora inválido: ${id}`);
+  await mp4DesdeHtml(html, join(DIR_MP4, `${id}.mp4`), adjuntos);
+  return `${PREFIJO}/${id}.mp4`;
+};
+
+/** Graba la página de una píldora como MP4 en `destino` (ruta absoluta). Lo usan renderizarMp4 y el modo --prueba. */
+export async function mp4DesdeHtml(html: string, destino: string, adjuntos: Adjunto[] = []) {
   const dir = await mkdtemp(join(tmpdir(), "pildora-"));
   try {
     await writeFile(join(dir, "index.html"), html);
+    if (adjuntos.length) await mkdir(join(dir, "assets"), { recursive: true });
+    for (const a of adjuntos) {
+      if (!/^[\w.-]{1,80}$/.test(a.nombre) || a.nombre.startsWith(".")) throw new Error(`nombre de adjunto inválido: ${a.nombre}`);
+      await writeFile(join(dir, "assets", a.nombre), a.datos);
+    }
     await writeFile(join(dir, "hyperframes.json"), JSON.stringify({ paths: { assets: "assets" } }));
     const salida = join(dir, "salida.mp4");
     await ejecutar("pnpm", ["dlx", "--allow-build=esbuild", HYPERFRAMES, "render", "--quality", "looks", "-o", salida], { cwd: dir, timeout: TOPE_MS, maxBuffer: 16 * 1024 * 1024 });
     if (!(await stat(salida)).size) throw new Error("HyperFrames produjo un MP4 vacío");
-    await mkdir(DIR_MP4, { recursive: true });
-    await copyFile(salida, join(DIR_MP4, `${id}.mp4`));
-    return `${PREFIJO}/${id}.mp4`;
+    await mkdir(dirname(destino), { recursive: true });
+    await copyFile(salida, destino);
   } finally {
-    await rm(dir, { recursive: true, force: true });
+    await rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 500 }).catch(() => {}); // Windows: Chrome puede tardar en soltar la carpeta
   }
-};
+}

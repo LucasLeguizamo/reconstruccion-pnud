@@ -42,7 +42,8 @@ export async function generarPildora(e: string, evento_id: string): Promise<Resu
     const r = await generar({ emergencia_id: e, evento_id, generada_por: u.id }, deps);
     refresh();
     if (r.ok) return { ok: true, regla: "", id: r.id, mp4: r.mp4,
-      motivo: r.repetida ? "Ya había una píldora de este evento: está en la cola" : "Borrador listo: falta la aprobación de COMUNICACIONES en /pildoras/cola" };
+      motivo: r.repetida ? "Ya había una píldora de este evento: está en la cola"
+        : `Borrador listo${r.voz ? " con voz" : ""}: falta la aprobación de COMUNICACIONES en /pildoras/cola${r.aviso ? `. ${r.aviso}` : ""}` };
     return { ok: false, regla: r.problemas ? "VERIFICACION" : "HECHO", motivo: r.motivo, id: r.id };
   } catch (err) {
     console.error("pildoras", err);
