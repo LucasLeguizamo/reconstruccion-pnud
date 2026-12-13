@@ -62,7 +62,7 @@ test("--prueba: todos los textos fijos pasan el verificador y sus hooks también
   const { verificarTexto } = await import("../lib/pildoras/verificar.ts");
   const { problemasHook } = await import("../lib/pildoras/hooks.ts");
   const d = { cifra: "$30.000.000", etiqueta_cifra: "en juego" } as Parameters<typeof problemasHook>[1];
-  const permitido = { numeros: [30_000_000], proveedores: [] };
+  const permitido = { numeros: [] as string[], proveedores: [] };
   for (const [k, f] of Object.entries(TEXTOS_FIJOS)) for (const cifra_es of ["monto", "conteo"] as const) {
     const t = f({ tipo_hecho: "RECHAZO", que_paso: "", nombre_regla: "", regla_explicada: "", rubro: "", cifra_es });
     assert.deepEqual(verificarTexto(t, permitido), [], `${k} (${cifra_es})`);

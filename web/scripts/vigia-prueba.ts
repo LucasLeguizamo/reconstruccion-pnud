@@ -99,6 +99,42 @@ async function prepararBase(c: ClickHouseClient) {
   await c.command({ query: bloque(/^CREATE OR REPLACE VIEW pildoras_vigentes AS$/m, /;\s*$/m) });
 }
 
+const esc = (s: string) => s.replace(/[&<>"]/g, (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[ch]!);
+
+/**
+ * public/pildoras/prueba/index.html: todos los BORRADOR de la base de prueba como un feed de celulares que se reproducen
+ * en el navegador (?play de la plantilla). Clic en un teléfono: vuelve a empezar. Sin FFmpeg: es la vista previa, no el MP4.
+ */
+export async function escribirFeed(c: ClickHouseClient, dir: string) {
+  const filas = await q<{ id: string; titular: string; mp4: string; datos: string; tipo: string }>(
+    `SELECT id, titular, mp4, datos FROM pildoras_vigentes WHERE estado = 'BORRADOR' AND mp4 LIKE '/pildoras/prueba/%' ORDER BY ts DESC`, {}, c);
+  const tarjetas = filas.map((f) => {
+    const d = JSON.parse(f.datos || "{}") as { tipo?: string; hook?: string; cifra?: string };
+    const src = f.mp4.replace("/pildoras/prueba/", "");
+    return `<figure><div class="tel" title="Clic para repetir"><iframe src="${esc(src)}?play" loading="lazy" title="${esc(f.titular)}"></iframe></div>
+      <figcaption><b>${esc(d.tipo ?? "")}</b> ${esc(d.hook || f.titular)}</figcaption></figure>`;
+  }).join("\n");
+  await writeFile(resolve(dir, "index.html"), `<!DOCTYPE html><html lang="es"><head><meta charset="utf-8"><title>Píldoras de prueba</title>
+<style>
+  body { margin: 0; padding: 24px; background: #1d1b18; color: #f3ecdf; font: 15px/1.4 system-ui, sans-serif; }
+  h1 { font-size: 20px; margin: 0 0 4px; } p { margin: 0 0 20px; color: #b9ae9c; }
+  main { display: flex; flex-wrap: wrap; gap: 24px; }
+  figure { margin: 0; width: 270px; }
+  .tel { width: 270px; height: 480px; overflow: hidden; border-radius: 22px; border: 6px solid #000; background: #000; cursor: pointer; position: relative; }
+  iframe { width: 1080px; height: 1920px; border: 0; transform: scale(.25); transform-origin: 0 0; pointer-events: none; }
+  figcaption { margin-top: 8px; font-size: 13px; } figcaption b { display: block; font-size: 11px; letter-spacing: .08em; color: #e3b341; }
+</style></head><body>
+<h1>Píldoras de prueba · ${filas.length} en borrador</h1>
+<p>Datos reales de la base de la app, guardadas en la base de prueba. Vista previa animada (sin voz); clic en un teléfono para repetir.</p>
+<main>${tarjetas}</main>
+<script>
+  for (const t of document.querySelectorAll(".tel")) t.addEventListener("click", () => {
+    const tl = t.querySelector("iframe").contentWindow.__timelines?.main; if (tl) tl.play(0);
+  });
+</script>
+</body></html>`);
+}
+
 export async function prueba(db: string, redactor: Redactor, extra: Partial<Deps> = {}): Promise<Informe> {
   const app = process.env.PNUD_DB ?? "pnud";
   if (db === app) throw new Error(`--prueba escribe en una base distinta de la de la app (${app})`);
@@ -121,7 +157,9 @@ export async function prueba(db: string, redactor: Redactor, extra: Partial<Deps
       return { ...k, eventos: unoPor(k.eventos, (x) => x.tipo), senales: unoPor(k.senales, (x) => x.regla), resumenes: k.resumenes.slice(0, 1) };
     };
     // Una píldora por formato: hasta cinco tipos de evento, cinco reglas de SECOP, un resumen y el panorama.
-    return await ronda(leer, (p) => generar(p, deps), { ...VIGIA, max_por_ronda: 12, max_secop_por_ronda: 5 });
+    const inf = await ronda(leer, (p) => generar(p, deps), { ...VIGIA, max_por_ronda: 12, max_secop_por_ronda: 5 });
+    await escribirFeed(c, dir);
+    return inf;
   } finally {
     await c.close();
   }
