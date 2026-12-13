@@ -132,3 +132,21 @@ ilustración SVG propia y un **estilo de composición** (periódico, cartel, tab
 que cambia el encabezado, la forma de las tarjetas, la tipografía, dónde va cada cosa, cómo entra cada escena y cómo se
 ven los subtítulos. Las píldoras de SECOP se cuentan como noticia: quién y dónde arriba, «Qué se compró», fecha de firma y
 número del contrato. Las del libro llevan «Demo · datos simulados» mientras la emergencia sea de demostración.
+
+## Presentador: el «Tigre Vigía» (13-dic-2026)
+
+Las píldoras las presenta un tigre dibujado (`web/lib/pildoras/tigre.ts`), semirrealista, con saco y corbata,
+detrás de un escritorio de noticiero. Se activa con `PAPEL.presentador` (copia en `docs/PARAMETROS.md`).
+
+- **Un lugar por estilo**, para que las noticias no se vean iguales: abajo a la izquierda (cartel), abajo a la
+  derecha (periódico y tabloide), al centro (expediente), grande y sin escritorio como profesor (pizarra) y en un
+  recuadro «EN VIVO» de corresponsal (noticiero). La tarjeta de cada escena se reduce
+  (`PAPEL.presentador_zoom_escena`) para dejarle la parte de abajo, y los subtítulos se corren al lado libre.
+- **Habla con la voz**: la mandíbula baja dentro del hocico. Si hay MP3 local y ffmpeg (`vigia --prueba`), sigue la
+  envolvente de volumen; si no, abre en las vocales según los tiempos por carácter de ElevenLabs; sin tiempos, hace
+  un vaivén genérico mientras dura la voz. Sin voz, el tigre está pero no habla.
+- **Gesticula**: asiente y gira la cabeza con la energía de la frase, parpadea, respira, mueve orejas y bigotes, y en
+  cada escena mira la tarjeta mientras la cámara se le acerca.
+- **No imita a personas reales.** Se descartó poner a un político (ni siquiera al presidente) «hablando»: sería un
+  video falso de alguien real en un tema de contratos públicos, que puede circular como auténtico. El tigre es un
+  personaje propio, sin relación con campañas ni marcas de terceros, igual que el resto de la plantilla.

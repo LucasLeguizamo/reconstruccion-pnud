@@ -19,6 +19,7 @@ import { insertarEstado, leerPildora } from "../lib/pildoras/almacen.ts";
 import { mp4DesdeHtml } from "../lib/pildoras/render.ts";
 import { adjuntosSonido } from "../lib/pildoras/sonido.ts";
 import { htmlPapel, type VozPapel } from "../lib/pildoras/plantilla-papel.ts";
+import { bocaDesdeAstats, type Boca } from "../lib/pildoras/tigre.ts";
 import { guionNarrado } from "../lib/pildoras/guion.ts";
 import type { Locutor } from "../lib/pildoras/voz.ts";
 import { ronda, type Informe } from "../lib/pildoras/vigia.ts";
@@ -263,6 +264,7 @@ export async function grabarMp4(c: ClickHouseClient, dir: string, o: { todos?: b
           console.log(`  ↺ ${f.id}: voz reusada (${(err as Error).message.slice(0, 60)}…)`);
         }
       }
+      if (voz) voz.boca = await bocaDeLaVoz(join(dir, f.id, "assets", "voz.mp3"));
       const html = htmlPapel(datos, texto, voz, sonidos.length > 0);
       await mkdir(join(dir, f.id), { recursive: true });
       await writeFile(join(dir, f.id, "index.html"), html); // la vista previa en el navegador, con la misma voz
@@ -314,4 +316,17 @@ export async function prueba(db: string, redactor: Redactor, extra: Partial<Deps
   } finally {
     await c.close();
   }
+}
+
+/** Envolvente de la voz grabada (RMS cada 1/15 s) para la boca del presentador. Sin ffmpeg, la boca sale de los tiempos. */
+async function bocaDeLaVoz(ruta: string): Promise<Boca | undefined> {
+  if (!existsSync(ruta)) return undefined;
+  try {
+    const { execFileSync } = await import("node:child_process");
+    const salida = execFileSync("ffmpeg", ["-hide_banner", "-nostats", "-i", ruta, "-af",
+      "aresample=8000,asetnsamples=n=533:p=0,astats=metadata=1:reset=1,ametadata=print:key=lavfi.astats.Overall.RMS_level:file=-",
+      "-f", "null", "-"], { stdio: ["ignore", "pipe", "ignore"], maxBuffer: 8 * 1024 * 1024 }).toString();
+    const boca = bocaDesdeAstats(salida);
+    return boca.length ? boca : undefined;
+  } catch { return undefined; }
 }

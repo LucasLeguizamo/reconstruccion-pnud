@@ -13,8 +13,10 @@ import type { TextoClaude } from "./verificar.ts";
 import type { Tiempos } from "./voz.ts";
 import { comparacionDe, glosaDe, ICONOS, pasosDe } from "./explicador.ts";
 import { CSS_ENCABEZADOS, CSS_ESTILOS, encabezado, ENTRADA, temaDe } from "./tema.ts";
+import { bocaDesdeTiempos, bocaGenerica, cssTigre, htmlTigre, jsTigre, type Boca } from "./tigre.ts";
 
-export type VozPapel = { src: string; duracion_s: number; tiempos?: Tiempos };
+// boca: apertura de la boca del presentador [segundo, 0..1], de la envolvente de la voz grabada (tigre.ts); si falta, sale de los tiempos.
+export type VozPapel = { src: string; duracion_s: number; tiempos?: Tiempos; boca?: Boca };
 
 const esc = (s: string) =>
   s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
@@ -168,6 +170,11 @@ export function htmlPapel(d: Datos, t: TextoClaude, voz?: VozPapel, sonido = fal
     ...inicios.map((s, i) => `tl.fromTo("#e${i + 1} .sombra", { scale: 1 }, { scale: 1.045, duration: ${Math.max(0.3, fin(i) - s)}, ease: "none" }, ${s});`),
     ...inicios.map((s, i) => `tl.fromTo("#pg${i + 1}", { width: "0%" }, { width: "100%", duration: ${Math.max(0.1, fin(i) - s)}, ease: "none" }, ${s});`),
   );
+  // Presentador (tigre.ts): habla solo si hay voz.
+  if (PAPEL.presentador) {
+    const boca = !voz ? [] : voz.boca?.length ? voz.boca : voz.tiempos ? bocaDesdeTiempos(voz.tiempos) : bocaGenerica(voz.duracion_s);
+    js.push(...jsTigre(tema.estilo, D, inicios, boca));
+  }
   bloques.forEach((b, i) => {
     js.push(`tl.set("#sb${i}", { opacity: 1 }, ${b.inicio}); tl.set("#sb${i}", { opacity: 0 }, ${b.fin});`);
     b.palabras.forEach((p, j) => js.push(`tl.set("#sb${i}w${j}", { color: "#ffd83d" }, ${p.inicio}); tl.set("#sb${i}w${j}", { color: "#ffffff" }, ${p.fin});`));
@@ -275,6 +282,7 @@ export function htmlPapel(d: Datos, t: TextoClaude, voz?: VozPapel, sonido = fal
     box-shadow: 5px 6px 0 rgba(0,0,0,.25); }
 
   ${CSS_ESTILOS}
+  ${PAPEL.presentador ? cssTigre(tema.estilo) : ""}
   ${CSS_ENCABEZADOS}
 
   /* Barra de progreso tipo historia */
@@ -353,6 +361,7 @@ export function htmlPapel(d: Datos, t: TextoClaude, voz?: VozPapel, sonido = fal
     </div></div>
     <p class="insignia">Control Previo<small>Revisa el expediente completo</small></p>
   </section>`)}
+  ${PAPEL.presentador ? clip("c-tigre", htmlTigre(tema.estilo)) : ""}
   ${bloques.length ? clip("c-subs", `<div id="subs">${subs}</div>`) : ""}
   ${voz ? `<audio id="voz" src="${esc(voz.src)}" data-start="0" data-duration="${D}" data-volume="1"></audio>` : ""}
   ${sonido ? pistasSonido(inicios, D, !!voz) : ""}

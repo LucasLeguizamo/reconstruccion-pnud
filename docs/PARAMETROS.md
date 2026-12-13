@@ -577,6 +577,8 @@ Son configuración de la app (no filas de `parametros`: no cambian ninguna regla
 | `papel_palabras_por_subtitulo` | 3 | palabras por bloque de subtítulo (también corta en puntuación) |
 | `papel_marca_demo` | sí | las píldoras del libro llevan «Demo · datos simulados» mientras la emergencia sea de demostración |
 | `papel_cabezote` | «Boletín del gasto» · «Edición ciudadana» | nombre del periódico en el cabezote |
+| `papel_presentador` | sí · «Tigre Vigía» | un tigre dibujado presenta la noticia y mueve la boca con la voz; su lugar cambia con el estilo |
+| `papel_presentador_zoom_escena` | 0,72 | con presentador, la tarjeta de cada escena se reduce a este tamaño |
 
 **Píldoras desde SECOP (ADR 0009).** Señales C1–C5 sobre contratos reales de urgencia manifiesta y el panorama de lo contratado. Copia en `PILDORA_SECOP` de `web/lib/pildoras/config.ts`.
 

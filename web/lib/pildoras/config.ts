@@ -43,6 +43,9 @@ export const PAPEL = {
   marca_demo: true, // las píldoras del libro (no SECOP) llevan «DEMO · datos simulados»: la emergencia es de demostración // palabras por bloque de subtítulo (también corta en puntuación)
   cabezote: "Boletín del gasto",
   edicion: "Edición ciudadana",
+  presentador: true, // el «Tigre Vigía» (tigre.ts) presenta la noticia en un lugar distinto según el estilo
+  presentador_nombre: "Tigre Vigía",
+  presentador_zoom_escena: 0.72, // con presentador, la tarjeta se reduce para dejarle la parte de abajo
 } as const;
 
 // Píldoras desde SECOP II (ADR 0009, «Píldoras desde SECOP»). Copia de docs/PARAMETROS.md §19.
