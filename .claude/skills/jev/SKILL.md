@@ -18,6 +18,16 @@ Diseño completo y decisiones: `docs/JEV.md`. Parámetros: `docs/PARAMETROS.md` 
 
 Jev **recomienda**; el código compone y aplica la política; una persona confirma. Nunca decisión global «aprobar/rechazar» en una sola pregunta. Nunca se suma una probabilidad de Jev al score de proveedor.
 
+## Dos proveedores, mismo contrato (ADR 0020)
+
+| Para | Proveedor | Por qué |
+|---|---|---|
+| Juicio corto (un par de líneas, el objeto de un contrato) | `typesafe` (Jev, por defecto) | ~140 ms y probabilidades graduadas, que sirven para fijar umbrales |
+| Pregunta sobre un documento largo y denso (ubicar evidencia, contrastar una afirmación) | `subq` (Snap 1.3, 384K de contexto) | lo lee de forma nativa y sin costo; Jev necesita un header experimental y gasta medio tope por llamada |
+| Extraer o redactar a partir de documentos enormes | SubQ Savant (4M, OpenAI-compatible) | candidato sin evaluar: necesita su propio corpus |
+
+Se elige con `preguntar(state, q, { proveedor: "subq" })`, con `JEV_PROVEEDOR=subq` o con `--proveedor subq` en el arnés. Las keys son `SUBQ_API_KEY` o `SUBQ_KEY`. Datos reales a SubQ, solo con ZDR activado.
+
 ## Cómo usarlo
 
 Todo desde `web/`. La key viene de `JEV_KEY` o `TYPESAFE_API_KEY` en el `.env` de la raíz. El modelo está fijado en `jev-1.14.0` (`lib/jev/client.ts`, `MODELO_FIJADO`); se cambia con `TYPESAFE_MODEL`.
@@ -32,6 +42,7 @@ Todo desde `web/`. La key viene de `JEV_KEY` o `TYPESAFE_API_KEY` en el `.env` d
 | Llamada cruda con validación y reintento | `preguntar(state, questions)` en `lib/jev/client.ts` |
 | Arnés de vinculación contrato↔emergencia | `pnpm jev:evaluar --caso vinculacion [--solo id1,id2]` |
 | Priorizar los contratos de A19 (población real) | `pnpm jev:a19 --presupuesto <tokens que quedan hoy>`: reanudable, una llamada por objeto distinto |
+| Comparar proveedores con un documento largo | `node scripts/contexto-system-one.ts [--solo snap]` (en Jev gasta ~55k tokens) |
 | Tests sin red | `node --test test/jev.test.ts` |
 
 ## Contrato (REST)

@@ -72,3 +72,13 @@ test("vinculación: cada relación da su prioridad; bajo umbral va a revisión; 
   const m = metricas(vinc.caso, [{ id: "y", esperado: { relacion: "FUNCIONAMIENTO" } }], [{ id: "y", answers: { relacion: { type: "choice", choice: "ATENCION_DESASTRE", confidence: 0.9, probabilities: { ATENCION_DESASTRE: 0.9, OTRO_EVENTO: 0, GENERICO_RIESGO: 0, FUNCIONAMIENTO: 0.1 } } } }]);
   assert.equal(m.recomendacion.aceptaIndebido, 1);
 });
+
+test("proveedor: mismo contrato, otra URL y otra key; proveedor desconocido es error", async () => {
+  let url = "";
+  const body = { model: "subq-snap-1.3", usage: { input_tokens: 1, output_tokens: 0 }, answers: todos("COINCIDE") };
+  const f = (async (u: string) => { url = u; return Response.json(body); }) as unknown as typeof fetch;
+  const r = await preguntar({}, PREGUNTAS, { proveedor: "subq", key: "k", fetcher: f });
+  assert.equal(url, "https://api.subq.ai/v1/systemone");
+  assert.equal(r.modelo_pedido, "subq-snap-1.3");
+  await assert.rejects(preguntar({}, PREGUNTAS, { proveedor: "otro" as never, key: "k", fetcher: f }), /proveedor desconocido/);
+});

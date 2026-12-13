@@ -3,7 +3,7 @@
 // Modo OBSERVACION: no escribe en ClickHouse ni toca el libro.
 //
 // Uso (desde web/):
-//   node scripts/evaluar-jev.ts [--caso comparabilidad|vinculacion] [--corpus …] [--prob-min 0.8] [--solo id1,id2]
+//   node scripts/evaluar-jev.ts [--caso comparabilidad|vinculacion] [--corpus …] [--prob-min 0.8] [--solo id1,id2] [--proveedor typesafe|subq]
 //   node scripts/evaluar-jev.ts --recalcular <respuestas.json> [--prob-min 0.8]   # re-mide sin llamar al modelo
 // Lee ../.env o $ENV_FILE (TYPESAFE_API_KEY o JEV_KEY; TYPESAFE_MODEL opcional).
 import { createHash } from "node:crypto";
@@ -19,6 +19,7 @@ type Corrida = import("../lib/jev/arnes.ts").Corrida;
 const args = process.argv.slice(2);
 const opt = (k: string) => { const i = args.indexOf(`--${k}`); return i >= 0 ? args[i + 1] : undefined; };
 const nombreCaso = opt("caso") ?? "comparabilidad";
+const proveedor = (opt("proveedor") ?? process.env.JEV_PROVEEDOR ?? "typesafe") as import("../lib/jev/client.ts").Proveedor;
 const CASOS = { comparabilidad: "../lib/jev/comparabilidad.ts", vinculacion: "../lib/jev/vinculacion.ts" } as const;
 if (!(nombreCaso in CASOS)) throw new Error(`--caso desconocido: ${nombreCaso} (hay: ${Object.keys(CASOS).join(", ")})`);
 const def = (await import(CASOS[nombreCaso as keyof typeof CASOS])).caso as import("../lib/jev/arnes.ts").DefCaso & { version: string; estado: (c: never) => unknown };
@@ -43,7 +44,7 @@ if (recalc) {
   corridas = [];
   meta = { modelo_pedido: "", modelo: "", input_tokens: 0, output_tokens: 0, latencia_ms: [] };
   for (const c of casos) { // ponytail: secuencial (jev_concurrencia_max = 2 no hace falta para 14 casos)
-    const r = await preguntar(def.estado(c as never), def.preguntas as never);
+    const r = await preguntar(def.estado(c as never), def.preguntas as never, { proveedor });
     corridas.push({ id: c.id, answers: r.answers as Corrida["answers"] });
     Object.assign(meta, { modelo_pedido: r.modelo_pedido, modelo: r.modelo });
     meta.input_tokens += r.usage.input_tokens; meta.output_tokens += r.usage.output_tokens; meta.latencia_ms.push(r.latencia_ms);
@@ -99,7 +100,7 @@ Corpus chico (${corpus.fuente}): sirve para detectar regresiones y fijar el cont
 
 const dir = resolve(RAIZ, "docs/evaluaciones");
 mkdirSync(dir, { recursive: true });
-const base = resolve(dir, `jev-${nombreCaso}-${fecha}${solo ? "-parcial" : ""}`);
+const base = resolve(dir, `jev-${nombreCaso}-${fecha}${proveedor === "typesafe" ? "" : `-${proveedor}`}${solo ? "-parcial" : ""}`);
 writeFileSync(`${base}.md`, informe);
 if (!recalc) writeFileSync(`${base}.json`, JSON.stringify({ hash_preguntas: hashPreguntas, meta, corridas }, null, 1));
 console.log(informe);

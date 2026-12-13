@@ -4,6 +4,8 @@ Fecha: 2026-12-12. Decisión aceptada para el diseño del proyecto. **Implementa
 
 Correr: `cd web && npm run jev:evaluar` (llama a Jev, guarda `docs/evaluaciones/jev-comparabilidad-<fecha>.{md,json}`); `npm run jev:evaluar -- --recalcular <json> --prob-min 0.8` re-mide otra política sin volver a llamar al modelo.
 
+> **Ampliado por [ADR 0020](adr/0020-system-one-dos-proveedores.md):** el adaptador también habla con SubQ Snap, que tiene el mismo contrato. Jev sigue para juicios cortos y Snap atiende contexto largo.
+
 ## Decisión y alcance
 
 Incorporar **Jev de TypeSafe AI** como evaluador probabilístico de preguntas semánticas acotadas dentro del proceso de auditoría. El primer caso será **comparabilidad de líneas de compra para supervisión de precios**, en modo observación y con contraste humano. Complementa [CONTROL_PRECIOS.md](CONTROL_PRECIOS.md); no modifica sus requisitos de evidencia ni las invariantes de [PARAMETROS.md](PARAMETROS.md).
