@@ -11,6 +11,8 @@
 #      desarrollo del ambito que contratan por el art. 66 sin llamarse «gestion del riesgo» (HISTORICO §12, ADR 0016).
 #      Es un superconjunto: la vista decide si es art. 66 (ESPECIAL_DESASTRE) o el regimen propio de la entidad.
 #   4. los de los operadores de pago de los FIC del FNGRD (operadores_fngrd, que carga antes db/ingesta_fngrd.sh), ADR 0018.
+# El proveedor que SECOP llama persona natural (tipo de documento distinto de NIT) se guarda como PN-<hash> salvo que pn_entidad_motivo
+# pruebe que es una entidad (ADR 0029): entonces conserva NIT y razon social y va por la ruta de empresa.
 # Idempotente: ReplacingMergeTree por id_contrato, reingestar no duplica (un contrato que cae en varios pasos queda una vez).
 # Uso: db/ingesta_secop.sh [base]   (por defecto pnud)
 # Columnas extra (modalidad, inicio, dias adicionados, orden, sector, recursos...) para el historico: docs/HISTORICO.md §1.
@@ -20,25 +22,34 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 DB="${1:-pnud}"
 set -a; . "${ENV_FILE:-$ROOT/.env}"; set +a
 SRC='https://www.datos.gov.co/resource/jbjy-vk9h.csv'
-COLS='id_contrato,proceso_de_compra,nit_entidad,nombre_entidad,departamento,ciudad,estado_contrato,tipo_de_contrato,justificacion_modalidad_de,codigo_de_categoria_principal,objeto_del_contrato,fecha_de_firma,fecha_de_fin_del_contrato,tipodocproveedor,documento_proveedor,proveedor_adjudicado,valor_del_contrato,valor_facturado,valor_pagado,urlproceso,modalidad_de_contratacion,fecha_de_inicio_del_contrato,dias_adicionados,orden,sector,origen_de_los_recursos,destino_gasto,es_pyme,valor_pendiente_de_ejecucion,duraci_n_del_contrato,localizaci_n,ultima_actualizacion'
+COLS='id_contrato,proceso_de_compra,nit_entidad,nombre_entidad,departamento,ciudad,estado_contrato,tipo_de_contrato,justificacion_modalidad_de,codigo_de_categoria_principal,objeto_del_contrato,fecha_de_firma,fecha_de_fin_del_contrato,tipodocproveedor,documento_proveedor,proveedor_adjudicado,es_grupo,valor_del_contrato,valor_facturado,valor_pagado,urlproceso,modalidad_de_contratacion,fecha_de_inicio_del_contrato,dias_adicionados,orden,sector,origen_de_los_recursos,destino_gasto,es_pyme,valor_pendiente_de_ejecucion,duraci_n_del_contrato,localizaci_n,ultima_actualizacion'
 SQL="INSERT INTO contratos_observados (id_contrato, proceso_de_compra, nit_entidad, entidad, departamento, ciudad, estado_contrato,
   tipo_de_contrato, justificacion, unspsc, objeto, fecha_firma, fecha_fin, persona_natural, proveedor_id, proveedor,
   valor, valor_facturado, valor_pagado, url, modalidad, fecha_inicio, dias_adicionados, orden_entidad, sector, origen_recursos,
-  destino_gasto, es_pyme, valor_pendiente_ejecucion, duracion, localizacion, ultima_actualizacion)
+  destino_gasto, es_pyme, valor_pendiente_ejecucion, duracion, localizacion, ultima_actualizacion,
+  tipo_doc_proveedor, es_grupo, proveedor_entidad_motivo)
 SELECT id_contrato, proceso_de_compra, nit_entidad, nombre_entidad, departamento, ciudad, estado_contrato,
   tipo_de_contrato, justificacion_modalidad_de, replaceRegexpOne(codigo_de_categoria_principal, '^V1\\\\.', ''),
   objeto_del_contrato, parseDateTime64BestEffortOrNull(fecha_de_firma, 3, 'UTC'), parseDateTime64BestEffortOrNull(fecha_de_fin_del_contrato, 3, 'UTC'),
-  tipodocproveedor != 'NIT' AS pn,
+  tipodocproveedor != 'NIT' AND motivo = '' AS pn,
   if(pn, concat('PN-', substring(hex(SHA256(documento_proveedor)), 1, 16)), documento_proveedor),
   if(pn, 'Persona natural', proveedor_adjudicado),
   toInt64OrZero(valor_del_contrato), toInt64OrZero(valor_facturado), toInt64OrZero(valor_pagado), urlproceso,
   modalidad_de_contratacion, parseDateTime64BestEffortOrNull(fecha_de_inicio_del_contrato, 3, 'UTC'), toInt32OrZero(dias_adicionados),
   orden, sector, origen_de_los_recursos, destino_gasto, es_pyme, toInt64OrZero(valor_pendiente_de_ejecucion), duraci_n_del_contrato,
-  trimBoth(replaceRegexpAll(localizaci_n, '\\\\s+', ' ')), parseDateTime64BestEffortOrNull(ultima_actualizacion, 3, 'UTC')
+  trimBoth(replaceRegexpAll(localizaci_n, '\\\\s+', ' ')), parseDateTime64BestEffortOrNull(ultima_actualizacion, 3, 'UTC'),
+  tipodocproveedor, toUInt8(es_grupo = 'Si'),
+  -- ADR 0029: SECOP llama persona natural a todo proveedor sin tipo NIT. pn_entidad_motivo (db/schema.sql) devuelve la senal de
+  -- que es una entidad (grupo, forma de sociedad, NIT de sociedad, convenio del Decreto 092); con senal queda como empresa.
+  if(tipodocproveedor != 'NIT', pn_entidad_motivo(tipodocproveedor, documento_proveedor, proveedor_adjudicado, toUInt8(es_grupo = 'Si'),
+    tipo_de_contrato, justificacion_modalidad_de,
+    (SELECT valor_txt FROM parametros_vigentes(emergencia_id = 'historico', a_fecha = now64(3)) WHERE clave = 'pub_pn_razon_social_patron'),
+    (SELECT valor_txt FROM parametros_vigentes(emergencia_id = 'historico', a_fecha = now64(3)) WHERE clave = 'pub_pn_nit_sociedad_patron'),
+    (SELECT valor_txt FROM parametros_vigentes(emergencia_id = 'historico', a_fecha = now64(3)) WHERE clave = 'hist_regimen_esal_justificacion')), '') AS motivo
 FROM input('id_contrato String, proceso_de_compra String, nit_entidad String, nombre_entidad String, departamento String, ciudad String,
   estado_contrato String, tipo_de_contrato String, justificacion_modalidad_de String, codigo_de_categoria_principal String,
   objeto_del_contrato String, fecha_de_firma String, fecha_de_fin_del_contrato String, tipodocproveedor String,
-  documento_proveedor String, proveedor_adjudicado String, valor_del_contrato String, valor_facturado String,
+  documento_proveedor String, proveedor_adjudicado String, es_grupo String, valor_del_contrato String, valor_facturado String,
   valor_pagado String, urlproceso String, modalidad_de_contratacion String, fecha_de_inicio_del_contrato String,
   dias_adicionados String, orden String, sector String, origen_de_los_recursos String, destino_gasto String, es_pyme String,
   valor_pendiente_de_ejecucion String, duraci_n_del_contrato String, localizaci_n String, ultima_actualizacion String')
