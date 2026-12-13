@@ -93,6 +93,7 @@ export function datosEstructurados() {
     isBasedOn: {
       '@type': 'SoftwareSourceCode', name: NOMBRE,
       codeRepository: REPOSITORIO,
+      license: `${REPOSITORIO}/blob/main/LICENSE`,
       programmingLanguage: ['TypeScript', 'SQL'],
     },
   };

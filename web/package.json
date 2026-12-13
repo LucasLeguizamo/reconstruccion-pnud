@@ -15,7 +15,8 @@
     "pildoras:diario": "node scripts/pildoras.ts diario",
     "pildoras": "node scripts/pildoras.ts",
     "jev:evaluar": "node scripts/evaluar-jev.ts",
-    "jev:a19": "node scripts/jev-vinculacion.ts"
+    "jev:a19": "node scripts/jev-vinculacion.ts",
+    "test:unit": "node --test --test-skip-pattern=\"^en vivo:\" test/compuerta.test.ts test/publico.test.ts test/permisos.test.ts test/parametros.test.ts test/rechazos.test.ts test/croma.test.ts test/pildoras.test.ts test/pqr.test.ts test/jev.test.ts test/seo.test.ts"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.20.0",
@@ -24,7 +25,7 @@
     "@ui-sdk/react": "0.1.0-beta.13",
     "class-variance-authority": "^0.7.1",
     "cn": "^0.5.2",
-    "lucide-react": "^1.91.0",
+    "lucide-react": "1.90.0",
     "next": "16.5.1",
     "react": "19.3.1",
     "react-dom": "19.3.1",
@@ -40,5 +41,6 @@
     "eslint-config-next": "16.5.1",
     "tailwindcss": "4.3.3",
     "typescript": "^5"
-  }
+  },
+  "license": "MIT"
 }

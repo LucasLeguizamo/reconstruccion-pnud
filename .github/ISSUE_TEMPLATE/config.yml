@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Reportar una vulnerabilidad en privado
+    url: https://github.com/LucasLeguizamo/reconstruccion-pnud/security/advisories/new
+    about: No publiques secretos ni detalles de un exploit en issues públicos.
+  - name: Conducta y convivencia
+    url: https://github.com/LucasLeguizamo/reconstruccion-pnud/blob/main/CODE_OF_CONDUCT.md
+    about: Canales para reportar abuso y normas de participación.
