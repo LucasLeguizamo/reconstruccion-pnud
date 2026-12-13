@@ -53,7 +53,7 @@ Si un término de este archivo choca con cómo lo usa el código o un documento,
 
 | Término | Definición | Dónde vive | Evitar |
 |---|---|---|---|
-| **Proveedor** | Persona jurídica o natural que vende a la emergencia, identificada por NIT. | `proveedores` | contratista, vendedor |
+| **Proveedor** | Persona jurídica o natural que vende a la emergencia por nuestra compuerta, identificada por NIT. | `proveedores` | vendedor; contratista (solo para contratos públicos, ver Contratista) |
 | **Señal** | Hecho verificable que suma puntos de riesgo a un proveedor (S1–S8), con fuente y fecha. | `proveedor_senales`; PARAMETROS §5 | bandera, flag |
 | **Score** | Suma de señales (0–100) que decide `VALIDADO`, `VALIDADO_CON_ALERTA` o `NO_VALIDADO`. | `proveedores.score`; `14_score_proveedor` | rating, calificación |
 | **Regla** | Criterio explicable y versionado que dispara una alerta o un rechazo (D1–D6, sobreprecio, S1–S8, C1–C5, P1, R1, CUPO). | consultas `db/queries/`, `db/agentes/`; PARAMETROS | heurística, modelo |
@@ -66,6 +66,21 @@ Si un término de este archivo choca con cómo lo usa el código o un documento,
 | **Hallazgo** | Fila de una corrida de auditoría: un contrato observado que no cumple una regla A1–A29, con condición, número, umbral, severidad, tipo de regla y puntos. Append-only. | `hallazgos_contrato`; PARAMETROS §21 | alerta (la alerta es de C1–C5), infracción |
 | **Score de auditoría** | Suma de puntos de los hallazgos de un contrato en la última corrida (tope 100) y su nivel `CRITICO`/`ALTO`/`MEDIO`/`BAJO`; `score_ordinario` es el mismo cálculo aplicando la Ley 80 a todo. | `v_score_contrato`; ADR 0010 | score (a secas es el del proveedor), riesgo |
 | **Régimen de contratación** | Marco legal del contrato: `ESPECIAL_DESASTRE`, `URGENCIA_MANIFIESTA_DL1420`, `URGENCIA_MANIFIESTA_ORDINARIA` u `ORDINARIO`; decide si una regla de procedimiento suma. | `v_contratos_std.regimen`; NORMATIVA §7 | modalidad (la modalidad es de SECOP) |
+
+## Régimen de contratación
+
+Respaldo legal en [NORMATIVA.md](NORMATIVA.md) §7; decisión en [ADR 0011](adr/0011-regimen-especial-de-emergencia.md).
+
+| Término | Definición | Dónde vive | Evitar |
+|---|---|---|---|
+| **Régimen especial** | Reglas de contratación que reemplazan en parte la Ley 80 durante el sismo: la urgencia manifiesta comprobada por el Decreto Legislativo 1420 y el derecho privado del art. 66 de la Ley 1523 para el FNGRD, sus ejecutoras y los fondos territoriales. Depende de quién contrata y con qué recursos. Nunca quita los principios, las inhabilidades, SECOP ni el control fiscal. | NORMATIVA §7.2 | «sin Ley 80», régimen libre, modo emergencia |
+| **Estado de emergencia** | Estado de excepción del art. 215 de la Constitución, con decretos con fuerza de ley (Decretos Legislativos 1261 y 1420 de 2026). Lo revisa la Corte Constitucional de forma automática. | NORMATIVA §7.2 | emergencia (en prosa, la emergencia es el evento del libro) |
+| **Situación de desastre** | Declaratoria de la Ley 1523 (Decreto 1171 de 2026, 12 meses) que activa el art. 66 y fija la vigencia de las medidas del Decreto Legislativo 1420. | NORMATIVA §7.2 | calamidad (la calamidad pública es la declaratoria territorial) |
+| **Urgencia manifiesta** | Causal de contratación directa de la Ley 80 (arts. 42-43), con control fiscal automático. En el sismo la da por comprobada el Decreto Legislativo 1420, sin acto de cada entidad. | `contratos_observados.justificacion_modalidad_de` | contratación de emergencia |
+| **Conexidad** | Relación directa y específica entre el objeto del contrato y la atención del sismo, dentro del ámbito territorial. Sin ella no aplica el régimen especial. | regla candidata `R-CONEXIDAD` | pertinencia |
+| **Principio** | Mandato finalista de los arts. 209 (función administrativa) y 267 (gestión fiscal) de la Constitución que rige todo régimen. Una alerta muestra el principio **asociado** a su regla; no declara que se violó. | texto de la alerta; NORMATIVA §7.3 | regla (una regla es un criterio con número) |
+| **Contratista** | Quien firma un contrato con una entidad pública, visto en SECOP (observación) o como proveedor nuestro con contratos públicos previos. Sobre él corren X1–X5. | `contratos_observados.proveedor_id`; reglas X1–X5 | proveedor (proveedor es quien vende por nuestra compuerta) |
+| **Inhabilidad** | Prohibición legal de contratar con el Estado (Ley 80 art. 8; Ley 1474 arts. 2 y 90). Es lo único que bloquea por ley en todos los regímenes, y solo si está en firme. | regla X2 | sanción (no toda sanción inhabilita), antecedente |
 
 ## Parámetros
 

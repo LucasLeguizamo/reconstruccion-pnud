@@ -35,7 +35,7 @@ Herramientas del conector MCP de Croma **confirmadas el 12-dic-2026** (listado d
 
 | Dato | Herramienta de Croma | Uso |
 |---|---|---|
-| Texto vigente de leyes, decretos y resoluciones | `funcion_publica_norms_search`, `funcion_publica_norm` | Verificar NORMATIVA. Ejemplos: Decreto 1422 de 2026 (id `280159`), Decreto 1261 de 2026 (id `280116`), Ley 1474 de 2011 (id `43292`). |
+| Texto vigente de leyes, decretos y resoluciones | `funcion_publica_norms_search`, `funcion_publica_norm` | Verificar NORMATIVA. Ejemplos: Decreto 1422 de 2026 (id `280159`), Decreto 1261 de 2026 (id `280116`), Decreto Legislativo 1420 de 2026 (id `280157`), Ley 1474 de 2011 (id `43292`), Ley 1523 de 2012 (id `47141`), Ley 1150 de 2007 (id `184686`), Ley 80 de 1993 (id `304`), Ley 2195 de 2022 (id `175606`), Constitución (id `4125`). Las páginas `norma.php?i=<id>` se leen sin créditos. |
 | Categoría del municipio y otros indicadores | `terridata_indicators_search`, `terridata_series` | Monto del apoyo de la UNGRD por categoría (NORMATIVA §4) [POR VERIFICAR: confirmar que TerriData trae la categoría vigente]. |
 | Población y pobreza por municipio | `dane_census_municipalities`, `dane_municipal_ipm` | Contexto del impacto por municipio. |
 | Búsqueda y lectura de páginas oficiales | `web_search`, `extract_markdown` | Resoluciones que no están en el Gestor Normativo (UNGRD, MinVivienda). |
@@ -48,8 +48,11 @@ Herramientas del conector MCP de Croma **confirmadas el 12-dic-2026** (listado d
 - DIAN: [Res. 000165 de 2023](https://www.dian.gov.co/normatividad/Normatividad/Resoluci%C3%B3n%20000165%20de%2001-11-2023.pdf) y el anexo técnico 1.9.
 - PNUD: [How we buy](https://www.undp.org/procurement/doing-business-undp/how-we-buy) (umbrales de compra).
 - Colombia Compra Eficiente: [Decreto 1420 de 2026](https://www.colombiacompra.gov.co/archivos/30211).
+- Régimen especial (NORMATIVA §7): Constitución arts. 29, 209, 215 y 267; Ley 80 arts. 6, 23, 40, 42 y 43; Ley 1150 arts. 2, 6, 13 y 20; Ley 1474 arts. 2, 27 y 90; Ley 1523 arts. 47-48, 50, 55-66; Ley 2195 arts. 12, 13 y 53; Corte Constitucional C-162 de 2020; Consejo de Estado, rad. 76001-23-31-000-2001-03258-01 y 25000-23-36-000-2012-00730-01; CCE C-798 y C-1624 de 2026; Contraloría, [comunicado 058 de 2024](https://www.contraloria.gov.co/w/058.-cgr-declara-de-impacto-nacional-presuntos-hechos-irregulares-en-la-adquisici%C3%B3n-de-40-carrotanques-para-distribuir-agua-potable-en-la-guajira-abre-proceso-de-responsabilidad-fiscal-a-exdirectivos-de-la-ungrd-y-otros-y-decreta-embargos-en-su-contr).
 
 ## 6. Pendiente
 - Umbral de micro-compra del PNUD aplicable a la oficina de Colombia (POPP v19).
 - Artículo vigente de la Ley 1952 de 2019 que recoge la falta por certificar como recibido lo no ejecutado.
 - Que TerriData devuelva la categoría municipal vigente.
+- Cómo registra SECOP II los contratos del FNGRD por el art. 66 de la Ley 1523 (modalidad o justificación), para ampliar la ingesta.
+- Lista oficial de precios o APU para el sismo (UNGRD, MinVivienda, INVÍAS o los catálogos de emergencia de CCE).
