@@ -25,7 +25,7 @@ DB=default ch "DROP DATABASE IF EXISTS $T" >/dev/null
 "$ROOT/db/apply.sh" "$T" || exit 1
 "$ROOT/db/apply.sh" "$T" || exit 1   # idempotencia
 check "schema idempotente: 302 parametros, sin duplicar" "$(ch "SELECT count() FROM parametros")" "302"
-check "52 objetos (51 tablas y vistas + MV)" "$(ch "SELECT count() FROM system.tables WHERE database='$T'")" "52"
+check "53 objetos (52 tablas y vistas + MV)" "$(ch "SELECT count() FROM system.tables WHERE database='$T'")" "53"
 "$ROOT/db/apply.sh" "$T" "$ROOT/db/test/escenario.sql" || exit 1
 
 echo "== 1. cuadre"
@@ -232,13 +232,26 @@ check "cobertura_contratista: k8 AUDITADO, k1 NO_AUDITADO; reglas lista solo las
 check "el desglose suma exactamente puntos_brutos y score = least(brutos, tope)" "$(ch "SELECT countIf(arraySum(arrayMap(x -> toUInt32(x.puntos), desglose)) != puntos_brutos OR score != least(puntos_brutos, 100)) FROM v_score_contrato")" "0"
 check "cada regla de §21 tiene nombre, base legal, puntos, severidad, tipo y aplicacion" "$(ch "SELECT uniqExact(clave) FROM parametros WHERE match(clave, '^aud_(nombre|base_legal|puntos|severidad|tipo|aplicacion)_A[0-9]+$')")" "180"
 check "hallazgos_contrato es append-only: una segunda corrida agrega, no reemplaza" "$(ENV_FILE="${ENV_FILE:-$ROOT/.env}" "$ROOT/db/auditoria/correr.sh" "$T" aud-test-2 >/dev/null; ch "SELECT uniqExact(corrida_id) FROM hallazgos_contrato")" "2"
-"$ROOT/db/ingesta_fngrd.sh" "$T" >/dev/null; "$ROOT/db/ingesta_fngrd.sh" "$T" >/dev/null   # idempotencia
+FNGRD_SIN_RED=1 "$ROOT/db/ingesta_fngrd.sh" "$T" >/dev/null; FNGRD_SIN_RED=1 "$ROOT/db/ingesta_fngrd.sh" "$T" >/dev/null   # idempotencia, sin red
 check "22 FNGRD sismo: 7 FIC, todos CUADRAN con lo declarado, 343.513.641.306,50 en 19 actos, 1 en la subcuenta SISMO 2026, 0 contratos del SNGRD en SECOP" \
   "$(qs 22_fngrd_sismo "concat(toString(countIf(control = 'CUADRA')), ' ', toString(sumIf(transferido_cop, territorio_o_total = 'TOTAL')), ' ', toString(sumIf(actos, territorio_o_total = 'TOTAL')), ' ', toString(sumIf(actos_subcuenta_sismo, territorio_o_total = 'TOTAL')), ' ', toString(sumIf(contratos_sngrd_sismo_secop, territorio_o_total = 'TOTAL')))")" \
   "7 343513641306.5 19 1 0"
 ch "INSERT INTO contratos_observados (id_contrato,nit_entidad,entidad,departamento,ciudad,estado_contrato,tipo_de_contrato,justificacion,modalidad,unspsc,objeto,fecha_firma,persona_natural,proveedor_id,proveedor,valor)
   VALUES ('f1','860525148','FIDUCIARIA LA PREVISORA S.A.- FIDUPREVISORA S.A.','Distrito Capital de Bogota','Bogota','Activo','Otro','Regla aplicable','Contratación régimen especial','99999999','Kits de ayuda humanitaria por el sismo del 10 de agosto de 2026','2026-09-01',0,'NF','Prov F',1000000)" >/dev/null
 check "22 cuenta un contrato del SNGRD que nombra el sismo (el 0 de la base real no es un cero de construccion)" "$(qs 22_fngrd_sismo "toString(sumIf(contratos_sngrd_sismo_secop, territorio_o_total = 'TOTAL'))")" "1"
+ch "INSERT INTO operadores_fngrd (fic,territorio,operador,id_proceso,id_portafolio,estado) VALUES
+  ('001001067628','Risaralda','SUPERGIROS','REQ-R','BDOS-R','Seleccionado'),
+  ('001001067594','Caldas','SUPERGIROS','REQ-C','BDOS-C','Seleccionado'),
+  ('001001067610','Valle del Cauca','SUPERGIROS','REQ-V','BDOS-V','Evaluación')" async_insert=0 >/dev/null
+ch "INSERT INTO contratos_observados (id_contrato,proceso_de_compra,nit_entidad,entidad,departamento,ciudad,estado_contrato,tipo_de_contrato,justificacion,unspsc,objeto,fecha_firma,persona_natural,proveedor_id,proveedor,valor,valor_pagado)
+  VALUES ('op-r','BDOS-R','891480085','Gobernacion de Risaralda','Risaralda','Pereira','Activo','Otro','Urgencia manifiesta','84121700','Dispersion y pago del apoyo economico temporal del sismo','2026-09-20',0,'900084777','SUPERGIROS',0,0),
+  ('op-c','BDOS-C','890801052','Gobernacion de Caldas','Caldas','Manizales','Activo','Otro','Urgencia manifiesta','84121700','Dispersion y pago del apoyo economico temporal del sismo','2026-10-08',0,'900084777','SUPERGIROS',5000000,1000000)" async_insert=0 >/dev/null
+check "23 operadores: contrato en 0 = CONTRATO_SIN_VALOR, con valor = CONTRATO, solo proceso = PROCESO_SIN_CONTRATO, nada = SIN_RASTRO" \
+  "$(qs 23_fngrd_operadores "arrayStringConcat(groupArray(concat(territorio_o_total, ':', trazabilidad)), ',')")" \
+  "Risaralda:CONTRATO_SIN_VALOR,Valle del Cauca:PROCESO_SIN_CONTRATO,Santiago de Cali:SIN_RASTRO,Quindío:SIN_RASTRO,Chocó:SIN_RASTRO,Caldas:CONTRATO,Cauca:SIN_RASTRO,TOTAL:"
+check "23 TOTAL: contratado 5 M, pagado 1 M, sin rastro = transferido - contratado" \
+  "$(qs 23_fngrd_operadores "toString(sumIf(contratado_cop, territorio_o_total='TOTAL')) || ' ' || toString(sumIf(pagado_secop_cop, territorio_o_total='TOTAL')) || ' ' || toString(sumIf(sin_rastro_cop, territorio_o_total='TOTAL'))")" \
+  "5000000 1000000 343508641306.5"
 check "v_contratos: rubro sugerido por UNSPSC (56 -> ALB, 80 -> OTRO)" "$(ch "SELECT arrayStringConcat(groupArray(rubro_sugerido),',') FROM (SELECT rubro_sugerido FROM v_contratos WHERE id_contrato IN ('k1','k4') ORDER BY id_contrato)")" "ALB,OTRO"
 
 echo "== 9c. regimen especial del sismo fuera del SNGRD y procesos contra contratos (ADR 0016)"
