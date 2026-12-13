@@ -890,6 +890,11 @@ ALTER TABLE contratos_observados ADD COLUMN IF NOT EXISTS valor_pendiente_ejecuc
 ALTER TABLE contratos_observados ADD COLUMN IF NOT EXISTS duracion String DEFAULT '';
 ALTER TABLE contratos_observados ADD COLUMN IF NOT EXISTS localizacion String DEFAULT '';
 ALTER TABLE contratos_observados ADD COLUMN IF NOT EXISTS ultima_actualizacion Nullable(DateTime64(3, 'UTC'));
+-- Que dijo SECOP del proveedor y por que una entidad no es persona natural (ADR 0029). Ninguna es PII: tipo de documento, si es
+-- grupo (consorcio, union temporal) y la senal que saco al proveedor de la ruta de persona natural.
+ALTER TABLE contratos_observados ADD COLUMN IF NOT EXISTS tipo_doc_proveedor LowCardinality(String) DEFAULT '';
+ALTER TABLE contratos_observados ADD COLUMN IF NOT EXISTS es_grupo UInt8 DEFAULT 0;
+ALTER TABLE contratos_observados ADD COLUMN IF NOT EXISTS proveedor_entidad_motivo LowCardinality(String) DEFAULT '';
 
 -- -----------------------------------------------------------------------------
 -- divipola_departamentos: codigo DANE de departamento y las grafias con que lo escriben SECOP y la TVEC.
@@ -986,6 +991,7 @@ FROM values('clave String, valor_num Decimal(18, 6), valor_txt String, unidad St
     ('hist_procesos_croma_presupuesto', 300, '', 'creditos', '§20'),
     ('pub_pn_documento_patron', 0, '^[0-9]{6,10}$', 'regex', '§18'),
     ('pub_pn_nit_empresa_patron', 0, '^[89][0-9]{8,9}$', 'regex', '§18'),
+    ('pub_pn_nit_sociedad_patron', 0, '^([89][0-9]{9}|90[0-2][0-9]{6})$', 'regex', '§18'),
     ('pub_pn_razon_social_patron', 0, '(^| )(s a s|sas|s a|sa|ltda|limitada|sociedad|cia|compania|fundacion|corporacion|corp|asociacion|consorcio|union temporal|ut|e s p|esp|e s e|ese|e u|eu|cooperativa|coop|s en c|s c a|sca|inc|llc)( |$)', 'regex', '§18'))
 WHERE clave NOT IN (SELECT clave FROM parametros WHERE emergencia_id = '*' AND version = 1);
 
@@ -1008,6 +1014,26 @@ WHERE (clave, t) NOT IN (SELECT clave, valor_txt FROM parametros WHERE emergenci
 CREATE OR REPLACE FUNCTION pn_efectiva AS (pn, doc, nombre, p_doc, p_nit, p_razon) ->
     toUInt8(pn = 1 OR (match(doc, p_doc) AND NOT match(doc, p_nit)
                        AND NOT match(trimBoth(replaceRegexpAll(lower(replaceRegexpAll(normalizeUTF8NFD(nombre), '\\p{Mn}', '')), '[^a-z]+', ' ')), p_razon)));
+
+-- -----------------------------------------------------------------------------
+-- pn_entidad_motivo: la ingesta (db/ingesta_secop.sh) la usa ANTES de guardar el proveedor como PN-<hash> (ADR 0029, PARAMETROS §18).
+-- SECOP llama persona natural a todo proveedor cuyo tipo de documento no es NIT, tambien a consorcios, uniones temporales,
+-- sociedades que firman con otro tipo de documento y a la contraparte de un convenio del Decreto 092. Devuelve la senal que prueba
+-- que es una entidad, o '' (queda persona natural). Una sola senal basta; en este orden:
+--   GRUPO          SECOP marca es_grupo = Si (consorcio o union temporal: no es una persona).
+--   RAZON_SOCIAL   el nombre trae una forma de sociedad o ESAL (pub_pn_razon_social_patron, la misma de pn_efectiva).
+--   NIT_SOCIEDAD   el documento es un NIT de sociedad (pub_pn_nit_sociedad_patron): 10 digitos que empiezan por 8 o 9, o 9 digitos
+--                  900-902. Un NIT de 9 digitos 800-899 o 903-999 puede ser la cedula mas el DV de una persona: no basta.
+--   DECRETO_092    convenio del Decreto 092 (hist_regimen_esal_justificacion: contraparte ESAL) con un documento que no es cedula.
+--                  Con cedula y nombre de persona sigue siendo persona natural: se oculta, y es una rareza que se ve aparte.
+-- Los patrones se pasan desde parametros_vigentes(emergencia_id = 'historico'). nombre se normaliza como en pn_efectiva.
+-- -----------------------------------------------------------------------------
+CREATE OR REPLACE FUNCTION pn_entidad_motivo AS (tipodoc, doc, nombre, grupo, tipo_contrato, justificacion, p_razon, p_nit_sociedad, p_esal) ->
+    multiIf(grupo = 1, 'GRUPO',
+            match(trimBoth(replaceRegexpAll(lower(replaceRegexpAll(normalizeUTF8NFD(nombre), '\\p{Mn}', '')), '[^a-z]+', ' ')), p_razon), 'RAZON_SOCIAL',
+            match(replaceRegexpAll(doc, '[^0-9]', ''), p_nit_sociedad), 'NIT_SOCIEDAD',
+            tipodoc NOT IN ('Cédula de Ciudadanía', 'Cédula de Extranjería') AND match(concat(tipo_contrato, ' ', justificacion), p_esal), 'DECRETO_092',
+            '');
 
 -- -----------------------------------------------------------------------------
 -- v_contratos_std: contratos_observados estandarizado, sin tocar la tabla (reglas en docs/HISTORICO.md §2).
@@ -1096,7 +1122,8 @@ SELECT
     multiIf(fecha_firma IS NOT NULL, 'FIRMA', fecha_inicio IS NOT NULL, 'INICIO', 'SIN_FECHA') AS fecha_ref_fuente,
     dateDiff('day', coalesce(fecha_inicio, fecha_firma), fecha_fin) AS plazo_bruto,
     if(plazo_bruto >= 0, plazo_bruto, NULL) AS plazo_dias, dias_adicionados,
-    persona_natural, proveedor_id, nit_std(proveedor_id) AS proveedor_nit_std, -- sin DV: 37 proveedores aparecian con y sin el (ADR 0013)
+    persona_natural, tipo_doc_proveedor, es_grupo, proveedor_entidad_motivo, -- ADR 0029: que dijo SECOP y por que no es PN
+    proveedor_id, nit_std(proveedor_id) AS proveedor_nit_std, -- sin DV: 37 proveedores aparecian con y sin el (ADR 0013)
     -- Persona natural efectiva (Ley 1581, ADR 0024): SECOP marca como juridica a quien firma con su cedula como NIT. Unica
     -- definicion; las vistas publicas ocultan NIT y nombre si es 1. persona_natural no cambia (lo usan las reglas).
     pn_efectiva(persona_natural, proveedor_id, proveedor, p_pn_doc, p_pn_nit, p_pn_razon) AS persona_natural_efectiva,
@@ -2578,6 +2605,21 @@ FROM values('clave String, valor_num Decimal(18, 6), valor_txt String, unidad St
     ('aud_alcance_A31', 0, 'CRISIS', '', '§21'))
 WHERE clave NOT IN (SELECT clave FROM parametros WHERE emergencia_id = '*' AND version = 1);
 
+-- A32, persona natural con contrato de cuantia atipica (ADR 0029, PARAMETROS §21): mismo patron. Solo agrega claves nuevas (version 1).
+INSERT INTO parametros (emergencia_id, clave, valor_num, valor_txt, unidad, version, vigente_desde, usuario, motivo, fuente)
+SELECT '*', clave, valor_num, valor_txt, unidad, 1, toDateTime64('1970-01-01 00:00:01', 3, 'UTC'), 'sistema',
+       'Valor por defecto de docs/PARAMETROS.md', concat('PARAMETROS.md ', seccion)
+FROM values('clave String, valor_num Decimal(18, 6), valor_txt String, unidad String, seccion String',
+    ('aud_nombre_A32', 0, 'Persona natural con contrato de cuantía atípica', '', '§21'),
+    ('aud_base_legal_A32', 0, 'Ley 80 art. 5 y Ley 1150 art. 5 (capacidad del contratista y selección objetiva); CP art. 209 (principios de la función administrativa)', '', '§21'),
+    ('aud_tipo_A32', 0, 'CONTRATISTA', '', '§21'),
+    ('aud_aplicacion_A32', 0, 'CONDICIONADA', '', '§21'),
+    ('aud_severidad_A32', 0, 'ALTA', '', '§21'),
+    ('aud_puntos_A32', 20, '', 'puntos', '§21'),
+    ('aud_pn_cuantia_min_cop', 1000000000, '', 'COP', '§21'),
+    ('aud_alcance_A32', 0, 'CRISIS', '', '§21'))
+WHERE clave NOT IN (SELECT clave FROM parametros WHERE emergencia_id = '*' AND version = 1);
+
 -- -----------------------------------------------------------------------------
 -- v_tasa_regla: tasa de acierto de cada regla de contrato sobre el universo puntuado (ADR 0025). Para cada regla de la ultima
 -- corrida y cada periodo (CRISIS, PRE_CRISIS, OTRO y TODO): contratos con hallazgo, universo, % y los que suman puntos. ruidosa = la
@@ -2693,6 +2735,14 @@ FROM values('codigo String, orden UInt8, nombre String, reglas Array(String), fu
     ('CONTRATISTA_NO_IDENTIFICABLE', 25, 'Contratista no identificable', ['A31'], 'SECOP II datos abiertos (documento del proveedor)', 'PARCIAL',
      'Solo detecta el identificador ausente («No Definido», vacío, ceros) en los contratos de la crisis (ADR 0028). No verifica que un NIT bien formado exista ni que su dígito de verificación sea correcto, y los 33 contratos históricos sin identificador quedan fuera del puntaje (alcance CRISIS).'))
 WHERE codigo NOT IN (SELECT codigo FROM tipos_irregularidad);
+
+-- ADR 0029: CAPACIDAD suma A32 (persona natural con contrato de cuantia atipica). Version 2 del tipo, sin UPDATE; idempotente.
+INSERT INTO tipos_irregularidad (codigo, orden, nombre, reglas, fuente, estado, motivo, version)
+SELECT 'CAPACIDAD', 5, 'Capacidad frente al patrimonio del registro mercantil', ['A17', 'A27', 'A32', 'S9'],
+       'RUES por Croma (estados financieros de la renovación); SECOP II datos abiertos (A32, cuantía de la persona natural); compuerta al asignar (S9)', 'PARCIAL',
+       'Empresas: solo contratistas verificados con Croma. El patrimonio es el del año fiscal anterior a la renovación: si el balance es viejo, el hallazgo queda como EVIDENCIA_VENCIDA y no suma (ADR 0025). Consorcios y uniones temporales no tienen matrícula. Personas naturales: no se consultan (Ley 1581); A32 solo marca la cuantía atípica de su contrato, no mide su patrimonio (ADR 0029).',
+       2
+WHERE 'A32' NOT IN (SELECT arrayJoin(reglas) FROM tipos_irregularidad FINAL WHERE codigo = 'CAPACIDAD');
 
 -- -----------------------------------------------------------------------------
 -- v_cobertura_regla: cuantos hallazgos deja hoy cada regla del catalogo y sobre que universo, con el grano de la regla.

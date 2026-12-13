@@ -1,4 +1,4 @@
--- 30 · Criterios de auditoria de contratos A1-A31 (A20, A23-A26 reservadas: PENDIENTE, sin consulta; A14 es por linea de compra, query 41; A29 y A30 son de entidad, queries 36 y 37) (PARAMETROS §21, ADR 0010). Una fila por contrato x regla INCUMPLIDA,
+-- 30 · Criterios de auditoria de contratos A1-A32 (A20, A23-A26 reservadas: PENDIENTE, sin consulta; A14 es por linea de compra, query 41; A29 y A30 son de entidad, queries 36 y 37) (PARAMETROS §21, ADR 0010). Una fila por contrato x regla INCUMPLIDA,
 -- con la condicion en texto legible, el numero observado, el umbral, la severidad, el tipo de regla y los puntos.
 -- Regimen del contrato: v_contratos_std.regimen (PR #30, NORMATIVA §7): ESPECIAL_DESASTRE (SNGRD, Ley 1523 art. 66, derecho
 -- privado), URGENCIA_MANIFIESTA_DL1420 (urgencia del ambito del sismo que el DL 1420 da por comprobada),
@@ -324,6 +324,19 @@ h AS (
     WHERE NOT match(proveedor_id, '^PN-[0-9A-F]{16}$')
       AND (NOT match(replaceRegexpAll(proveedor_id, '[.\\- ]', ''), '^[0-9]{5,}$') OR match(replaceRegexpAll(proveedor_id, '[.\\- ]', ''), '^0+$'))
       AND (pt['aud_alcance_A31'] != 'CRISIS' OR es_crisis)
+
+    UNION ALL
+    -- A32 (ADR 0029): persona natural con un contrato de la crisis de cuantia atipica. Persona natural = v_contratos_std.persona_natural_efectiva
+    -- (ADR 0024). La persona no se consulta con Croma (Ley 1581): esta es la unica senal que ve su contrato. Ni el texto ni el
+    -- detalle llevan el documento ni el nombre: el valor, la entidad y la mediana de las personas naturales bastan.
+    SELECT 'A32', id_contrato, url,
+           concat('Persona natural con un contrato de $', cop(valor), ' (', toString(round(valor / pn['aud_smmlv_cop'])), ' SMMLV): ',
+                  toString(round(valor / pn_med.m)), ' veces la mediana de los contratos de personas naturales en la crisis ($', cop(pn_med.m), ', ', toString(pn_med.n),
+                  ' contratos); piso $', cop(pn['aud_pn_cuantia_min_cop']), '. Razon para revisar: pedir en el contrato firmado y en los estudios previos la capacidad tecnica y financiera de quien contrata por si solo esta cuantia (la persona no se consulta con Croma: Ley 1581)'),
+           valor, pn['aud_pn_cuantia_min_cop'], 'COP', 'SECOP_DATOS_ABIERTOS'
+    FROM c CROSS JOIN (SELECT quantileExact(0.5)(valor) AS m, count() AS n FROM c WHERE es_crisis AND persona_natural_efectiva = 1 AND valor > 0) AS pn_med
+    WHERE persona_natural_efectiva = 1 AND valor >= pn['aud_pn_cuantia_min_cop']
+      AND (pt['aud_alcance_A32'] != 'CRISIS' OR es_crisis)
 )
 SELECT h.id_contrato AS id_contrato, h.regla AS regla, pt[concat('aud_tipo_', h.regla)] AS tipo_regla,
        if(vencida, 'EVIDENCIA_VENCIDA', pt[concat('aud_aplicacion_', h.regla)]) AS aplicacion,

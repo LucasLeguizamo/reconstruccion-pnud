@@ -13,7 +13,7 @@ Ningún nivel es prueba de un incumplimiento. CRÍTICO quiere decir **prioridad 
 
 ## 1. Método
 
-1. **Reglas A1-A31** (`db/queries/30_auditoria_reglas.sql`). Cada contrato produce una fila por regla que no cumple. Cada fila trae la condición en texto, el valor observado, el umbral, la severidad, los puntos y la fuente (`SECOP_DATOS_ABIERTOS` o `CROMA:<tool>`).
+1. **Reglas A1-A32** (`db/queries/30_auditoria_reglas.sql`). Cada contrato produce una fila por regla que no cumple. Cada fila trae la condición en texto, el valor observado, el umbral, la severidad, los puntos y la fuente (`SECOP_DATOS_ABIERTOS` o `CROMA:<tool>`).
    - `correr.sh` guarda esas filas en `hallazgos_contrato`, que es append-only.
    - `v_score_contrato` lee la última corrida.
    - El score es la suma de puntos, con un tope de 100. El desglose suma exacto, y `verificar.sh` lo comprueba.
@@ -96,7 +96,8 @@ El universo de cada regla son los contratos de su período. Las reglas que usan 
 | A29 publicidad por entidad: procesos sin contrato publicado (`db/queries/36`, ADR 0016) | PRINCIPIO | 2 de 9 entidades (FNGRD 99,7 %, Fiduprevisora 100 %) | — | — |
 | A23 proceso sin contrato publicado, por proceso (`db/queries/43`, ADR 0016) | PRINCIPIO | 378 procesos, $1,25 billones de precio base | — | — |
 | A30 urgencia usada para nómina de servicios, por entidad (`db/queries/37`) | PRINCIPIO | 2 entidades | — | — |
-| A31 contratista sin identificación («No Definido», vacío o ceros; solo la crisis, ADR 0028) | CONTRATISTA | 1 | 1 | 1 (30 puntos) |
+| A31 contratista sin identificación («No Definido», vacío o ceros; solo la crisis, ADR 0028) | CONTRATISTA | 4 (1 de ADR 0028 y 3 consorcios y uniones temporales que ADR 0029 saca de persona natural) | 4 | 4 (30 puntos) |
+| A32 persona natural con contrato de cuantía atípica (piso `aud_pn_cuantia_min_cop` $1.000 M; solo la crisis, ADR 0029) | CONTRATISTA | 9 | 9 | 9 (20 puntos) |
 
 **A14, precio unitario, por línea de compra (ADR 0015, `db/queries/41`, tabla `hallazgos_precio`).** De las 87 órdenes de la TVEC desde el 10 de agosto, 15 líneas nombran un producto del Acuerdo Marco de Ayudas Humanitarias 2026 y 11 se pueden evaluar (las otras no tienen departamento). Tres superan el umbral de retención, y las tres son café:
 
@@ -269,7 +270,7 @@ Una regla `PENDIENTE` sale sin cifra (NULL), no en 0: no se evaluó.
 | Sobreprecio / precio unitario frente al Gobierno | A14, SOBREPRECIO | PARCIAL | A14: 3 de 11 líneas | Los contratos de SECOP no traen ítems. No hay lista oficial de precios ni APU para la obra del sismo |
 | Monto atípico | A9, A10, C4 | COBERTURA | 913 contratos | Compara totales, no precios unitarios |
 | Falta de experiencia | A15, A22, S3, S4 | PARCIAL | 103 contratos | Compara montos, no el objeto. Solo personas jurídicas de la crisis |
-| Capacidad frente al patrimonio (RUES) | A17, A27, S9 | PARCIAL | 33 contratos (2 vencidos) | Solo contratistas verificados. Balance del año anterior a la renovación |
+| Capacidad frente al patrimonio (RUES) | A17, A27, A32, S9 | PARCIAL | 42 contratos (2 vencidos) | Empresas: solo contratistas verificados con Croma. Balance del año anterior a la renovación. Personas naturales: no se consultan (Ley 1581); A32 solo marca la cuantía atípica de su contrato (ADR 0029) |
 | Sanciones, antecedentes e investigaciones | A11, A20, S8 | PARCIAL | 0 en firme | A20 sin fuente. No se cuenta el incumplimiento reiterado (Ley 1474 art. 90) |
 | Cartelización, vínculos y accionistas | A16, S5 | PARCIAL | 6 contratos | Socios solo de vigiladas por Supersociedades. El RUB no es consultable. No se comparan los oferentes de un proceso |
 | Matrícula y existencia | A12, A21, S1, S7 | PARCIAL | 22 contratos | Solo verificados. S7 marca a entidades sin matrícula (falso positivo) |
@@ -281,7 +282,7 @@ Una regla `PENDIENTE` sale sin cifra (NULL), no en 0: no se evaluó.
 | Adiciones y modificaciones | A1, A2, A25, C5 | PARCIAL | 56 contratos | Modificaciones leídas para una parte (cota inferior). A25 sin fuente |
 | Pagos y procesos sin contrato (FNGRD) | A23, A29 | PARCIAL | A23: 378 de 1.094 procesos. A29: 2 de 9 entidades | El contrato puede estar como documento del proceso. La plata del FNGRD va por transferencias (ADR 0018) |
 | Contrato sin fecha o valor | A13 | COBERTURA | 40 contratos | — |
-| Contratista no identificable | A31 | PARCIAL | 1 contrato ($1.800 M) | Solo el identificador ausente en la crisis. No verifica que un NIT bien formado exista ni su DV. Los 33 históricos sin identificador no puntúan (alcance CRISIS, ADR 0028) |
+| Contratista no identificable | A31 | PARCIAL | 4 contratos (uno de $1.800 M y tres uniones temporales y consorcios, $19.670 M y dos con valor $0 en el dato abierto) | Solo el identificador ausente en la crisis. No verifica que un NIT bien formado exista ni su DV. Los 33 históricos sin identificador no puntúan (alcance CRISIS, ADR 0028) |
 | Factura o contrato duplicado | D1-D4, C3 | PARCIAL | C3: 33 contratos | Las facturas de los contratos de SECOP no son públicas |
 | Gasto duplicado entre actores | D6 | PARCIAL | 0 | Solo los actores que registran en la compuerta |
 | Pago sin entrega comprobada | CONSTANCIA | PARCIAL | 1 rechazo | No hay fuente pública de la entrega en SECOP |

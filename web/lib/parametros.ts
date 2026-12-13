@@ -203,6 +203,7 @@ export const AFLOJA: Afloja[] = [
   { patron: "aud_socio_participacion_min", afloja: "sube", porque: "menos socios cuentan como vínculo compartido en A16" },
   { patron: "aud_nomina_min_contratos_mes", afloja: "sube", porque: "hacen falta más contratos en el mes antes de A30" },
   { patron: "aud_smmlv_cop", afloja: "sube", porque: "más monto en contratación directa antes de A18" },
+  { patron: "aud_pn_cuantia_min_cop", afloja: "sube", porque: "una persona natural puede firmar más monto antes de A32" },
   { patron: "amp_iva_max", afloja: "sube", porque: "referencia del Acuerdo Marco más alta: más sobreprecio pasa (A14)" },
 ];
 // Claves editables que no aflojan ningún control en una dirección: cambiarlas no pide segunda firma. Misma tabla en §16.
