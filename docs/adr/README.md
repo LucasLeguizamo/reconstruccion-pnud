@@ -14,6 +14,7 @@ Decisiones difíciles de revertir, con su contexto y las alternativas descartada
 | [0008](0008-reserva-firmas-y-d4-agregado.md) | Consumir reserva exige sus firmas, la compuerta verifica el rol del firmante, D4 por ítem agregado y dirección de toda clave | Aceptada | 2026-12-12 |
 | [0009](0009-umbrales-de-observacion-calibrados-con-el-historico.md) | Umbrales de observación calibrados con el histórico de urgencia manifiesta y precios de referencia de la TVEC | Aceptada | 2026-12-12 |
 | [0010](0010-score-de-auditoria.md) | Score de auditoría de cada contrato SECOP, con régimen legal, tipo de regla y desglose que suma exacto | Aceptada (calibración preliminar) | 2026-12-12 |
+| [0011](0011-regimen-especial-de-emergencia.md) | Las reglas se leen contra el régimen especial de emergencia: lo que la ley permite no alerta como irregular y solo la inhabilidad en firme bloquea por ley | Aceptada (implementada en ADR 0010) | 2026-12-12 |
 
 ## Cómo agregar una
 
