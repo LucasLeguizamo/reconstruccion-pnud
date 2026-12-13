@@ -67,6 +67,9 @@ const PROV = [ // (nit, razón, matrícula, ciiu, inscripción, estado, score)
   ["900100003", "Importadora Rapida SAS (sintetica)", dia(Date.now() - 12 * DIA), "6201", tardia, "NO_VALIDADO", 90],
   // Sin asignaciones previas: la asignación de 10 M a ALB del guion no suma con nada en la ventana de D5.
   ["900100006", "Albergues Andinos SAS (sintetica)", "2014-02-01", "1392", temprana, "VALIDADO", 0],
+  // Contratista REAL de la crisis (SECOP, empresa, no persona natural): su peor contrato, CO1.PCCNTR.10044137, está en
+  // CRITICO 85 (A15, A21, A27). Sin asignaciones previas: lo único que lo detiene es S10 (ADR 0026), el historial.
+  ["901655627", "ARQHOSP SAS", "2014-02-01", "4645", temprana, "VALIDADO", 0],
 ] as const;
 await ins("proveedores", PROV.map(([nit, razon_social, m, ciiu, insc, estado, score]) => ({
   emergencia_id: id, nit, razon_social, fecha_matricula: m, ciiu, municipio_dane: "27001", estado_rues: "ACTIVA", ultimo_anio_renovado: new Date().getFullYear(),
