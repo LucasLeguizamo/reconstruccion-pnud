@@ -35,6 +35,12 @@ export const SALIDA = {
   a19_priorizada: ["id_contrato", "url", "entidad", "departamento", "fecha_firma", "valor", "objeto", "eleccion", "probabilidad",
     "probabilidades", "prioridad", "regla", "motivo", "efecto_operativo"],
   embudo_auditoria: ["etapa", "contratos"],
+  // Qué cambió entre la última corrida y la anterior (v_auditoria_delta, ADR 0022). nit_proveedor ya viene vacío si es persona natural.
+  delta_auditoria: ["tipo", "id_contrato", "regla", "nit_proveedor", "proveedor", "entidad", "periodo", "valor", "nivel_anterior", "nivel_actual",
+    "score_anterior", "score_actual", "puntos", "critico_nuevo", "condicion"],
+  delta_resumen: ["corrida_actual", "ts_actual", "corrida_anterior", "ts_anterior", "hay_anterior", "entran_medio_o_mas", "salen_medio_o_mas",
+    "cambios_nivel", "criticos_nuevos", "hallazgos_nuevos", "hallazgos_desaparecidos", "contratistas_auditados", "contratistas_sin_auditar",
+    "valor_sin_auditar"],
   reglas_auditoria: ["regla", "nombre_regla", "base_legal", "tipo_regla", "aplicacion", "severidad", "contratos", "con_puntos", "exceptuados",
     "puntos_max", "evaluados", "universo"],
   pildora_datos: ["tipo", "regla", "nombre_regla", "rubro", "cifra", "etiqueta_cifra", "lineas", "fecha", "fuente"],

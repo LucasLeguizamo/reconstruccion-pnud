@@ -25,6 +25,7 @@ Decisiones difíciles de revertir, con su contexto y las alternativas descartada
 | [0019](0019-indexacion-publica.md) | Vistas públicas indexables con origen explícito, canónicas y exclusión de rutas de operación | Aceptada | 2026-12-12 |
 | [0020](0020-system-one-dos-proveedores.md) | System One con dos proveedores: Jev para juicios cortos y SubQ para contexto largo | Aceptada | 2026-12-13 |
 | [0021](0021-comunidad-open-source.md) | Licencia MIT, contribución, convivencia y comprobaciones públicas sin secretos | Aceptada | 2026-12-12 |
+| [0022](0022-ciclo-de-auditoria-programado.md) | Ciclo de auditoría programado: ingesta, agentes, Croma con presupuesto por ciclo y delta entre corridas | Aceptada | 2026-12-13 |
 | [0022](0022-actualizaciones-dependencias.md) | Actualizaciones verificadas, parejas compatibles y límites explícitos del toolchain | Aceptada | 2026-12-13 |
 
 ## Cómo agregar una

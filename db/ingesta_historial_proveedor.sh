@@ -8,6 +8,8 @@
 #   - Los estados de hist_estados_sin_experiencia (borrador, cancelado...) no cuentan como experiencia.
 #   - Un NIT sin contratos previos queda con n_previos = 0 (consultado, sin historial).
 # Idempotente: ReplacingMergeTree(version) por (nit, corte); reingestar reemplaza la lectura anterior.
+# Con HIST_SOLO_NUEVOS=1 solo consulta los NIT que todavia no tienen fila para el corte (db/ciclo.sh, ADR 0022): los
+# contratos previos a la crisis no cambian, asi que un NIT ya leido no se vuelve a pedir.
 # Uso: db/ingesta_historial_proveedor.sh [base]   (aplicar antes db/schema.sql)
 set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -24,8 +26,11 @@ V=$(python3 -c 'import time;print(int(time.time()*1000))')
 TMP=$(mktemp -d); trap 'rm -rf "$TMP"' EXIT
 # NIT sin DV: un NIT de persona juridica publicado con 10 digitos (8 o 9 + 8 digitos + DV) pierde el ultimo.
 ch --data-binary "SELECT DISTINCT if(match(proveedor_id, '^[89][0-9]{9}\$'), substring(proveedor_id, 1, 9), proveedor_id) AS nit
-  FROM v_contratos_std WHERE es_crisis AND persona_natural = 0 AND match(proveedor_id, '^[0-9]{5,10}\$') ORDER BY nit" > "$TMP/nits.txt"
+  FROM v_contratos_std WHERE es_crisis AND persona_natural = 0 AND match(proveedor_id, '^[0-9]{5,10}\$')
+  $([[ "${HIST_SOLO_NUEVOS:-0}" == 1 ]] && echo "AND nit NOT IN (SELECT nit FROM proveedor_historial FINAL WHERE corte = toDate('$CORTE'))")
+  ORDER BY nit" > "$TMP/nits.txt"
 echo "NIT de la crisis a consultar: $(wc -l < "$TMP/nits.txt" | tr -d ' ')"
+[[ -s "$TMP/nits.txt" ]] || { echo "OK: ningun NIT nuevo de la crisis sin historial (corte $CORTE)"; exit 0; }
 SRC='https://www.datos.gov.co/resource/rpmr-utcd.csv'
 COLS='documento_proveedor,origen,numero_del_contrato,fecha_de_firma_del_contrato,valor_contrato,url_contrato,estado_del_proceso'
 LIM=50000

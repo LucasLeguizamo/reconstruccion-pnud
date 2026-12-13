@@ -222,7 +222,10 @@ ORDER BY (usuario_id, emergencia_id, rol, vigente_desde);
 
 -- Migracion compatible para bases ya creadas: agregar un valor al final de un Enum8 solo cambia metadatos
 -- (no reescribe partes) y repetirla es un no-op. Los valores existentes conservan su numero.
-ALTER TABLE roles_asignados MODIFY COLUMN rol Enum8('COORDINADOR' = 1, 'APROBADOR' = 2, 'REVISOR_COMPRAS' = 3, 'RECEPTOR' = 4, 'PAGADOR' = 5, 'SUPERVISOR' = 6, 'COMUNICACIONES' = 7);
+-- CONTRATISTA, PROVEEDOR y CONTROL ya existen en la base pnud (5 filas, cargadas por una sesion cuyo codigo no llego a ninguna rama).
+-- Se declaran aca solo para que el ALTER no intente quitarlos (prohibido sobre columna de clave) y el ciclo programado no falle (ADR 0022).
+-- La aplicacion sigue con los roles de ADR 0002: el login no los ofrece.
+ALTER TABLE roles_asignados MODIFY COLUMN rol Enum8('COORDINADOR' = 1, 'APROBADOR' = 2, 'REVISOR_COMPRAS' = 3, 'RECEPTOR' = 4, 'PAGADOR' = 5, 'SUPERVISOR' = 6, 'COMUNICACIONES' = 7, 'CONTRATISTA' = 8, 'PROVEEDOR' = 9, 'CONTROL' = 10);
 
 -- roles_vigentes(a_fecha): por (usuario, emergencia, rol) la ultima accion con
 -- vigente_desde <= a_fecha; solo si es OTORGA. Las filas con emergencia_id '*' valen
@@ -2399,3 +2402,115 @@ CREATE TABLE IF NOT EXISTS evaluaciones_semanticas
 )
 ENGINE = MergeTree
 ORDER BY (caso, corrida_id, id_contrato);
+
+-- Ciclo de auditoria (ADR 0022, PARAMETROS §21 «Ciclo de auditoria»). db/ciclo.sh corre en orden ingestas, agentes C1-C5,
+-- Croma para contratistas nuevos y la corrida de auditoria. ciclo_corridas es append-only como el libro: cada paso deja
+-- una fila INICIADO al empezar y otra OK / ERROR / OMITIDO al terminar (nunca UPDATE, insert-mutation-avoid-update).
+-- MergeTree plano ORDER BY (ciclo_id, orden, ts): se lee un ciclo entero con un rango contiguo (schema-pk-filter-on-orderby).
+-- -----------------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS ciclo_corridas
+(
+    ciclo_id        String,                                    -- ciclo-<epoch ms>
+    orden           UInt8,                                     -- posicion del paso en el ciclo
+    paso            LowCardinality(String),                    -- schema, secop_contratos, secop_procesos, tvec, amp, historico, historial_proveedor, agentes, croma_contratistas, auditoria
+    estado          Enum8('INICIADO' = 1, 'OK' = 2, 'ERROR' = 3, 'OMITIDO' = 4),
+    ts              DateTime64(3, 'UTC') DEFAULT now64(3),
+    inicio          DateTime64(3, 'UTC'),
+    fin             Nullable(DateTime64(3, 'UTC')),
+    duracion_ms     UInt64 DEFAULT 0,
+    tabla           LowCardinality(String) DEFAULT '',         -- tabla cuyo conteo mide las filas nuevas del paso
+    filas_antes     UInt64 DEFAULT 0,
+    filas_despues   UInt64 DEFAULT 0,
+    filas_nuevas    Int64 DEFAULT 0,                           -- despues - antes (FINAL en las ReplacingMergeTree: claves nuevas)
+    corrida_id      String DEFAULT '',                         -- corrida de auditoria que dejo el paso auditoria
+    detalle         String DEFAULT '',
+    error           String DEFAULT '',
+    origen          LowCardinality(String) DEFAULT 'manual',   -- manual o github-actions
+    CONSTRAINT c_ciclo_error_explicado CHECK estado != 'ERROR' OR error != '',
+    CONSTRAINT c_ciclo_omitido_explicado CHECK estado != 'OMITIDO' OR detalle != ''
+)
+ENGINE = MergeTree
+ORDER BY (ciclo_id, orden, ts);
+
+-- Estado vigente de cada paso de cada ciclo: la ultima fila por (ciclo, paso). Un paso que se quedo en INICIADO murio a mitad.
+CREATE OR REPLACE VIEW v_ciclo_pasos AS
+SELECT ciclo_id, orden, paso, argMax(estado, ts) AS estado, min(inicio) AS inicio, argMax(fin, ts) AS fin,
+       argMax(duracion_ms, ts) AS duracion_ms, argMax(tabla, ts) AS tabla, argMax(filas_nuevas, ts) AS filas_nuevas,
+       argMax(corrida_id, ts) AS corrida_id, argMax(detalle, ts) AS detalle, argMax(error, ts) AS error, any(origen) AS origen
+FROM ciclo_corridas
+GROUP BY ciclo_id, orden, paso;
+
+-- -----------------------------------------------------------------------------
+-- v_auditoria_delta: que cambio entre la ultima corrida de auditoria y la anterior (ADR 0022). Una fila por cambio:
+--   ENTRA_MEDIO_O_MAS / SALE_MEDIO_O_MAS / CAMBIO_NIVEL  contrato cuyo nivel cambio (critico_nuevo = llega a CRITICO)
+--   HALLAZGO_NUEVO / HALLAZGO_DESAPARECIDO               (contrato, regla) que esta en una corrida y no en la otra
+--   CONTRATISTA_AUDITADO                                 NIT verificado con Croma por primera vez entre las dos corridas
+-- Los dos niveles se cortan con los aud_nivel_*_min VIGENTES (mismo corte para comparar); los puntos son los que dejo cada
+-- corrida con sus parametros (hallazgos_contrato.version_parametros). Sin corrida anterior la vista esta vacia.
+-- Sin PII: nit_proveedor vacio si es persona natural (Ley 1581). Sin JOIN a parametros: escalares (query-join-consider-alternatives).
+-- -----------------------------------------------------------------------------
+CREATE OR REPLACE VIEW v_auditoria_delta AS
+WITH
+    (SELECT max(ts) FROM auditoria_corridas) AS ts_act,
+    (SELECT argMax(corrida_id, ts) FROM auditoria_corridas) AS c_act,
+    (SELECT max(ts) FROM auditoria_corridas WHERE ts < ts_act) AS ts_ant,
+    (SELECT argMax(corrida_id, ts) FROM auditoria_corridas WHERE ts < ts_act) AS c_ant,
+    (SELECT valor_num FROM parametros_vigentes(emergencia_id = 'auditoria', a_fecha = now64(3)) WHERE clave = 'aud_score_tope') AS p_tope,
+    (SELECT valor_num FROM parametros_vigentes(emergencia_id = 'auditoria', a_fecha = now64(3)) WHERE clave = 'aud_nivel_critico_min') AS p_critico,
+    (SELECT valor_num FROM parametros_vigentes(emergencia_id = 'auditoria', a_fecha = now64(3)) WHERE clave = 'aud_nivel_alto_min') AS p_alto,
+    (SELECT valor_num FROM parametros_vigentes(emergencia_id = 'auditoria', a_fecha = now64(3)) WHERE clave = 'aud_nivel_medio_min') AS p_medio
+SELECT
+    c_act AS corrida_actual, ts_act AS ts_actual, c_ant AS corrida_anterior, ts_ant AS ts_anterior,
+    d.tipo AS tipo, d.id_contrato AS id_contrato, d.regla AS regla,
+    if(d.tipo = 'CONTRATISTA_AUDITADO', d.nit, if(c.persona_natural = 1, '', c.proveedor_id)) AS nit_proveedor,
+    if(d.tipo = 'CONTRATISTA_AUDITADO', d.proveedor, c.proveedor) AS proveedor,
+    c.entidad_std AS entidad, c.periodo AS periodo, c.valor AS valor,
+    d.nivel_anterior AS nivel_anterior, d.nivel_actual AS nivel_actual, d.score_anterior AS score_anterior, d.score_actual AS score_actual,
+    d.puntos AS puntos, d.nivel_actual = 'CRITICO' AND d.nivel_anterior != 'CRITICO' AS critico_nuevo, d.condicion AS condicion
+FROM
+(
+    SELECT multiIf(ra >= 3 AND rp < 3, 'ENTRA_MEDIO_O_MAS', rp >= 3 AND ra < 3, 'SALE_MEDIO_O_MAS', 'CAMBIO_NIVEL') AS tipo,
+           id_contrato, '' AS regla, '' AS nit, '' AS proveedor, np AS nivel_anterior, na AS nivel_actual,
+           toUInt32(least(pp, p_tope)) AS score_anterior, toUInt32(least(pa, p_tope)) AS score_actual,
+           toInt32(pa) - toInt32(pp) AS puntos, '' AS condicion
+    FROM
+    (
+        SELECT id_contrato, sumIf(puntos, corrida_id = c_act) AS pa, sumIf(puntos, corrida_id = c_ant) AS pp,
+               multiIf(least(pa, p_tope) >= p_critico, 'CRITICO', least(pa, p_tope) >= p_alto, 'ALTO', least(pa, p_tope) >= p_medio, 'MEDIO', pa > 0, 'BAJO', 'SIN_HALLAZGOS') AS na,
+               multiIf(least(pp, p_tope) >= p_critico, 'CRITICO', least(pp, p_tope) >= p_alto, 'ALTO', least(pp, p_tope) >= p_medio, 'MEDIO', pp > 0, 'BAJO', 'SIN_HALLAZGOS') AS np,
+               indexOf(['SIN_HALLAZGOS', 'BAJO', 'MEDIO', 'ALTO', 'CRITICO'], na) AS ra,
+               indexOf(['SIN_HALLAZGOS', 'BAJO', 'MEDIO', 'ALTO', 'CRITICO'], np) AS rp
+        FROM hallazgos_contrato WHERE corrida_id IN (c_act, c_ant)
+        GROUP BY id_contrato
+    )
+    WHERE na != np
+    UNION ALL
+    SELECT if(en_act, 'HALLAZGO_NUEVO', 'HALLAZGO_DESAPARECIDO') AS tipo, id_contrato, regla, '' AS nit, '' AS proveedor,
+           '' AS nivel_anterior, '' AS nivel_actual, toUInt32(0) AS score_anterior, toUInt32(0) AS score_actual, puntos, condicion
+    FROM
+    (
+        SELECT id_contrato, toString(regla) AS regla, toInt32(argMax(puntos, ts)) AS puntos, argMax(condicion, ts) AS condicion,
+               countIf(corrida_id = c_act) > 0 AS en_act, countIf(corrida_id = c_ant) > 0 AS en_ant
+        FROM hallazgos_contrato WHERE corrida_id IN (c_act, c_ant)
+        GROUP BY id_contrato, regla
+    )
+    WHERE en_act != en_ant
+    UNION ALL
+    SELECT 'CONTRATISTA_AUDITADO' AS tipo, '' AS id_contrato, '' AS regla, s.nit AS nit, ifNull(p.razon_social, '') AS proveedor,
+           'NO_AUDITADO' AS nivel_anterior, 'AUDITADO' AS nivel_actual, toUInt32(0) AS score_anterior, toUInt32(0) AS score_actual,
+           toInt32(0) AS puntos, '' AS condicion
+    FROM (SELECT nit, min(ts) AS primero FROM proveedor_senales WHERE emergencia_id = 'auditoria' GROUP BY nit) AS s
+    LEFT JOIN (SELECT nit, razon_social FROM proveedores FINAL WHERE emergencia_id = 'auditoria') AS p ON p.nit = s.nit
+    WHERE s.primero > ts_ant AND s.primero <= ts_act
+) AS d
+LEFT JOIN (SELECT id_contrato, entidad_std, periodo, valor, proveedor_id, proveedor, persona_natural FROM v_contratos_std) AS c
+    ON c.id_contrato = d.id_contrato
+WHERE c_ant != '';
+
+-- Parametros del ciclo (PARAMETROS §21 «Ciclo de auditoria»): mismo patron que las semillas de arriba.
+INSERT INTO parametros (emergencia_id, clave, valor_num, valor_txt, unidad, version, vigente_desde, usuario, motivo, fuente)
+SELECT '*', clave, valor_num, valor_txt, unidad, 1, toDateTime64('1970-01-01 00:00:01', 3, 'UTC'), 'sistema',
+       'Valor por defecto de docs/PARAMETROS.md', concat('PARAMETROS.md ', seccion)
+FROM values('clave String, valor_num Decimal(18, 6), valor_txt String, unidad String, seccion String',
+    ('ciclo_croma_presupuesto', 22, '', 'creditos', '§21'))
+WHERE clave NOT IN (SELECT clave FROM parametros WHERE emergencia_id = '*' AND version = 1);

@@ -6,6 +6,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import * as d from "@/lib/publico/datos.ts";
 import { TarjetaA19 } from "./a19/tarjeta";
+import { Delta } from "./delta.tsx";
 
 export const metadata = metadatosPagina("/auditoria");
 
@@ -41,6 +42,9 @@ export default function Page({ searchParams }: { searchParams: Promise<SP> }) {
           suman: el peso está en el contratista y en los principios. Un score alto es una razón para revisar, no una prueba.
         </p>
       </header>
+      <Suspense fallback={null}>
+        <Delta searchParams={searchParams} />
+      </Suspense>
       <Suspense fallback={<p className="text-muted-foreground">Consultando ClickHouse…</p>}>
         <Contenido searchParams={searchParams} />
       </Suspense>
