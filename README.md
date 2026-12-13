@@ -71,12 +71,22 @@ Un **libro de compromisos** donde ningún peso sale sin pasar por una compuerta:
 | Viabilidad | 15 % | complementa SECOP, DIAN y RUES verificados vía Croma (mock de respaldo), cambios de topes auditables, Ley 1581 | SPEC §5 · `procurement-expert` |
 | Pitch | 10 % | video 1–1,5 min con el ciclo completo y la alerta | SPEC §6 · `demo-director` |
 
+## Video de la demo
+
+Video de 60–90 s del guion de [SPEC §6](docs/SPEC.md), grabado sobre la app real (nada es maqueta): bloqueo por cupo, recálculo, ataques detenidos antes del giro, cuadre a una fecha en ClickHouse y transparencia. Cada cifra en pantalla sale de la escena que crea `db/escena.sh`. Guion hablado de 3 minutos y preguntas del jurado en [docs/PITCH.md](docs/PITCH.md).
+
+- **Verlo:** RELEASE_URL
+- **Regenerarlo desde cero:** `ENV_FILE=/ruta/al/.env video/grabar.sh` (Node 22+, Google Chrome, ffmpeg; la narración usa `say` de macOS y con `SIN_VOZ=1` sale solo con subtítulos). El script crea una escena nueva, levanta la app en un puerto libre, ejecuta el guion con los usuarios demo (`capturar.ts`, Playwright), compone el video con HyperFrames (`componer.ts`) y lo deja en `video/out/demo.mp4` (ignorado por git). Las capturas y `hechos.json` quedan en `video/captura/`.
+- **Si cambia la compuerta o la UI:** volver a correr `video/grabar.sh`; los textos y cifras se releen de la escena nueva. Si cambian los formularios, ajustar los selectores de `video/capturar.ts`.
+
 ## Mapa del repo
 
 ```
 README.md               ← estás aquí
 AGENTS.md               ← reglas para los agentes + router de tareas (CLAUDE.md lo importa)
 docs/SPEC.md            ← spec alineada al reto real (manda sobre PLAN)
+docs/PITCH.md           ← guion de 3 minutos y respuestas al jurado
+video/                  ← video de la demo: captura real + composición HyperFrames (grabar.sh)
 docs/PLAN.md            ← plan óptimo: alcance, arquitectura, cronograma, guion de demo
 docs/PARAMETROS.md      ← todos los números: rubros, topes, umbrales, scores
 docs/CONTEXT.md         ← glosario del dominio: qué significa cada término y dónde vive
