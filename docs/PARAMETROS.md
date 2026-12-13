@@ -746,6 +746,7 @@ Configuración de desarrollo y automatización; no son filas de `parametros` ni 
 | `desarrollo_node_major` | 26 | versión de Node.js usada en CI y en las pruebas TypeScript ejecutadas directamente con Node |
 | `desarrollo_pnpm` | 12.29.0 | versión fijada en `packageManager` de `web/` y `video/`, según ADR 0017 |
 | `ci_timeout_minutos` | 15 | máximo por trabajo de CI |
+| `lucide_react_version_verificada` | 1.90.0 | versión fijada para que una instalación limpia respete la política de antigüedad de pnpm |
 | `dependabot_intervalo` | semanal | revisión de dependencias de web, video y GitHub Actions |
 | `dependabot_prs_abiertos_por_ecosistema` | 5 | límite de propuestas de actualización simultáneas por entrada de configuración |
 

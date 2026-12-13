@@ -16,6 +16,7 @@ El propietario pidió aplicar [Open Source Guides](https://opensource.guide/), i
 - Activar reportes privados de vulnerabilidades, alertas y actualizaciones de seguridad de Dependabot, escaneo de secretos y protección de pushes en GitHub. Los reportes de conducta usan las herramientas de reporte de GitHub; no se inventa un buzón de contacto ni se confunden con vulnerabilidades.
 - Añadir CI para pruebas sin servicios externos, lint y build con lockfile, permisos de lectura y acciones fijadas por commit. Conservar la suite completa y las pruebas de integración; excluir sus casos del camino unitario no equivale a validarlos.
 - Configurar propuestas de actualización de dependencias con revisión humana y describir el repositorio mediante descripción y topics. No se establece un dominio ni se habilita auto-merge de dependencias.
+- Fijar Lucide en la versión anterior documentada en PARAMETROS: el primer CI detectó que la versión del lockfile estaba dentro del período de maduración de pnpm. Mantener esa política y el lockfile congelado, sin excepciones para saltarse el control.
 
 ## Alternativas descartadas
 
