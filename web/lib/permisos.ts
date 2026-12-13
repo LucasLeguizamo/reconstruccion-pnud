@@ -2,7 +2,7 @@
 // sesion.ts las usa con los roles que lee de `roles_vigentes` y la cookie que firma.
 import { createHmac, scrypt as scryptCb, timingSafeEqual, type ScryptOptions } from "node:crypto";
 
-// CONTRATISTA, PROVEEDOR y CONTROL: paneles por actor (ADR 0009). CONTROL (Contraloría) solo lee el panel de validadores.
+// CONTRATISTA, PROVEEDOR y CONTROL: paneles por actor (ADR 0029). CONTROL (Contraloría) solo lee el panel de validadores.
 export const ROLES = ["COORDINADOR", "APROBADOR", "REVISOR_COMPRAS", "RECEPTOR", "PAGADOR", "SUPERVISOR", "COMUNICACIONES",
   "CONTRATISTA", "PROVEEDOR", "CONTROL"] as const;
 export type Rol = (typeof ROLES)[number];
@@ -23,7 +23,7 @@ export const ACCION_ROL = {
   pago: "PAGADOR",
   cambiar_parametros: "SUPERVISOR",
   aprobar_pildora: "COMUNICACIONES", // aprobar o rechazar una píldora para la ciudadanía (ADR 0004)
-  // Paneles por actor (ADR 0009, PARAMETROS §17 y §20). La plata sigue pasando por la compuerta.
+  // Paneles por actor (ADR 0029, PARAMETROS §17 y §25). La plata sigue pasando por la compuerta.
   solicitar_gasto: "CONTRATISTA",
   decidir_solicitud: "COORDINADOR",
   asignar_solicitud: "CONTRATISTA", // convierte una solicitud APROBADA en ASIGNACION (la compuerta decide el cupo)
@@ -35,6 +35,9 @@ export const ACCION_ROL = {
   revisar_reporte: "REVISOR_COMPRAS",
   responder_reporte: "CONTRATISTA", // derecho de respuesta sobre SU asignación, sin saber quién reportó
   sincronizar: "SUPERVISOR",
+  firmar_pqr: "SUPERVISOR", // firmar el borrador de una PQR a la Contraloría (ADR 0012, PARAMETROS §22)
+  radicar_pqr: "SUPERVISOR", // registrar el número de radicado que devolvió el canal oficial
+  descartar_pqr: "SUPERVISOR", // descartar una PQR con justificación
 } as const satisfies Record<string, Rol>;
 export type Accion = keyof typeof ACCION_ROL;
 
@@ -53,7 +56,8 @@ export type Caso =
   | { tipo: "PAGO"; factura_id: string; receptor: string; pagador: string } // (3) quien recibió no paga
   | { tipo: "PILDORA"; pildora_id: string; generador: string; aprobador: string } // (4) quien generó una píldora no la aprueba
   | { tipo: "SOLICITUD"; solicitud_id: string; solicitante: string; decisor: string } // (5) quien pidió el gasto no lo aprueba
-  | { tipo: "ENTIDAD"; solicitante: string; aprobador: string; entidad_solicitante: string; entidad_aprobador: string }; // (6) otra entidad
+  | { tipo: "ENTIDAD"; solicitante: string; aprobador: string; entidad_solicitante: string; entidad_aprobador: string } // (6) otra entidad
+  | { tipo: "PQR"; pqr_id: string; causantes: string[]; firmante: string }; // (7) quien originó la anomalía no decide su PQR
 
 export function conflictoFunciones(c: Caso): string | null {
   if (c.tipo === "FIRMA") {
@@ -62,6 +66,10 @@ export function conflictoFunciones(c: Caso): string | null {
   }
   if (c.tipo === "EXCEPCION")
     return c.aprobador === c.solicitante ? `${c.solicitante} pidió la excepción «${c.excepcion}» y no puede aprobarla` : null;
+  if (c.tipo === "PQR")
+    return c.causantes.includes(c.firmante)
+      ? `${c.firmante} originó la anomalía que reporta la PQR ${c.pqr_id} y no puede firmarla, radicarla ni descartarla`
+      : null;
   if (c.tipo === "PILDORA")
     return c.generador === c.aprobador ? `${c.aprobador} generó la píldora ${c.pildora_id} y no puede aprobarla ni rechazarla` : null;
   if (c.tipo === "SOLICITUD")

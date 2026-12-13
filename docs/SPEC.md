@@ -216,7 +216,7 @@ Test de propiedades: secuencias aleatorias de eventos → después de cada uno, 
 | Inscripción abierta | siempre; la tardía con monto máximo menor |
 | Ley 1581 | datos personales (rep. legal, quien recibe) en tabla separada, visibles solo con rol; el tablero público agrega y no muestra personas |
 
-**Riesgo conocido**: la cola en memoria vale para un proceso. Producción: lock distribuido (ClickHouse Keeper o un Postgres pequeño como dueño del cupo). Se dice en el pitch como siguiente paso.
+**Riesgo conocido**: la cola en memoria vale para un proceso. La compuerta lo exige: no escribe desde funciones serverless ni desde un worker de cluster ([ADR 0027](adr/0027-instancia-unica-de-la-compuerta.md)). Producción: relectura con consistencia fuerte y reverso compensatorio, o lock distribuido (ClickHouse Keeper o un Postgres pequeño como dueño del cupo). Se dice en el pitch como siguiente paso.
 
 ---
 
@@ -230,10 +230,13 @@ Se graba sobre la escena de `db/escena.sh` (ver PLAN §4 para el estado inicial 
 | 10–20 | `/cuadre` de la escena: 6 rubros, `AGUA` en rojo, `SAL` en naranja | "Una plataforma, todos los actores. Ningún peso sale sin pasar la compuerta." | semáforo 80/95/100 % |
 | 20–30 | asignación de 10 M a Albergue con `Albergues Andinos` (sin asignaciones previas: no pide firma por D5): aprobada, la barra sube | "Cupo disponible, proveedor validado: pasa." | invariante 1 |
 | 30–45 | asignación de 30 M a Agua: **BLOQUEADO** en grande; el panel «Lo que el sistema detuvo» marca 1 | "Agua está al 100 %. La compuerta lo detiene y lo deja en el libro." | `CUPO` |
+| 45–55 | asignación de 10 M a Albergue con `ARQHOSP SAS` (NIT 901655627): pide segunda firma, «historial: CO1.PCCNTR.10044137 CRITICO 85 (A15, A21, A27)»; firma `aprob1`; corte a `/auditoria`, tarjeta «Del histórico a la compuerta (S10)»: «10 de 898» | "El historial también cuenta: un contrato crítico en SECOP exige segunda firma. Una razón para revisar, no una prueba." | S10 (ADR 0026) |
 | 45–60 | recorte de 400 M: topes se recalculan, Reserva absorbe primero, **Salud SOBREGIRADO** con su monto | "Un actor retira 400 millones. Los topes se recalculan al instante; nada se cancela, pero Salud no puede asignar más." | reducción + `SOBREGIRO` |
 | 60–72 | `/factura`: pagar FE-1100 sin recibido → 🔴 I3; cargar otra vez el CUFE de FE-1001 → 🔴 D1; pagar FE-1090, carpas a $1.850.000 con techo $980.000 → 🔴 «+89 %, pago retenido» | "Sin recibido no hay pago. Factura duplicada y sobreprecio, detenidos antes del giro." | I3, D1, sobreprecio |
 | 72–85 | panel de detenidos por regla y monto; consulta ClickHouse en vivo (cuadre a fecha) | "Libro completo en ClickHouse: quién bloqueó qué, y el cuadre a cualquier fecha. Las alertas son SQL sobre datos públicos." | libro append-only |
 | 85–90 | "Siguiente paso: lock distribuido e integración real con DIAN y RUES." / "Ningún peso sale sin pasar la compuerta." | cierre | |
+
+Para que el video siga en 90 s con la escena S10 (45–55), la versión grabada (89,9 s) deja fuera la adición de 500 M con segunda firma y la escena del recibido; siguen en el guion en vivo (PLAN §4). Los segundos de la tabla son orientativos: la duración real la fija la narración de `video/componer.ts`.
 
 Si falta el ciclo factura/pago al grabar, los segundos 60–72 se cubren con el panel de detenidos y `/observacion` (alertas externas, solo severidad alta) y el video queda en ~75 s.
 

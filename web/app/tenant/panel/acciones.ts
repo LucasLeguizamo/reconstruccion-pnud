@@ -1,5 +1,5 @@
 "use server";
-// Acciones del panel de validadores (ADR 0009). Cada una exige su rol (exigir deja R1 en el libro si falta), exige
+// Acciones del panel de validadores (ADR 0029). Cada una exige su rol (exigir deja R1 en el libro si falta), exige
 // justificación donde la spec la pide y escribe versiones nuevas: nunca UPDATE ni DELETE.
 import { q } from "@/lib/ch.ts";
 import { ACCION_ROL } from "@/lib/permisos.ts";
@@ -38,7 +38,7 @@ export async function decidirSolicitud(f: FormData) {
   volver(`${RUTA}`, e, { ok: true, motivo: `Solicitud ${id} ${a.toLowerCase()} con justificación y evidencia. ${a === "APROBADA" ? "El contratista ya puede asignarla: la compuerta decide el cupo." : ""}` });
 }
 
-// Antecedentes del proveedor (PARAMETROS §20): un bloqueo lo deja NO_VALIDADO (versión nueva); una alerta queda para
+// Antecedentes del proveedor (PARAMETROS §25): un bloqueo lo deja NO_VALIDADO (versión nueva); una alerta queda para
 // que el validador decida con justificación.
 export async function revisarAntecedentes(f: FormData) {
   const e = texto(f.get("e")), nit = texto(f.get("nit"));

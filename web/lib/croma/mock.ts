@@ -1,4 +1,4 @@
-// Respaldo SIMULADO de Croma para la demo sin conexión (ADR 0009 §6). Solo se usa con CROMA_MOCK=1 y todo lo que
+// Respaldo SIMULADO de Croma para la demo sin conexión (ADR 0029 §6). Solo se usa con CROMA_MOCK=1 y todo lo que
 // devuelve va con simulada: true, que la UI muestra como «SIMULADO». Datos sintéticos: ningún NIT real.
 import type { Antecedentes } from "../antecedentes.ts";
 

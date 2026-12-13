@@ -8,6 +8,8 @@ import { usuarioActual } from "@/lib/sesion.ts";
 import { Decidir } from "../formularios";
 import { Tarjeta, leerDatos } from "../tarjeta";
 
+export const metadata = { title: "Cola de aprobación de píldoras", robots: { index: false, follow: true } };
+
 // Cola de aprobación. Leer es público (transparencia: se ve qué está por publicarse y qué se rechazó y por qué);
 // aprobar o rechazar exige rol COMUNICACIONES y no haber generado la píldora (lo vuelve a exigir el servidor).
 export default function Page() {
@@ -46,7 +48,7 @@ async function Cola() {
               pie={<div className="pt-2"><Decidir e={p.emergencia_id} id={p.id} falta={falta(p.emergencia_id, p.id, p.generada_por)} /></div>} />
           ))}
         </div>
-      ) : <p className="mt-6 text-lg">No hay borradores. Se generan desde «Lo que el sistema detuvo» en el <Link href="/cuadre" className="underline">cuadre</Link> o con <code>npm run pildoras:diario</code>.</p>}
+      ) : <p className="mt-6 text-lg">No hay borradores. Se generan desde «Lo que el sistema detuvo» en el <Link href="/cuadre" className="underline">cuadre</Link> o con <code>pnpm pildoras:diario</code>.</p>}
 
       <h2 className="mt-12 mb-3 text-xl font-semibold">Rechazadas, con su motivo</h2>
       {rechazadas.length ? (

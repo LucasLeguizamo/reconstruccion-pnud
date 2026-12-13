@@ -4,7 +4,7 @@
 //   node scripts/pildoras.ts evento <emergencia> <evento_id>     una píldora de un evento del libro
 //   node scripts/pildoras.ts muestra <emergencia> [n]            SOLO render de prueba de la plantilla, sin Claude ni base:
 //                                                                texto fijo marcado «MUESTRA», a public/pildoras/muestra-*.mp4
-// npm run pildoras:diario -- <emergencia> [fecha]. Lee ../.env o $ENV_FILE; diario y evento exigen ANTHROPIC_API_KEY.
+// pnpm pildoras:diario <emergencia> [fecha]. Lee ../.env o $ENV_FILE; diario y evento exigen ANTHROPIC_API_KEY.
 import { resolve } from "node:path";
 
 const RAIZ = resolve(import.meta.dirname, "../..");

@@ -197,6 +197,25 @@ export const AFLOJA: Afloja[] = [
   { patron: "reporte_campana_similitud_texto", afloja: "sube", porque: "los textos tienen que ser más parecidos para sospechar una campaña" },
   { patron: "evidencia_exif_max_horas", afloja: "sube", porque: "fotos más viejas pasan como evidencia reciente" },
   { patron: "sync_tolerancia_valor", afloja: "sube", porque: "más diferencia de valor con SECOP sin alertar" },
+  { patron: "aud_puntos_*", afloja: "baja", porque: "cada regla de auditoría suma menos al score del contrato" },
+  { patron: "aud_nivel_*_min", afloja: "sube", porque: "hace falta más score para llegar a cada nivel de auditoría" },
+  { patron: "aud_evidencia_vigencia_meses", afloja: "sube", porque: "más antigua puede ser la evidencia de RUES antes de pasar a `EVIDENCIA_VENCIDA` (A17, A27, A21)" },
+  { patron: "aud_score_tope", afloja: "baja", porque: "el score de un contrato se corta antes" },
+  { patron: "aud_*_desastre_meses", afloja: "sube", porque: "más contratos caben dentro de la vigencia del desastre (A4)" },
+  { patron: "aud_plazo_max_dias", afloja: "sube", porque: "plazos más largos antes de A3" },
+  { patron: "aud_adicion_max", afloja: "sube", porque: "adiciones más grandes antes de A1" },
+  { patron: "aud_monto_percentil", afloja: "sube", porque: "más monto antes de A10" },
+  { patron: "aud_matricula_min_dias", afloja: "baja", porque: "menos empresas cuentan como de matrícula reciente (A12)" },
+  { patron: "aud_capacidad_multiplo", afloja: "sube", porque: "más adjudicado frente al patrimonio antes de A17" },
+  { patron: "aud_capacidad_multiplo_grave", afloja: "sube", porque: "más adjudicado frente al patrimonio antes de A27" },
+  { patron: "aud_experiencia_multiplo", afloja: "sube", porque: "contratos más grandes frente al historial antes de A15" },
+  { patron: "aud_nomina_salto_min", afloja: "sube", porque: "hace falta un salto mayor de contratos de servicios por urgencia antes de A30" },
+  { patron: "aud_proceso_sin_contrato_dias", afloja: "sube", porque: "un proceso tarda más en contar como sin contrato en A23 y A29" },
+  { patron: "aud_publicidad_max_sin_contrato", afloja: "sube", porque: "una entidad tolera más procesos sin contrato antes de A29" },
+  { patron: "aud_socio_participacion_min", afloja: "sube", porque: "menos socios cuentan como vínculo compartido en A16" },
+  { patron: "aud_nomina_min_contratos_mes", afloja: "sube", porque: "hacen falta más contratos en el mes antes de A30" },
+  { patron: "aud_smmlv_cop", afloja: "sube", porque: "más monto en contratación directa antes de A18" },
+  { patron: "amp_iva_max", afloja: "sube", porque: "referencia del Acuerdo Marco más alta: más sobreprecio pasa (A14)" },
 ];
 // Claves editables que no aflojan ningún control en una dirección: cambiarlas no pide segunda firma. Misma tabla en §16.
 export const SIN_DIRECCION: { clave: string; porque: string }[] = [
@@ -209,6 +228,16 @@ export const SIN_DIRECCION: { clave: string; porque: string }[] = [
   { clave: "sim_peso_objeto", porque: "reparte el puntaje de compra similar entre criterios; el umbral decide cuánto control hay" },
   { clave: "sim_peso_items", porque: "reparte el puntaje de compra similar entre criterios; el umbral decide cuánto control hay" },
   { clave: "proyeccion_ventana_dias", porque: "ventana del ritmo de gasto para proyectar el agotamiento; no decide ningún bloqueo" },
+  { clave: "hist_valor_absurdo_cop", porque: "decide qué contrato sale de la línea base por error de digitación; no dispara ni retiene nada" },
+  { clave: "hist_ref_min_obs", porque: "más bajo da líneas base menos estables, más alto deja más categorías sin referencia (`suficiente = 0`)" },
+  { clave: "hist_ref_min_proveedores", porque: "idem, por diversidad de proveedores" },
+  { clave: "hist_croma_presupuesto", porque: "límite de gasto en Croma del histórico, no un control" },
+  { clave: "hist_procesos_croma_presupuesto", porque: "límite de gasto en Croma de la muestra de procesos, no un control" },
+  { clave: "ciclo_croma_presupuesto", porque: "límite de gasto en Croma por ciclo de auditoría; lo que no entra queda NO_AUDITADO y a la vista, no limpio" },
+  { clave: "aud_reputacion_croma_presupuesto", porque: "límite de gasto en Croma de la reputación de los contratistas, no un control (con menos, más contratistas quedan NO_AUDITADO, visibles)" },
+  { clave: "aud_reputacion_cache_ttl_horas", porque: "cada cuánto se vuelve a pagar una consulta de la reputación, no un control" },
+  { clave: "aud_regla_ruidosa_pct", porque: "solo marca en `v_tasa_regla` qué reglas no discriminan, no es un control" },
+  { clave: "aud_nomina_base_meses", porque: "más larga suaviza la línea base de A30, más corta la vuelve sensible a meses atípicos" },
 ];
 // Y además, sin importar la dirección: un cambio que deja umbral_critico = umbral_bloqueo (desaparece el tramo CRITICO).
 export const IGUALDAD_AFLOJA = { a: "umbral_critico", b: "umbral_bloqueo" } as const;

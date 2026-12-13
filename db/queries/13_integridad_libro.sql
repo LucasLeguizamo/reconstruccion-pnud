@@ -7,7 +7,8 @@
 -- I4a factura sin asignacion existente · I4b asignacion a proveedor no validado al momento de asignar ·
 -- I4c factura de un NIT distinto al proveedor de su asignacion ·
 -- I5 firmas: reserva (aprobaciones_reserva), rubro CRITICO tras asignar (aprobaciones_critico) o proveedor
---    VALIDADO_CON_ALERTA al asignar (aprobaciones_proveedor_alerta). Firmas = usuario + aprobaciones, distintos ·
+--    VALIDADO_CON_ALERTA al asignar (aprobaciones_proveedor_alerta), o S9 capacidad o S10 historial en SECOP disparada
+--    en esa asignacion (aprobaciones_proveedor_alerta, ADR 0014 y 0026). Firmas = usuario + aprobaciones, distintos ·
 -- I6 PAGO de una factura con alerta BLOQUEA no resuelta (ABIERTA o DESCARTADA; ADR 0007) · IMV el cuadre materializado coincide con el libro.
 -- Parametros: {emergencia_id:String}
 WITH
@@ -35,10 +36,15 @@ asig AS (
         FROM eventos_libro WHERE emergencia_id = {emergencia_id:String} AND tipo IN ('ASIGNACION', 'LIBERACION'))
     WHERE tipo = 'ASIGNACION'
 ),
--- score del proveedor a la fecha de cada asignacion (historial en proveedor_senales, ver I4b)
+-- score del proveedor a la fecha de cada asignacion (historial en proveedor_senales, ver I4b). S9 y S10 no son una
+-- evaluacion del proveedor: se registran por asignacion (evaluacion_id = id de la asignacion) y entran aparte en I5 (s9).
 eval AS (
     SELECT nit, evaluacion_id, min(ts) AS ts, least(sum(puntos), 100) AS score
-    FROM proveedor_senales WHERE emergencia_id = {emergencia_id:String} GROUP BY nit, evaluacion_id
+    FROM proveedor_senales WHERE emergencia_id = {emergencia_id:String} AND codigo NOT IN ('S9', 'S10') GROUP BY nit, evaluacion_id
+),
+s9 AS (
+    SELECT DISTINCT evaluacion_id AS id FROM proveedor_senales
+    WHERE emergencia_id = {emergencia_id:String} AND codigo IN ('S9', 'S10') AND disparada = 1
 ),
 asig_t AS (
     SELECT a.id AS id, a.rubro AS rubro, a.comp AS comp, a.proveedor_nit AS nit,
@@ -61,7 +67,8 @@ firmas AS (
                if(t.tope = 0 OR t.comp / t.tope >= (SELECT v FROM prm WHERE clave = 'umbral_critico'), toUInt8((SELECT v FROM prm WHERE clave = 'aprobaciones_critico')), 1),
                if(s.n_eval > 0 AND s.score >= (SELECT v FROM prm WHERE clave = 'score_alerta_min')
                   AND s.score < (SELECT v FROM prm WHERE clave = 'score_no_validado_min'),
-                  toUInt8((SELECT v FROM prm WHERE clave = 'aprobaciones_proveedor_alerta')), 1)) AS requeridas
+                  toUInt8((SELECT v FROM prm WHERE clave = 'aprobaciones_proveedor_alerta')), 1),
+               if(t.id IN (SELECT id FROM s9), toUInt8((SELECT v FROM prm WHERE clave = 'aprobaciones_proveedor_alerta')), 1)) AS requeridas
     FROM asig_t AS t LEFT JOIN asig_score AS s ON s.id = t.id
 ),
 total AS (SELECT sum(total_delta) AS t FROM cuadre_rubro WHERE emergencia_id = {emergencia_id:String}),

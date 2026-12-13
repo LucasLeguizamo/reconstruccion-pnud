@@ -1,0 +1,5 @@
+allowBuilds:
+  esbuild: true
+# Excepción exacta revisada para la versión ya utilizada. PARAMETROS §24.
+minimumReleaseAgeExclude:
+  - hyperframes@0.10.40

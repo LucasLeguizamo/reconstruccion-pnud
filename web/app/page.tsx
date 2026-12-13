@@ -1,4 +1,4 @@
-// Portada (ADR 0009): emergencias activas, accesos por rol, PQRS y píldoras. El cuadre operativo sigue en /cuadre.
+// Portada (ADR 0029): emergencias activas, accesos por rol, PQRS y píldoras. El cuadre operativo sigue en /cuadre.
 import { Suspense } from "react";
 import Link from "next/link";
 import { io } from "next/cache";

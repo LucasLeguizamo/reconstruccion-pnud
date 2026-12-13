@@ -37,7 +37,7 @@ Propuesta del MVP: un agente raíz `auditor-emergencia`, que cumple el rol de as
 |---|---|---|
 | Raíz `auditor-emergencia` | Leer expediente, consultar hallazgos, solicitar análisis durable | Explicación con citas y ejecución identificable |
 | Especialista `extractor` | Leer documento autorizado, devolver extracción estructurada al validador | Extracción propuesta; el servicio valida y persiste la nueva versión |
-| Especialista `comparabilidad` | Leer par/evidencia y solicitar evaluación Jev mediante adaptador acotado | Recomendación por atributo, sin modificar elegibilidad |
+| Especialista `comparabilidad` | Leer par/evidencia y solicitar evaluación Jev mediante adaptador acotado (`evaluarComparabilidad()` en `web/lib/jev/comparabilidad.ts`, ya implementado y medido por el arnés) | Recomendación por atributo, sin modificar elegibilidad |
 | Workflow de expediente | Ejecutar pasos obligatorios de extracción, validación y controles; esperar revisión cuando corresponda | Estado persistido y hallazgos reproducibles |
 | Ingesta programada | Consultar fuentes configuradas y registrar observaciones | Cobertura, candidatos y desfase |
 

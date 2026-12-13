@@ -1,4 +1,4 @@
-// Sincronización con SECOP (PARAMETROS §20). POST corre una sincronización:
+// Sincronización con SECOP (PARAMETROS §25). POST corre una sincronización:
 //   - cron cada sync_intervalo_horas: `Authorization: Bearer $SYNC_TOKEN` (usuario «sistema», origen CRON), todas las emergencias o ?e=
 //   - «sincronizar ahora»: sesión con rol SUPERVISOR en la emergencia (origen MANUAL)
 // GET devuelve la última corrida de ?e= (lectura pública, sin PII).

@@ -1,5 +1,5 @@
 // Guardas de exigir() antes de escribir un rechazo (lib/rechazos.ts) y límite por IP (lib/publico/limites.ts).
-// Funciones puras con dependencias falsas: sin cookies ni ClickHouse. Correr: npm test.
+// Funciones puras con dependencias falsas: sin cookies ni ClickHouse. Correr: pnpm test.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { antesDeRechazar } from "../lib/rechazos.ts";

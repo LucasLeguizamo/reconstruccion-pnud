@@ -1,4 +1,4 @@
-// Panel de validadores (ADR 0009): validar proveedores, rubros y topes, decidir solicitudes de gasto (con compra similar
+// Panel de validadores (ADR 0029): validar proveedores, rubros y topes, decidir solicitudes de gasto (con compra similar
 // lado a lado), alertas con justificación obligatoria, reportes ciudadanos y bitácora con huella. Contraloría (CONTROL)
 // lo ve todo sin botones de escritura; la protección real es exigir() en cada acción.
 import { Suspense } from "react";

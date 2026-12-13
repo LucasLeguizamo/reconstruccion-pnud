@@ -1,15 +1,29 @@
-# Reconstrucción — PNUD × ClickHouse
+# Reconstrucción: control previo del gasto de emergencias con ClickHouse
+
+Proyecto open source bajo [licencia MIT](LICENSE) del hackathon PNUD × ClickHouse para el control previo del gasto de emergencias en Colombia. Incluye cupos por rubro, un libro auditable de movimientos y observación de contratos de urgencia manifiesta publicados en SECOP II. La app usa Next.js y TypeScript; las reglas y consultas se ejecutan sobre ClickHouse.
+
+**Estado:** prototipo de hackathon con datos de demo identificados como sintéticos. La observación externa genera indicadores para revisión; no declara fraude ni bloquea contratos de SECOP. La integración operativa con entidades está propuesta.
+
+**Explorar:** [instalación y demo](#cómo-correr-la-demo) · [arquitectura](docs/PLAN.md) · [reglas y parámetros](docs/PARAMETROS.md) · [API pública](web/public/llms.txt) · [SEO y publicación](docs/SEO.md) · [video de la demo](#video-de-la-demo).
+
+**Participar:** [contribuir y probar sin credenciales](CONTRIBUTING.md) · [pedir ayuda](SUPPORT.md) · [código de conducta](CODE_OF_CONDUCT.md) · [seguridad y reportes privados](SECURITY.md) · [mantenimiento y decisiones](GOVERNANCE.md) · [avisos de terceros](THIRD_PARTY_NOTICES.md).
+
+Versiones y compatibilidad: [inventario de dependencias](docs/DEPENDENCIAS.md), con la revisión del registro y los límites de actualización del toolchain.
+
+Se aceptan contribuciones de documentación, accesibilidad, pruebas y código. Los errores y propuestas se reciben en [GitHub Issues](https://github.com/LucasLeguizamo/reconstruccion-pnud/issues/new/choose). El soporte es de mejor esfuerzo, sin plazo garantizado. El nombre del hackathon no implica aval institucional ni que esta demo esté lista para producción.
 
 > **¿Cómo validar el gasto de una emergencia _antes_ de asignar los recursos, y no cuando el dinero ya se giró?**
 
 Repo del hackathon: plan, parámetros, esquema ClickHouse con su verificación (`db/`), agentes de control sobre contratos de urgencia manifiesta y la app (`web/`).
 
+`web/` y `video/` usan **pnpm 12** (fijado en `packageManager`; Corepack o pnpm ≥ 10 lo toman solo), como proyectos independientes y sin `.npmrc`: ver [ADR 0017](docs/adr/0017-pnpm.md).
+
 ```bash
 db/apply.sh && db/ingesta_secop.sh && db/agentes/correr.sh   # esquema, índice SECOP, alertas
 db/apply.sh pnud db/semilla_demo.sql                         # emergencia sismo-demo para /cuadre
-bash db/test/verificar.sh                                    # 67 chequeos SQL en una base temporal
-cd web && npm i && npm test && npm run test:cola             # compuerta pura + 50 asignaciones simultáneas
-npm run dev                                                  # http://localhost:3000/cuadre (portada) y /observacion
+bash db/test/verificar.sh                                    # 155 chequeos SQL en una base temporal
+cd web && pnpm install && pnpm test && pnpm test:cola        # compuerta pura + 50 asignaciones simultáneas
+pnpm dev                                                     # http://localhost:3000/cuadre (portada) y /observacion
 ```
 
 ## Cómo correr la demo
@@ -17,7 +31,7 @@ npm run dev                                                  # http://localhost:
 ```bash
 db/apply.sh                      # esquema y parámetros (idempotente)
 db/escena.sh                     # crea escena-<fecha-hora>: emergencia nueva, no toca sismo-demo; imprime la URL
-cd web && npm run dev            # http://localhost:3000/cuadre?e=escena-<fecha-hora>
+cd web && pnpm dev                # http://localhost:3000/cuadre?e=escena-<fecha-hora>
 ```
 
 La escena deja `AGUA` BLOQUEADO, `SAL` CRITICO, `ALB` ALERTA y `RES` con saldo, con cada evento pasando por la compuerta. Entrá en `/login` como `coord1` (coordinador) con PIN `1234`; `aprob1` da la segunda firma (mismo PIN); `compras1`, `receptor1`, `pagador1` y `super1` completan los roles. Un recorte de 400 M deja `SAL` SOBREGIRADO. Cada ensayo se hace con otra escena (`db/escena.sh` otra vez, o `db/escena.sh mi-id`). El guion paso a paso está en [docs/PLAN.md §4](docs/PLAN.md). `SESION_SECRETO` debe estar en `.env` (ver abajo).
@@ -34,11 +48,11 @@ La escena deja `AGUA` BLOQUEADO, `SAL` CRITICO, `ALB` ALERTA y `RES` con saldo, 
 | cambiar parámetros | `SUPERVISOR` |
 | aprobar o rechazar una píldora | `COMUNICACIONES` (`comunica1`; distinto de quien la generó) |
 
-En la web hoy existen asignar, adición/reducción y segunda firma; el resto del mapeo está en `web/lib/permisos.ts` (`ACCION_ROL`) para cuando tengan pantalla.
+El mapeo de acciones y permisos vive en `web/lib/permisos.ts` (`ACCION_ROL`); la autorización se verifica en el servidor, también en los flujos de factura, recibido y pago.
 
-## Paneles por actor (spec v2, ADR 0009)
+## Paneles por actor (spec v2, ADR 0029)
 
-Validador, contratista, proveedor, ciudadano y público sobre **la misma compuerta**: ningún panel escribe en el libro por su cuenta. Decisión en [ADR 0009](docs/adr/0009-plataforma-por-actor.md); números en [PARAMETROS §20](docs/PARAMETROS.md); glosario en [CONTEXT](docs/CONTEXT.md).
+Validador, contratista, proveedor, ciudadano y público sobre **la misma compuerta**: ningún panel escribe en el libro por su cuenta. Decisión en [ADR 0029](docs/adr/0029-plataforma-por-actor.md); números en [PARAMETROS §25](docs/PARAMETROS.md); glosario en [CONTEXT](docs/CONTEXT.md).
 
 | Ruta | Quién | Qué |
 |---|---|---|
@@ -54,7 +68,7 @@ Validador, contratista, proveedor, ciudadano y público sobre **la misma compuer
 | `POST /api/sync` | cron (`SYNC_TOKEN`) o `SUPERVISOR` | cruce con SECOP y huellas diarias |
 
 ```bash
-db/apply.sh                       # esquema: tablas nuevas, roles CONTRATISTA/PROVEEDOR/CONTROL, usuarios demo, parámetros §20
+db/apply.sh                       # esquema: tablas nuevas, roles CONTRATISTA/PROVEEDOR/CONTROL, usuarios demo, parámetros §25
 db/escena_r08.sh                  # emergencia r08-<fecha-hora> con R01–R08; imprime las URL
 CROMA_MOCK=1 npm --prefix web run dev
 ```
@@ -76,16 +90,20 @@ Variables nuevas en el `.env` de la raíz: `CROMA_MOCK=1` usa el respaldo **simu
 
 Videos verticales de 8 s, solo texto en pantalla, sobre lo que pasó con el dinero: un gasto detenido, un rubro sobregirado o reabierto, recursos que entraron o salieron, y un resumen diario. Claude redacta el texto; **las cifras salen del libro y nunca pasan por Claude**; una verificación rechaza el texto si trae números o nombres de proveedor. `COMUNICACIONES` aprueba antes de publicar.
 
-**Hace falta `ANTHROPIC_API_KEY`** en el `.env` de la raíz (`ANTHROPIC_API_KEY=sk-ant-...`). Sin ella, «Generar píldora» y el script fallan con un mensaje que lo dice; el resto de la app no se ve afectado. Los tests usan un redactor falso y no la necesitan. El render usa la CLI de HyperFrames (`npx hyperframes`, con Chrome y FFmpeg locales).
+**Hace falta `ANTHROPIC_API_KEY`** en el `.env` de la raíz (`ANTHROPIC_API_KEY=sk-ant-...`). Sin ella, «Generar píldora» y el script fallan con un mensaje que lo dice; el resto de la app no se ve afectado. Los tests usan un redactor falso y no la necesitan. El render usa la CLI de HyperFrames (`pnpm dlx hyperframes`, con Chrome y FFmpeg locales).
 
 ```bash
 # Generar: botón «Generar píldora» en «Lo que el sistema detuvo» y en el libro de /cuadre (pide sesión), o:
-cd web && npm run pildoras:diario -- escena-<fecha-hora> [AAAA-MM-DD]   # resumen del día, como «sistema»
-cd web && npm run pildoras -- evento escena-<fecha-hora> <evento_id>     # un evento
-cd web && npm run pildoras -- muestra escena-<fecha-hora> 3               # solo prueba de la plantilla (sin Claude ni base)
+cd web && pnpm pildoras:diario escena-<fecha-hora> [AAAA-MM-DD]   # resumen del día, como «sistema»
+cd web && pnpm pildoras evento escena-<fecha-hora> <evento_id>     # un evento
+cd web && pnpm pildoras muestra escena-<fecha-hora> 3               # solo prueba de la plantilla (sin Claude ni base)
 ```
 
 Aprobar: `/pildoras/cola` con `comunica1` (PIN 1234). Publicado: `/pildoras` (ver y descargar) y `/api/v1/pildoras`. Los MP4 quedan en `web/public/pildoras/` (ignorado por git); en producción, Vercel Blob (ver ADR 0004). Formato y modelo: PARAMETROS §19.
+
+## PQR a la Contraloría
+
+Desde una anomalía (un `RECHAZO` en «Lo que el sistema detuvo» de `/cuadre`, o una alerta que retiene un pago en `/factura`), el botón «Preparar PQR a la Contraloría» arma el borrador de la denuncia con los datos del libro: regla, número, umbral y parámetros vigentes, eventos como evidencia, enlace a la API y fundamento legal (NORMATIVA §8). **El sistema no envía nada**: en `/pqr` un `SUPERVISOR` (`super1`, PIN 1234) que no originó la anomalía firma, se copia el texto y una persona lo radica en SIPAR (FUENTES §7) y registra el radicado. Público: `/api/v1/pqr` (firmadas y radicadas). ADR 0012, PARAMETROS §22.
 
 ## Tesis en una línea
 
@@ -93,7 +111,7 @@ Un **libro de compromisos** donde ningún peso sale sin pasar por una compuerta:
 
 **Enfoque híbrido:** descubrimos procesos y contratos públicos automáticamente; las entidades pueden aplicar el control previo desde nuestra app o mediante una API en sus sistemas. El modelo ayuda a extraer y comparar; las decisiones siguen reglas y evidencia. Ver [SPEC §1.2](docs/SPEC.md) y [marco de precios](docs/CONTROL_PRECIOS.md).
 
-**Decisión de IA:** incorporar Jev de TypeSafe AI para evaluaciones semánticas acotadas. El primer piloto será comparabilidad de precios en modo observación, con revisión humana. Arquitectura, contratos, persistencia y fases en [diseño de Jev](docs/JEV.md); integración aún pendiente.
+**Decisión de IA:** incorporar Jev de TypeSafe AI para evaluaciones semánticas acotadas. El primer piloto será comparabilidad de precios en modo observación, con revisión humana. Arquitectura, contratos, persistencia y fases en [diseño de Jev](docs/JEV.md). Arnés de evaluación listo (`pnpm jev:evaluar` desde `web/`); integración en la app pendiente.
 
 **Agentes del producto:** usar Eve de Vercel con Next.js para ejecutar el asistente de auditoría, especialistas y workflows. Roles, permisos, contratos y plan del MVP en [spec de agentes](docs/AGENTES.md). Jev conserva la evaluación semántica; el presupuesto sigue bajo reglas deterministas. Implementación pendiente.
 

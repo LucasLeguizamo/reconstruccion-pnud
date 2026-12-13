@@ -32,7 +32,7 @@ export const CORS = {
   "Access-Control-Allow-Headers": "Content-Type",
 };
 
-// PARAMETROS §20 `escrituras_publicas_ip_por_minuto`: registros de proveedores y ciudadanos, pedidos de OTP y reportes
+// PARAMETROS §25 `escrituras_publicas_ip_por_minuto`: registros de proveedores y ciudadanos, pedidos de OTP y reportes
 // sin sesión de rol (antibots junto con el CAPTCHA y el OTP).
 export const RATE_ESCRITURA_PUBLICA = { ventana_ms: 60_000, max: 10 };
 export const permitirEscrituraPublica = limitador(RATE_ESCRITURA_PUBLICA.ventana_ms, RATE_ESCRITURA_PUBLICA.max);

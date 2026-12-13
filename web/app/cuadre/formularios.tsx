@@ -40,6 +40,7 @@ export function Asignar({ e, rubros, proveedores, falta, firmantes, solicitante 
     for (const [k, v] of ultimo.current ?? []) f.set(k, v);
     f.set("aprobador", String(datos.get("aprobador") ?? ""));
     f.set("pin_aprobador", String(datos.get("pin_aprobador") ?? ""));
+    f.set("reenvio_de", r?.rechazo_id ?? ""); // el RECHAZO sin firma ya está en el libro: el firmado lo referencia
     setCerrado(r);
     startTransition(() => accion(f));
   }
@@ -109,7 +110,7 @@ export function Presupuesto({ e, falta, actores, firmantes, solicitante }: {
 }) {
   const form = useRef<HTMLFormElement>(null);
   const [tipo, setTipo] = useState("REDUCCION");
-  const [firma, setFirma] = useState<{ datos: FormData; motivo: string } | null>(null);
+  const [firma, setFirma] = useState<{ datos: FormData; motivo: string; rechazo_id?: string } | null>(null);
   const recorte = tipo === "REDUCCION";
   const bloqueo = falta[recorte ? "REDUCCION" : "ADICION"];
   // La barra muestra el trabajo real: si la compuerta rechaza, el pulgar vuelve y queda el motivo en el aviso.
@@ -118,7 +119,7 @@ export function Presupuesto({ e, falta, actores, firmantes, solicitante }: {
     f.set("tipo", tipo);
     const r = await presupuesto(null, f);
     if (r?.pideFirma) {
-      setFirma({ datos: f, motivo: r.motivo });
+      setFirma({ datos: f, motivo: r.motivo, rechazo_id: r.rechazo_id });
       throw new Error(r.motivo);
     }
     if (r) avisar(r);
@@ -130,6 +131,7 @@ export function Presupuesto({ e, falta, actores, firmantes, solicitante }: {
     for (const [k, v] of firma.datos) f.set(k, v);
     f.set("aprobador", String(datos.get("aprobador") ?? ""));
     f.set("pin_aprobador", String(datos.get("pin_aprobador") ?? ""));
+    f.set("reenvio_de", firma.rechazo_id ?? "");
     setFirma(null);
     const r = await presupuesto(null, f);
     if (r) avisar(r);

@@ -2,6 +2,8 @@ import { Suspense } from "react";
 import { usuariosDemo, usuarioActual } from "@/lib/sesion.ts";
 import { Entrar } from "./formulario";
 
+export const metadata = { title: "Ingresar para operar", robots: { index: false, follow: true } };
+
 type SP = Record<string, string | string[] | undefined>;
 
 // Leer no pide login; esta página solo sirve para operar (asignar, cambiar el total, firmar).

@@ -1,4 +1,4 @@
-// Compra similar (Caso 2, PARAMETROS §20): alerta sin bloqueo. Función pura y explicable: cada puntaje trae su desglose.
+// Compra similar (Caso 2, PARAMETROS §25): alerta sin bloqueo. Función pura y explicable: cada puntaje trae su desglose.
 // Objeto: coseno del embedding del catálogo si las dos compras lo traen; si no, coseno de trigramas de caracteres
 // (determinista, sin modelo). Todos los umbrales y pesos llegan en `prm`, ninguno vive aquí.
 

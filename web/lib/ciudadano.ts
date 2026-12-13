@@ -1,4 +1,4 @@
-// Ciudadanos y reportes (ADR 0009 §4–§5, PARAMETROS §20). Funciones puras: sin cookies ni ClickHouse.
+// Ciudadanos y reportes (ADR 0029 §4–§5, PARAMETROS §25). Funciones puras: sin cookies ni ClickHouse.
 // Identidad simulada en la demo con la misma forma que tendría la real: cédula + celular únicos (HMAC con sal del
 // servidor, nunca en claro fuera de personas_pii), OTP por SMS y CAPTCHA firmados, aceptación de la Ley 1581.
 import { createHmac, randomInt, timingSafeEqual } from "node:crypto";

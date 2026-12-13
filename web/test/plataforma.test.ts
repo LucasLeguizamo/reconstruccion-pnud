@@ -1,4 +1,4 @@
-// Paneles por actor (ADR 0009, PARAMETROS §20): lógica pura de compra similar, huella, ciudadanos, antecedentes,
+// Paneles por actor (ADR 0029, PARAMETROS §25): lógica pura de compra similar, huella, ciudadanos, antecedentes,
 // donaciones, sincronización, proyección, guion de 45 s y solicitudes. Los valores de prm son los de la semilla.
 import assert from "node:assert/strict";
 import { test } from "node:test";
@@ -260,7 +260,7 @@ const hecho: Hecho = { origen: "ALERTA_OBJETIVA", rubro: "R04", rubro_nombre: "A
   cifras: [{ valor: "$9.750", etiqueta: "precio facturado", fuente: "libro, evento FACTURA" }, { valor: "$6.500", etiqueta: "precio techo", fuente: "catálogo" }],
   respuesta: { estado: "NO_RESPONDIO", de: "el contratista" }, expediente_url: "/transparencia?e=pnud-r08" };
 
-test("guion 45 s: cinco tramos con los cortes de §20, derecho de respuesta y sin reporte sin verificar", () => {
+test("guion 45 s: cinco tramos con los cortes de §25, derecho de respuesta y sin reporte sin verificar", () => {
   const g = guion(hecho);
   assert.ok(g.ok);
   if (g.ok) {
@@ -308,7 +308,7 @@ test("cotizaciones: solo validados son elegibles, la más baja elegible se marca
 });
 
 // ── Roles nuevos ───────────────────────────────────────────────────────────────────────────────────────────
-test("roles de ADR 0009: contratista, proveedor y control; doble aprobación de otra entidad", () => {
+test("roles de ADR 0029: contratista, proveedor y control; doble aprobación de otra entidad", () => {
   for (const r of ["CONTRATISTA", "PROVEEDOR", "CONTROL"]) assert.ok((ROLES as readonly string[]).includes(r));
   assert.equal(ACCION_ROL.solicitar_gasto, "CONTRATISTA");
   assert.equal(ACCION_ROL.postular, "PROVEEDOR");

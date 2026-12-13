@@ -162,6 +162,8 @@ Política objetivo: `z_robusto = (precio − referencia_ajustada) / (precio_mad_
 
 Toda alerta muestra **el número**: "Carpa 4 personas a $1.850.000; mediana $980.000 (+89 %)". El jurado tiene que entender la alerta sin explicación.
 
+**Respaldo en datos ([HISTORICO.md](HISTORICO.md) §7).** En 1.019 compras pre-crisis de la Tienda Virtual del Estado con cohorte homogénea (mismo ítem y misma descripción, n ≥ 5), la razón precio / mediana tiene p90 = 1,17, p95 = 1,27 y p99 = 1,77: `sobreprecio_alerta` 1,20 alerta al 7,5 % y `sobreprecio_bloqueo` 1,50 al 2,6 %. Con la cohorte por ítem sin separar presentaciones la misma regla alertaría al 38,7 %: los umbrales valen solo con cohortes equivalentes (CONTROL_PRECIOS). La prima de 1,10 queda dentro de lo observado: 18 productos comprados antes y después del sismo subieron una mediana de +13,5 % (p25 +3,7 %, p75 +17,4 %), inflación incluida.
+
 ## 5. Proveedor atípico
 
 Score de riesgo 0–100 = suma de señales. Se calcula al **validar** el proveedor (antes de asignar), no al pagar.
@@ -176,6 +178,8 @@ Score de riesgo 0–100 = suma de señales. Se calcula al **validar** el proveed
 | S6 — Concentración: tendría > 30 % del rubro | 10 | libro |
 | S7 — Matrícula mercantil no renovada / cancelada | 40 | RUES |
 | S8 — Sanciones SECOP, responsable fiscal o antecedentes disciplinarios | 100 | Croma: `secop/profile`, `contraloria/fiscal-records`, `procuraduria/disciplinary-records` |
+| S9 — Capacidad: lo asignado al proveedor en la emergencia, con la asignación nueva, > 10× su patrimonio (ALERTA) o > 50× (ALTA) | 20 / 40 | RUES vía Croma (`croma_cache`, estados financieros) + libro |
+| S10 — Historial: su peor contrato en SECOP tiene nivel de auditoría ≥ `gate_historial_nivel_min` (ALTO) | 0 (solo segunda firma) | `v_score_contrato` (auditoría del histórico, §21) |
 
 | Score | Decisión |
 |---|---|
@@ -189,6 +193,27 @@ Score de riesgo 0–100 = suma de señales. Se calcula al **validar** el proveed
 - S7: dispara si la matrícula no está `ACTIVA`, tiene fecha de cancelación, o su `last_renewed_year` es menor que el año exigible. Año exigible: la renovación vence el **31 de marzo** (Código de Comercio art. 33; fecha legal, no un parámetro): hasta esa fecha basta la renovación del año anterior. Un NIT sin matrícula en RUES también dispara S7.
 - S3 y S8: de `secop/profile` (contratos firmados; multas y sanciones SECOP). Contraloría y Procuraduría no se consultan todavía.
 - S2, S4, S5, S6 quedan «no evaluada» al validar (0 puntos y el motivo en la señal): S4 y S6 dependen de la asignación; S2 necesita la tabla CIIU → rubro; S5 sale de `09_s5_vinculos`.
+
+**S9 capacidad, al asignar** (`capacidad()` en `web/lib/compuerta.ts`; decisión en [ADR 0014](adr/0014-capacidad-en-la-compuerta.md); base legal en NORMATIVA §7.6 X4):
+
+- Razón = (Σ asignado − liberado al mismo NIT en la emergencia + monto de la asignación nueva) / patrimonio (`equity`) del último estado financiero de RUES, el del mayor año. Ese año es el de **renovación** y reporta el año fiscal anterior: el detalle dice los dos.
+- Umbrales y puntos: **los mismos de A17/A27** de §21, sin duplicar números. Razón > `aud_capacidad_multiplo` (10) → ALERTA con `aud_puntos_A17` (20); > `aud_capacidad_multiplo_grave` (50) → ALTA con `aud_puntos_A27` (40). Calibrados con los 15 mayores contratistas de la crisis (AUDITORIA_CRISIS.md); el caso de referencia es la Fundación Prosperidad y Futuro del Pacífico: $10.100 M con $89 M de patrimonio, 113×. Cambiarlos en una emergencia mueve la compuerta y no la auditoría, que lee `emergencia_id = 'auditoria'`; aflojan si suben y bajan los puntos (§16, ya listados).
+- Efecto: si dispara, la asignación exige `aprobaciones_proveedor_alerta` (2) firmas distintas, como un proveedor `VALIDADO_CON_ALERTA`; sin ellas se rechaza con regla `S9` (RECHAZO en el libro y alerta `S9`). **Nunca rechaza por sí sola ni cambia el estado guardado del proveedor**: NORMATIVA §7.6 propone ALERTA y segunda firma, y §7.8 reserva el bloqueo a lo que la ley prohíbe. Los puntos se registran como severidad de la señal; no se suman al score de validación.
+- Sin patrimonio en `croma_cache` (o patrimonio ≤ 0) no dispara: queda «sin dato» con 0 puntos. La compuerta no llama a Croma al asignar; validar el proveedor trae RUES.
+- Toda evaluación de S9 (también las que no disparan y las rechazadas por falta de firma) queda en `proveedor_senales` con `evaluacion_id` = id del pedido. `13_integridad_libro` (I5) exige las firmas a toda `ASIGNACION` con S9 disparada y no cuenta S9 como evaluación del proveedor.
+
+**S10 historial, al asignar** (`historialSecop()` en `web/lib/compuerta.ts`; decisión en [ADR 0026](adr/0026-historial-secop-en-la-compuerta.md)):
+
+- Lee los contratos del proveedor en `v_score_contrato` (última corrida de la auditoría, §21) y toma el de mayor score. Cruce por NIT tal cual, sin dígito de verificación o con él, y por el hash `PN-` que la ingesta guarda para la persona natural (SHA-256 del documento, 16 hex, igual que `db/ingesta_secop.sh`). La cédula usada como NIT (persona natural efectiva, §18 y ADR 0024) cruza por el documento. Ningún texto de S10 lleva NIT, cédula ni nombre: solo el contrato, el nivel, el score y las reglas que suman.
+- Dispara si algún contrato tiene nivel ≥ `gate_historial_nivel_min`. Los cortes de cada nivel en puntos son los de la auditoría (`aud_nivel_*_min`, §21), sin duplicar números; el texto dice el del umbral: «historial: CO1.PCCNTR.10044137 CRITICO 85 (A15, A21, A27); 1 de 1 contrato(s) del proveedor en SECOP con nivel ≥ ALTO (score ≥ 40)».
+- Efecto: el mismo de S9. La asignación exige `aprobaciones_proveedor_alerta` (2) firmas distintas de un `APROBADOR` vigente; sin ellas se rechaza con regla `S10` (`RECHAZO` en el libro con el contrato, el nivel, el score y las reglas en el motivo, y alerta `S10` con el score y el corte). Es una razón para revisar, no una prueba: **nunca rechaza por sí sola ni cambia el estado del proveedor**, y sus 0 puntos no se suman al score de validación.
+- Sin contratos en SECOP o sin ninguno en MEDIO o más, no dispara (A22 ya mira el poco historial en la auditoría). Toda evaluación queda en `proveedor_senales` (`codigo = 'S10'`, `fuente = 'SECOP'`) con `evaluacion_id` = id del pedido. `13_integridad_libro` (I5) exige las firmas a toda `ASIGNACION` con S10 disparada. `db/queries/45_gate_historial.sql` cuenta cuántos contratistas de la crisis la dispararían hoy.
+
+| Parámetro | Valor |
+|---|---|
+| `gate_historial_nivel_min` | `ALTO` (nivel de auditoría desde el que S10 pide segunda firma: `MEDIO`, `ALTO` o `CRITICO`; otro valor hace fallar la compuerta, no se adivina) |
+
+Es una clave de texto: no se edita desde `/parametros` (§16). Bajarla a `MEDIO` endurece el control; subirla a `CRITICO` lo afloja y entra con una versión nueva revisada en el mismo PR que este documento.
 
 ### Inscripción tardía
 
@@ -318,7 +343,7 @@ La ventana histórica de §4 sirve para buscar candidatos. La antigüedad máxim
 
 ## 14. Agentes de control sobre contratos observados
 
-Corren sobre el índice de contratos de urgencia manifiesta de SECOP II (`contratos_observados`, observación externa de SPEC §1.2). **Solo alertan**: nunca bloquean ni crean eventos en el libro. Valores de demo, sin calibrar. Diseño en [AGENTES_CONTROL.md](AGENTES_CONTROL.md).
+Corren sobre el índice de contratos de urgencia manifiesta de SECOP II (`contratos_observados`, observación externa de SPEC §1.2). **Solo alertan**: nunca bloquean ni crean eventos en el libro. Diseño en [AGENTES_CONTROL.md](AGENTES_CONTROL.md). `oc_concentracion` y `oc_monto_multiplo` están calibrados con el histórico pre-crisis ([ADR 0009](adr/0009-umbrales-de-observacion-calibrados-con-el-historico.md), [HISTORICO.md](HISTORICO.md) §7, `db/queries/20_calibracion_umbrales.sql`); los demás se contrastaron con el mismo histórico y se mantienen.
 
 | Regla | Criterio |
 |---|---|
@@ -331,20 +356,20 @@ Corren sobre el índice de contratos de urgencia manifiesta de SECOP II (`contra
 | Parámetro | Valor |
 |---|---|
 | `oc_fracc_ventana_dias` | 7 |
-| `oc_fracc_min_contratos` | 3 |
-| `oc_concentracion` | 0.30 |
+| `oc_fracc_min_contratos` | 3 (pre-crisis: 0,69 % de los contratos completan 3 en 7 días; se mantiene) |
+| `oc_concentracion` | 0.70 (antes 0.30: el primer proveedor pasa del 30 % en el 76,6 % de las entidades-año pre-crisis; 0.70 ≈ p85, alerta al 15 %) |
 | `oc_concentracion_min_contratos` | 5 |
 | `oc_dup_ventana_dias` | 30 |
 | `oc_dup_distancia_objeto` | 0.15 |
-| `oc_monto_multiplo` | 5 |
+| `oc_monto_multiplo` | 15 (antes 5: alertaba al 12,9 % de los contratos pre-crisis; 15 ≈ p95 de valor / mediana UNSPSC (16,5), alerta al 5,4 %) |
 | `oc_monto_min_n` | 10 |
-| `oc_monto_severidad_alta` | 100 |
+| `oc_monto_severidad_alta` | 100 (= p99 del histórico pre-crisis, 100,2) |
 
 **Severidad de C4.** Una alerta C4 es de severidad *alta* cuando su valor es ≥ `oc_monto_severidad_alta` veces la mediana de su categoría; las demás son *normal*. `/observacion` muestra por defecto solo las altas y el total de C4 aparte (con un clic se ven todas). No cambia qué se alerta, solo qué se muestra primero.
 
 El rubro sugerido de cada contrato sale del segmento UNSPSC (tabla `unspsc_rubro`, p. ej. 50 → ALI, 42/51/85 → SAL, 78/15 → LOG); lo que no mapea queda `OTRO`.
 
-## 15. Jev: piloto de evaluación semántica (pendiente de implementar)
+## 15. Jev: piloto de evaluación semántica (arnés implementado; app pendiente)
 
 Decisión y diseño en [JEV.md](JEV.md). Configuración inicial propuesta para pruebas; no son límites legales ni resultados de calibración. No reutilizar `ia_confianza_min_campo` como umbral de Jev. Los parámetros de activación sin valor impiden automatización; no se sustituyen por valores implícitos.
 
@@ -370,7 +395,7 @@ Decisión y diseño en [JEV.md](JEV.md). Configuración inicial propuesta para p
 | `jev_meta_cobertura_min` | sin fijar | cobertura objetivo con las restricciones de error anteriores |
 | `jev_evaluacion_muestra_min` | sin fijar | acordar suficiencia de evaluación y distribución por categoría/región |
 
-`TYPESAFE_MODEL` es configuración de despliegue fijada a un modelo disponible y registrada por evaluación. `TYPESAFE_API_KEY` es un secreto del proceso; nunca una fila de `parametros`. Sin modelo, key o umbrales de activación válidos no hay automatización. Si no puede estimarse el consumo antes de una llamada, no despachar en lugar de saltar el presupuesto; tokens en vuelo cuentan para el límite. El costo monetario se estima con tarifa y fecha verificadas al integrar, sin asumir precios permanentes.
+`TYPESAFE_MODEL` es configuración de despliegue fijada a un modelo disponible y registrada por evaluación. `TYPESAFE_API_KEY` (o su alias `JEV_KEY`) es un secreto del proceso; `SUBQ_API_KEY` (o `SUBQ_KEY`) y `SUBQ_MODEL` hacen lo mismo para SubQ Snap ([ADR 0020](adr/0020-system-one-dos-proveedores.md)). Los topes de esta tabla son de TypeSafe: SubQ no tiene costo hoy y tiene sus propios límites por minuto; nunca una fila de `parametros`. Sin modelo, key o umbrales de activación válidos no hay automatización. Si no puede estimarse el consumo antes de una llamada, no despachar en lugar de saltar el presupuesto; tokens en vuelo cuentan para el límite. El costo monetario se estima con tarifa y fecha verificadas al integrar, sin asumir precios permanentes.
 
 ## 16. Cambios de parámetros en vivo: reglas de validación
 
@@ -399,7 +424,7 @@ Efecto: las alertas ya emitidas conservan su `umbral`; el semáforo actual se re
 | `firmas` | entero ≥ 2 (una segunda firma exige al menos dos personas) | `aprobaciones_*` |
 | `dias`, `meses`, `horas` | entero ≥ 1 | ventanas y plazos |
 | `facturas`, `contratos`, `obs`, `registros`, `creditos` | entero ≥ 1 | mínimos de conteo, paginación y tope de créditos |
-| `compras`, `reportes`, `intentos`, `minutos` | entero ≥ 1 | conteos y plazos de §20 |
+| `compras`, `reportes`, `intentos`, `minutos` | entero ≥ 1 | conteos y plazos de §25 |
 | `veces` | decimal > 1 | `s4_multiplo`, `oc_monto_multiplo` |
 | `z` | decimal > 0 | `z_alerta`, `z_bloqueo` |
 
@@ -472,6 +497,25 @@ Dirección en que cada clave afloja (`*` = cualquier texto; misma tabla en `web/
 | `reporte_campana_similitud_texto` | sube | los textos tienen que ser más parecidos para sospechar una campaña |
 | `evidencia_exif_max_horas` | sube | fotos más viejas pasan como evidencia reciente |
 | `sync_tolerancia_valor` | sube | más diferencia de valor con SECOP sin alertar |
+| `aud_puntos_*` | baja | cada regla de auditoría suma menos al score del contrato |
+| `aud_nivel_*_min` | sube | hace falta más score para llegar a cada nivel de auditoría |
+| `aud_evidencia_vigencia_meses` | sube | más antigua puede ser la evidencia de RUES antes de pasar a `EVIDENCIA_VENCIDA` (A17, A27, A21) |
+| `aud_score_tope` | baja | el score de un contrato se corta antes |
+| `aud_*_desastre_meses` | sube | más contratos caben dentro de la vigencia del desastre (A4) |
+| `aud_plazo_max_dias` | sube | plazos más largos antes de A3 |
+| `aud_adicion_max` | sube | adiciones más grandes antes de A1 |
+| `aud_monto_percentil` | sube | más monto antes de A10 |
+| `aud_matricula_min_dias` | baja | menos empresas cuentan como de matrícula reciente (A12) |
+| `aud_capacidad_multiplo` | sube | más adjudicado frente al patrimonio antes de A17 |
+| `aud_capacidad_multiplo_grave` | sube | más adjudicado frente al patrimonio antes de A27 |
+| `aud_experiencia_multiplo` | sube | contratos más grandes frente al historial antes de A15 |
+| `aud_nomina_salto_min` | sube | hace falta un salto mayor de contratos de servicios por urgencia antes de A30 |
+| `aud_proceso_sin_contrato_dias` | sube | un proceso tarda más en contar como sin contrato en A23 y A29 |
+| `aud_publicidad_max_sin_contrato` | sube | una entidad tolera más procesos sin contrato antes de A29 |
+| `aud_socio_participacion_min` | sube | menos socios cuentan como vínculo compartido en A16 |
+| `aud_nomina_min_contratos_mes` | sube | hacen falta más contratos en el mes antes de A30 |
+| `aud_smmlv_cop` | sube | más monto en contratación directa antes de A18 |
+| `amp_iva_max` | sube | referencia del Acuerdo Marco más alta: más sobreprecio pasa (A14) |
 
 **Sin dirección.** Cambiarlas no afloja un control en ningún sentido y no pide firma (misma lista en `SIN_DIRECCION`):
 
@@ -486,6 +530,16 @@ Dirección en que cada clave afloja (`*` = cualquier texto; misma tabla en `web/
 | `sim_peso_objeto` | reparte el puntaje de compra similar entre criterios; el umbral decide cuánto control hay |
 | `sim_peso_items` | reparte el puntaje de compra similar entre criterios; el umbral decide cuánto control hay |
 | `proyeccion_ventana_dias` | ventana del ritmo de gasto para proyectar el agotamiento; no decide ningún bloqueo |
+| `hist_valor_absurdo_cop` | decide qué contrato sale de la línea base por error de digitación; no dispara ni retiene nada |
+| `hist_ref_min_obs` | más bajo da líneas base menos estables, más alto deja más categorías sin referencia (`suficiente = 0`) |
+| `hist_ref_min_proveedores` | idem, por diversidad de proveedores |
+| `hist_croma_presupuesto` | límite de gasto en Croma del histórico, no un control |
+| `hist_procesos_croma_presupuesto` | límite de gasto en Croma de la muestra de procesos, no un control |
+| `ciclo_croma_presupuesto` | límite de gasto en Croma por ciclo de auditoría; lo que no entra queda NO_AUDITADO y a la vista, no limpio |
+| `aud_reputacion_croma_presupuesto` | límite de gasto en Croma de la reputación de los contratistas, no un control (con menos, más contratistas quedan NO_AUDITADO, visibles) |
+| `aud_reputacion_cache_ttl_horas` | cada cuánto se vuelve a pagar una consulta de la reputación, no un control |
+| `aud_regla_ruidosa_pct` | solo marca en `v_tasa_regla` qué reglas no discriminan, no es un control |
+| `aud_nomina_base_meses` | más larga suaviza la línea base de A30, más corta la vuelve sensible a meses atípicos |
 
 Además, cualquier cambio de `umbral_critico` o `umbral_bloqueo` que los deje **iguales** afloja: desaparece el tramo `CRITICO` y el rubro pasa de `ALERTA` a `BLOQUEADO` sin segunda aprobación.
 
@@ -511,18 +565,20 @@ Decisión en [ADR 0002](adr/0002-roles-y-login.md). **Leer es público**; el log
 | Cambiar parámetros (§16) | `SUPERVISOR` | cuando el cambio afloja un control (§16 «Qué afloja un control») |
 | Aprobar excepciones de política | `SUPERVISOR` | — |
 | Aprobar o rechazar una píldora para la ciudadanía (§19) | `COMUNICACIONES` | — (no puede ser quien la generó) |
-| Crear una solicitud de gasto (§20) | `CONTRATISTA` | — |
-| Aprobar o bloquear una solicitud de gasto, con justificación y evidencia (§20) | `COORDINADOR` (validador) | — ; quien decide no es quien la creó |
+| Crear una solicitud de gasto (§25) | `CONTRATISTA` | — |
+| Aprobar o bloquear una solicitud de gasto, con justificación y evidencia (§25) | `COORDINADOR` (validador) | — ; quien decide no es quien la creó |
 | Convertir una solicitud aprobada en `ASIGNACION` | `CONTRATISTA` | las de la compuerta (fila «Asignar») |
 | Cargar factura (CUFE validado en la DIAN) y constancia de recibido de **su** asignación (`FACTURA`, `RECIBIDO`) | `CONTRATISTA` | — ; el pago lo registra un `PAGADOR`, nunca quien recibió |
-| Postularse a una convocatoria con cotización (§20) | `PROVEEDOR` (atado a su NIT) | — |
+| Postularse a una convocatoria con cotización (§25) | `PROVEEDOR` (atado a su NIT) | — |
 | Abrir una convocatoria por rubro | `COORDINADOR` | — |
-| Registrar, recibir o conciliar una donación (§20) | `COORDINADOR` | conciliar suma al total: `ADICION` por la compuerta (fila «Registrar adición») |
-| Cambio de presupuesto desde `/tenant/presupuesto` (§20) | `COORDINADOR` | siempre (`aprobaciones_cambio_presupuesto`), de un `APROBADOR` de **otra entidad** |
-| Revisar un reporte ciudadano o publicar su hallazgo (§20) | `REVISOR_COMPRAS` | — |
+| Registrar, recibir o conciliar una donación (§25) | `COORDINADOR` | conciliar suma al total: `ADICION` por la compuerta (fila «Registrar adición») |
+| Cambio de presupuesto desde `/tenant/presupuesto` (§25) | `COORDINADOR` | siempre (`aprobaciones_cambio_presupuesto`), de un `APROBADOR` de **otra entidad** |
+| Revisar un reporte ciudadano o publicar su hallazgo (§25) | `REVISOR_COMPRAS` | — |
 | Responder un reporte (derecho de respuesta) | `CONTRATISTA` o `PROVEEDOR` señalado | — |
 | Correr la sincronización con SECOP ahora | `SUPERVISOR` | — |
 | Leer el panel de validadores sin escribir | `CONTROL` (Contraloría) | — |
+| Preparar el borrador de una PQR a la Contraloría desde una anomalía (§22) | cualquier rol en la emergencia | — |
+| Firmar, registrar el radicado o descartar una PQR (§22) | `SUPERVISOR` | — (no puede ser un usuario cuya acción originó la anomalía) |
 | Otorgar o revocar roles | demo: solo semilla/migración · producción: `SUPERVISOR` | producción: otorgar `SUPERVISOR` exige dos firmas |
 
 ### Separación de funciones
@@ -537,6 +593,7 @@ Se rechaza en el servidor y cada rechazo queda como alerta regla `R1` (nivel `BL
 | Quien cargó una factura no solicita ni firma la resolución de su alerta | `compras1` cargó `fac-1` y pide (o firma) la resolución de su `SOBREPRECIO` |
 | Solo firma un `APROBADOR` vigente; la compuerta lo verifica en cada evento, no solo la pantalla | un pedido armado fuera de la app trae `aprobaciones: ["compras2"]` |
 | Quien generó una píldora no la aprueba ni la rechaza (§19) | `comunica1` genera una píldora y luego intenta aprobarla |
+| Quien originó una anomalía no firma, radica ni descarta la PQR que la reporta (§22) | `compras1` cargó la factura con `SOBREPRECIO` y, con rol `SUPERVISOR`, intenta firmar su PQR |
 | Producción: nadie se otorga un rol a sí mismo | `super1` se otorga `PAGADOR` |
 
 ### Sesión de demo
@@ -565,6 +622,14 @@ Valores operativos de demo, implementados en `web/lib/publico/` (PR #12); recali
 | `api_max_filas_consulta` | 5000 | `max_result_rows` de ClickHouse en consultas públicas |
 | `api_max_segundos_consulta` | 10 | `max_execution_time` de ClickHouse; excedido → `503` |
 
+**Persona natural efectiva** (Ley 1581, [ADR 0024](adr/0024-persona-natural-efectiva-ley-1581.md); `v_contratos_std.persona_natural_efectiva`). SECOP marca como jurídica a quien firma con su cédula como NIT. Es persona natural efectiva el proveedor con `persona_natural = 1`, o con un documento que coincide con `pub_pn_documento_patron`, no coincide con `pub_pn_nit_empresa_patron` y cuyo nombre (sin tildes, en minúscula, signos como espacio) no coincide con `pub_pn_razon_social_patron`. Para ella las salidas públicas (`v_score_contrato`, `v_auditoria_delta`, `/api/v1/contratos/auditoria`, `/auditoria`, `/observacion`, el texto de C2) dejan el NIT vacío, el nombre como `Persona natural` y cambian su documento por «el contratista» en el texto del hallazgo. La compuerta en vivo usa la misma función (`pn_efectiva`): `v_proveedores_publico` (`/proveedores`, `/api/v1/emergencias/{id}/proveedores`; buscar por la cédula da 404) y `v_pn_efectiva_documentos`, con la que el motivo del libro, el detalle y el id de las alertas, la línea de auditoría y las PQR públicas cambian documento y nombre por «el contratista». Las tablas internas guardan el dato crudo. Se leen con `parametros_vigentes(emergencia_id = 'historico', …)`; cambian por migración.
+
+| Parámetro | Valor |
+|---|---|
+| `pub_pn_documento_patron` | `^[0-9]{6,10}$` (documento solo numérico de 6 a 10 dígitos: cédula, o NIT) |
+| `pub_pn_nit_empresa_patron` | `^[89][0-9]{8,9}$` (NIT de persona jurídica: 9 dígitos que empiezan por 8 o 9, o 10 con el dígito de verificación) |
+| `pub_pn_razon_social_patron` | `(^\| )(s a s\|sas\|s a\|sa\|ltda\|limitada\|sociedad\|cia\|compania\|fundacion\|corporacion\|corp\|asociacion\|consorcio\|union temporal\|ut\|e s p\|esp\|e s e\|ese\|e u\|eu\|cooperativa\|coop\|s en c\|s c a\|sca\|inc\|llc)( \|$)` (sufijo o forma de sociedad en el nombre: con él, un documento con forma de cédula es de una empresa) |
+
 ## 19. Píldoras para la ciudadanía
 
 Decisión en [ADR 0004](adr/0004-pildoras-de-video-para-la-ciudadania.md). Videos verticales cortos, solo texto en pantalla, sobre hechos del libro (rechazo por regla, sobregiro, desbloqueo, adición, reducción) y un resumen diario. Claude redacta titular, frase y regla en claro; **las cifras salen del evento o de la API y van directo a la plantilla**. Una verificación rechaza el texto si trae un número que no está en los datos, un monto en palabras o el nombre o NIT de un proveedor. Aprueba `COMUNICACIONES` (§17), distinto de quien generó.
@@ -582,9 +647,9 @@ Son configuración de la app (no filas de `parametros`: no cambian ninguna regla
 | `pildora_sello` | «Datos del libro · /api/v1» | pie de cada video |
 | `pildora_zona_horaria` | America/Bogota | qué es «el día» del resumen diario |
 
-## 20. Paneles por actor (spec PNUD v2)
+## 25. Paneles por actor (spec PNUD v2)
 
-Decisión en [ADR 0009](adr/0009-plataforma-por-actor.md). Todo gasto sigue pasando por la compuerta: estos números deciden alertas, pruebas de identidad y sincronización, nunca abren cupo.
+Decisión en [ADR 0029](adr/0029-plataforma-por-actor.md). Todo gasto sigue pasando por la compuerta: estos números deciden alertas, pruebas de identidad y sincronización, nunca abren cupo.
 
 ### Plantilla de rubros R01–R08
 
@@ -670,4 +735,250 @@ Sincronización con SECOP (`/api/sync`): cruza contratos observados de las entid
 | `tablero_refresco_s` | 15 | cada cuánto `/transparencia` vuelve a leer el libro |
 | `escrituras_publicas_ip_por_minuto` | 10 | registros de proveedores y ciudadanos, pedidos de OTP y reportes sin sesión de rol, por IP (`web/lib/publico/limites.ts`) |
 | `captcha_ttl_minutos` | 10 | vida del desafío CAPTCHA firmado |
+## 20. Histórico de contratación y precios de referencia
+
+Decisiones y cifras en [HISTORICO.md](HISTORICO.md) y [ADR 0009](adr/0009-umbrales-de-observacion-calibrados-con-el-historico.md). Se leen con `parametros_vigentes(emergencia_id = 'historico', …)` (sin override, valen los globales). Las claves de texto (fecha, ámbito y patrones) no se editan desde `/parametros`: cambian por migración.
+
+**Marca de crisis** (`v_contratos_std.crisis_estado`, `es_crisis` = `CONFIRMADO` o `CANDIDATO`):
+
+| Estado | Regla |
+|---|---|
+| `CONFIRMADO` | fecha de firma (o de inicio) ≥ `hist_crisis_desde` y el objeto coincide con `hist_crisis_patron` |
+| `CANDIDATO` | desde esa fecha, objeto sin mención del sismo ni de otra emergencia, departamento del ámbito `hist_crisis_ambito` (tabla `emergencia_ambito`: Decreto Legislativo 1261 de 2026, art. 1, con el 1348) |
+| `DESCARTADO` | desde esa fecha, pero el objeto nombra otra emergencia (`hist_otra_emergencia_patron`) o el departamento está fuera del ámbito |
+| `PRE_CRISIS` / `SIN_FECHA` | firmado antes de `hist_crisis_desde` / sin fecha de firma ni de inicio |
+
+| Parámetro | Valor |
+|---|---|
+| `hist_crisis_desde` | `2026-08-10` (día del sismo, 7,4 Mw, epicentro San José del Palmar, Chocó) |
+| `hist_crisis_ambito` | `sismo-2026-08-10` (16 departamentos del Decreto Legislativo 1261 + 1348; Putumayo excluido) |
+| `hist_crisis_patron` | `(?i)sismo\|terremoto\|tel[uú]ric\|s[ií]smic\|10 de agosto de 2026` |
+| `hist_otra_emergencia_patron` | `(?i)lluvi\|invern\|inundaci\|torrencial\|desliza\|remoci[oó]n en masa\|hidrometeorol\|creciente\|incendio forestal\|frente fr[ií]o\|climatol[oó]gic` (ADR 0016 sumó «frente frío» y «climatológico»: el Decreto 464 de 2026 es otra emergencia) |
+| `hist_valor_absurdo_cop` | 500.000.000.000 (por encima, marca `VALOR_ABSURDO` y sale de la línea base: 2 contratos, uno de $1,74 billones de un municipio) |
+| `hist_estados_sin_experiencia` | `(?i)^(borrador\|cancelado\|anulado\|en aprobaci[oó]n\|enviado proveedor)$` (estados de SECOP Integrado que no cuentan como experiencia previa en `proveedor_historial`, ADR 0015) |
+| `amp_iva_max` | 0.19 (IVA máximo que se suma al techo del Acuerdo Marco de Ayudas Humanitarias 2026, publicado sin IVA, antes de compararlo con una línea que lo incluye; A14, ADR 0015) |
+| `hist_ref_min_obs` | 5 (observaciones para que una línea base o una referencia de precio sea `suficiente`; mismo valor que `referencia_min_observaciones_externas` de §13) |
+| `hist_ref_min_proveedores` | 3 (proveedores distintos; mismo valor que `referencia_min_proveedores` de §13) |
+| `hist_croma_presupuesto` | 20 (créditos de Croma para la muestra del histórico; se gastaron 3) |
+| `hist_linea_base_desde` | `2023-01-01` (desde cuándo se ingestan los contratos del SNGRD que no son de urgencia: línea base) |
+| `hist_dl1420_desde` | `2026-09-17` (expedición del Decreto Legislativo 1420: desde ese día la urgencia se entiende comprobada en el ámbito, NORMATIVA §7.2) |
+| `hist_sngrd_nits` | `^(900978341\|860525148\|900478966)$` (FNGRD, Fiduprevisora como vocera del FNGRD y UNGRD; NIT verificados en `jbjy-vk9h`) |
+| `hist_sngrd_entidad_patron` | `gestion del riesgo\|gestion de riesgos` (sobre el nombre de la entidad sin tildes: fondos, unidades, secretarías e institutos territoriales de gestión del riesgo) |
+| `hist_regimen_especial_modalidad` | `(?i)r[eé]gimen especial` (modalidad SECOP con la que el SNGRD publica lo contratado por derecho privado) |
+| `hist_fondo_sismo_patron` | `fondo milagro` (fondo creado para el sismo con derecho privado propio, Decreto Legislativo 1379 de 2026, ADR 0018; por nombre sin tildes porque el NIT 830054060 es de Fiducoldex y lo comparten otros patrimonios. Su régimen es `ESPECIAL_PROPIO`, no el art. 66) |
+| `hist_entidad_territorial_patron` | `^(alcaldia\|municipio\|gobernacion\|departamento\|distrito) \|distrito especial` (entidad territorial, sobre el nombre sin tildes) |
+| `hist_regimen_esal_justificacion` | `(?i)decreto 092` (justificación de los convenios con entidades sin ánimo de lucro, CP art. 355: régimen propio, no el art. 66) |
+| `hist_proceso_unidad_ajena` | `(?i)^(fomag\|ppl\|contrataci[oó]n foneca\|contrataci[oó]n derivada oxi\|gerencia de adquisiciones y contratos\|fiduciaria la previsora s\.a\.)$` (unidades de contratación de Fiduprevisora que administran otros patrimonios o su propio funcionamiento: sus procesos no son del FNGRD) |
+| `hist_proceso_transferencia_patron` | `(?i)transferencia de recursos\|transferir (a t[ií]tulo gratuito\|recursos\|los recursos)\|fngrd transferir\|traslado de recursos` (proceso que gira recursos o bienes a otra entidad pública: no es una compra) |
+| `hist_proceso_convenio_patron` | `(?i)aunar esfuerzos\|convenio interadministrativo` |
+| `hist_proceso_no_contractual` | `(?i)solicitud de informaci\|subasta de prueba` (modalidades que no terminan en contrato) |
+| `hist_proceso_estado_excluido` | `(?i)^(cancelado\|borrador)$` (estados del proceso que no esperan contrato) |
+| `hist_procesos_croma_presupuesto` | 300 (créditos de Croma para muestrear los procesos sin contrato de mayor valor; se gastaron 153, HISTORICO §12) |
+
+**Régimen del contrato** (`v_contratos_std.regimen` y `regimen_motivo`, NORMATIVA §7.2), en este orden:
+
+| Régimen | Regla |
+|---|---|
+| `ESPECIAL_DESASTRE` | no es urgencia, la modalidad coincide con `hist_regimen_especial_modalidad`, la justificación no es un convenio con ESAL (`hist_regimen_esal_justificacion`) y la entidad es del SNGRD (`hist_sngrd_nits` o `hist_sngrd_entidad_patron`) o una entidad territorial (`hist_entidad_territorial_patron`) de un departamento del ámbito que firma desde `hist_crisis_desde` un objeto del sismo (`hist_crisis_patron`; presunto: el art. 66 solo cubre recursos de su fondo, A24): Ley 1523 art. 66, derecho privado con el art. 13 de la Ley 1150 |
+| `URGENCIA_MANIFIESTA_DL1420` | urgencia manifiesta firmada desde `hist_dl1420_desde` en un departamento del ámbito `hist_crisis_ambito` |
+| `URGENCIA_MANIFIESTA_ORDINARIA` | cualquier otra urgencia manifiesta (Ley 80 art. 42, con acto propio) |
+| `ESPECIAL_PROPIO` | cualquier otro contrato de régimen especial que no es urgencia: el régimen exceptuado de la propia entidad (ESE, empresas de servicios públicos o de desarrollo, loterías) o un convenio con ESAL del Decreto 092 de 2017 (Ley 1150 arts. 13 y 14; CP art. 355), y el fondo del sismo (`hist_fondo_sismo_patron`, derecho privado del DL 1379, ADR 0018). No es el art. 66 (ADR 0016) |
+| `ORDINARIO` | lo demás: Estatuto General de Contratación |
+
+Un contrato `ORDINARIO` o `ESPECIAL_PROPIO` sin mención del sismo no es `CANDIDATO` a la crisis aunque esté en el ámbito.
+
+**Procesos** (`v_procesos_std`, HISTORICO §12): `ambito_proceso` (`SNGRD`, `FONDO_SISMO` por `hist_fondo_sismo_patron`, `AJENO` por `hist_proceso_unidad_ajena`), `clase_gasto` (`NO_CONTRACTUAL`, `TRANSFERENCIA`, `CONVENIO`, `COMPRA`, por los patrones de arriba, en ese orden) y `relacion_sismo` (`SISMO` por `hist_crisis_patron`, `FONDO_SISMO`, `OTRA_EMERGENCIA` por `hist_otra_emergencia_patron`, `SIN_MENCION`). Un proceso espera contrato si es compra o convenio y su estado no está en `hist_proceso_estado_excluido`; tiene contrato si alguno de `contratos_observados` trae `proceso_de_compra` = su `id_portafolio`.
+
+
+## 21. Criterios de auditoría de contratos
+
+Puntaje de auditoría de **cada** contrato de `contratos_observados` (no solo la crisis). Decisión en [ADR 0010](adr/0010-score-de-auditoria.md); método, resultados y límites en [AUDITORIA_CRISIS.md](AUDITORIA_CRISIS.md). Observación externa: **solo informa**, nunca bloquea ni toca el libro. Se leen con `parametros_vigentes(emergencia_id = 'auditoria', …)`. **Calibración preliminar**: puntos, severidades y cortes son de diseño y se recalibran con la investigación legal y de datos en curso.
+
+**Score** = Σ puntos de las reglas incumplidas, con tope `aud_score_tope`; el desglose suma exactamente los puntos brutos. **Nivel**: `CRITICO` ≥ `aud_nivel_critico_min`, `ALTO` ≥ `aud_nivel_alto_min`, `MEDIO` ≥ `aud_nivel_medio_min`, `BAJO` > 0, `SIN_HALLAZGOS` = 0.
+
+**Régimen del contrato**: el de `v_contratos_std.regimen` (§20, NORMATIVA §7.2): `ESPECIAL_DESASTRE` (SNGRD, Ley 1523 art. 66, derecho privado), `URGENCIA_MANIFIESTA_DL1420` (urgencia del ámbito del sismo que el Decreto Legislativo 1420 da por comprobada), `URGENCIA_MANIFIESTA_ORDINARIA` (Ley 80 arts. 42-43: acto propio de urgencia y control fiscal) y `ORDINARIO`. En todos rigen los principios (CP arts. 209 y 267; Ley 80 art. 23), las inhabilidades, la publicación en SECOP II y el control fiscal. Las reglas que miden contra la línea base o los umbrales de C1-C4 (A3, A5-A10) solo miran contratos de urgencia (`es_urgencia`), la población con que se calibraron (ADR 0009).
+
+**Tipo de regla**: `PROCEDIMIENTO_LEY80` (no suma en `ESPECIAL_DESASTRE` ni en `URGENCIA_MANIFIESTA_DL1420`; se registra con 0 puntos y el texto «se habría marcado en régimen ordinario»; A18 tampoco suma en `URGENCIA_MANIFIESTA_ORDINARIA`, que es causal legal de contratación directa), `PRINCIPIO`, `CONTRATISTA`, `CALIDAD_DATO`. **Aplicación**: `APLICA` (incumplimiento), `CONDICIONADA` (solo indicador, puntos bajos, nunca se presenta como incumplimiento), `PENDIENTE` (reservada, 0 puntos, sin fuente todavía). Los umbrales de las reglas de contratista (A15-A17, A22, A27, A28) se calibraron con los 15 mayores contratistas de la crisis (AUDITORIA_CRISIS.md). `puntos_ordinario` guarda lo que sumaría un análisis ingenuo que aplica la Ley 80 a todo.
+
+| Regla | Nombre | Tipo | Aplicación | Condición | Umbral | Severidad | Puntos | Fuente legal |
+|---|---|---|---|---|---|---|---|---|
+| `A1` | Adición mayor al 50 % | `PROCEDIMIENTO_LEY80` | `APLICA` | adiciones acumuladas (Croma `secop_modifications_search`) / valor inicial > umbral | `aud_adicion_max` | `ALTA` | 20 | Ley 80 art. 40 par.; el DL 1420 de 2026 lo exceptúa con conexidad |
+| `A2` | Facturado o pagado sobre el valor | `PRINCIPIO` | `CONDICIONADA` | facturado o pagado > valor publicado, sin una modificación leída que lo cubra | 0 | `MEDIA` | 10 | Ley 80 art. 23 (economía); invariantes de §2 vistas desde fuera |
+| `A3` | Plazo de urgencia mayor a seis meses | `PROCEDIMIENTO_LEY80` | `CONDICIONADA` | plazo de un contrato de urgencia de la crisis > umbral (`aud_alcance_A3`, ADR 0025: antes marcaba al 10,3 % del universo) | `aud_plazo_max_dias` | `BAJA` | 5 | Ley 80 art. 42 (solo lo necesario para conjurar la crisis) [DISEÑO] |
+| `A4` | Termina después de la vigencia del desastre | `PRINCIPIO` | `CONDICIONADA` | contrato de la crisis que termina después de la vigencia del desastre. Indicador: el decreto de retorno a la normalidad puede mantener las normas especiales durante la reconstrucción | `aud_vigencia_desastre_meses` | `MEDIA` | 15 | Ley 1523 art. 64 par. |
+| `A5` | Objeto fuera de los rubros de respuesta | `PRINCIPIO` | `CONDICIONADA` | obra, suministro o compraventa con UNSPSC fuera de los rubros de respuesta (rubro sugerido `OTRO`). Informativa, 0 puntos: `OTRO` pesa 52,8 % del valor en la crisis y 51,8 % antes, no discrimina; 523 de sus 685 contratos eran prestación de servicios, que ya no cuenta (ADR 0013) | `unspsc_rubro` | `BAJA` | 0 | Ley 80 art. 42 [DISEÑO] |
+| `A6` | Objeto sin mención de la emergencia | `PRINCIPIO` | `CONDICIONADA` | el objeto de un contrato de urgencia de la crisis no menciona ninguna emergencia (`aud_alcance_A6`, ADR 0025: antes marcaba al 23,2 % del universo, casi todo anterior al sismo). No suma si el contrato ya tiene A19 (es el mismo hecho) | `aud_objeto_palabras_emergencia` | `BAJA` | 5 | Ley 80 art. 42 [DISEÑO] |
+| `A7` | Fraccionamiento | `PROCEDIMIENTO_LEY80` | `CONDICIONADA` | ≥ N contratos de la misma entidad al mismo proveedor en la ventana (C1) | `oc_fracc_min_contratos` | `BAJA` | 5 | Ley 1150 art. 2 [DISEÑO] |
+| `A8` | Concentración en un proveedor | `CONTRATISTA` | `CONDICIONADA` | proveedor con más del umbral de la urgencia de una entidad en un año (C2) | `oc_concentracion` | `BAJA` | 5 | [DISEÑO], banderas rojas OCP |
+| `A9` | Monto muy atípico para su UNSPSC | `PRINCIPIO` | `CONDICIONADA` | valor > el mayor entre `oc_monto_multiplo` × mediana y el p99 pre-crisis del mismo UNSPSC (o clase) | `oc_monto_multiplo` | `MEDIA` | 10 | Ley 80 art. 23 (economía) |
+| `A10` | Monto alto para su UNSPSC | `PRINCIPIO` | `CONDICIONADA` | valor > percentil pre-crisis del mismo UNSPSC (o clase), sin llegar a A9 | `aud_monto_percentil` | `BAJA` | 5 | Ley 80 art. 23 (economía) |
+| `A11` | Sanción o inhabilidad en firme | `CONTRATISTA` | `APLICA` | proveedor con inhabilidad o sanción **en firme**: multas e incumplimientos declarados en SECOP al NIT o a la cédula del representante legal (`secop_sanctions_search`), responsable fiscal en la Contraloría y antecedente disciplinario en la Procuraduría sobre la cédula del representante legal que trae RUES (o Supersociedades), que no se guarda en claro (ADR 0023). Una investigación abierta va por A20 | 0 | `CRITICA` | 60 | Ley 80 art. 8; Ley 1474 de 2011 |
+| `A12` | Matrícula mercantil reciente | `CONTRATISTA` | `CONDICIONADA` | matrícula mercantil más nueva que el umbral a la fecha de firma | `aud_matricula_min_dias` | `MEDIA` | 10 | el DL 1420 admite proveedores nuevos |
+| `A13` | Fecha o valor faltante | `CALIDAD_DATO` | `CONDICIONADA` | contrato de la crisis (`aud_alcance_A13`, ADR 0025: antes marcaba al 10,9 % del universo; la calidad del histórico la mide la consulta 17) sin fecha de firma o con valor $0 en SECOP | 0 | `BAJA` | 5 | Ley 1712 de 2014; Decreto 1082 (publicación) |
+| `A14` | Precio unitario sobre la referencia | `PRINCIPIO` | `APLICA` | **por línea de compra, no por contrato** (`db/queries/41_a14_precio_unitario.sql`, tabla `hallazgos_precio`, no suma al score de un contrato: los contratos SECOP no traen ítems): precio de una orden de la TVEC de la crisis o de una línea de factura, llevado a la presentación del catálogo, > mínimo regional del Acuerdo Marco de Ayudas Humanitarias 2026 (CCE) × (1 + distribución máxima) × (1 + `amp_iva_max`) × `prima_emergencia`, con `sobreprecio_alerta` / `sobreprecio_bloqueo` (ampliación al final de §21, ADR 0015) | §4 | `MEDIA` | 0 | Ley 80 art. 23 (economía) |
+| `A15` | Contrato desproporcionado a su experiencia | `CONTRATISTA` | `APLICA` | contrato de la crisis > umbral × su mayor contrato previo en SECOP (falta de experiencia) | `aud_experiencia_multiplo` | `MEDIA` | 15 | Ley 80 art. 23 (responsabilidad); Ley 1150 art. 5 (experiencia) |
+| `A16` | Representante legal compartido | `CONTRATISTA` | `CONDICIONADA` | comparte representante legal (RUES, Supersociedades y SECOP) con otro proveedor o consorcio, o con otro contratista de la crisis un socio con participación ≥ `aud_socio_participacion_min` (Supersociedades; también si uno es socio del otro), el teléfono o el domicilio (SECOP y RUES). Uniones temporales y consorcios no entran en la comparación entre contratistas de la crisis: comparten por definición con sus integrantes (ADR 0023). Compartir representante no es inhabilidad: solo con coincidencia de proceso entre los vinculados (NORMATIVA §7.6 X3) sería un incumplimiento, y eso todavía no se mide. El RUB de beneficiario final no es consultable (Ley 2195 art. 13) | 0 | `MEDIA` | 10 | Ley 80 art. 8; Ley 1340 de 2009 (colusión) |
+| `A17` | Contrato desproporcionado a su patrimonio | `CONTRATISTA` | `APLICA` | adjudicado en la crisis > umbral × patrimonio del último balance en RUES (el año de RUES es el de renovación: reporta el año fiscal anterior). **Evidencia vencida** (ADR 0025): si el balance cerró hace más de `aud_evidencia_vigencia_meses` respecto de la firma, la aplicación pasa a `EVIDENCIA_VENCIDA`, suma `aud_puntos_evidencia_vencida` y el texto lo dice con la fecha del balance | `aud_capacidad_multiplo` | `MEDIA` | 20 | Ley 1150 art. 5 (capacidad financiera) |
+| `A18` | Contratación directa sobre la menor cuantía | `PROCEDIMIENTO_LEY80` | `APLICA` | contratación directa por encima de la mayor menor cuantía | `aud_menor_cuantia_max_smmlv` | `MEDIA` | 10 | Ley 1150 art. 2 (solo suma en régimen ordinario) |
+| `A19` | Conexidad con el sismo no documentada en el objeto | `PRINCIPIO` | `CONDICIONADA` | contrato `URGENCIA_MANIFIESTA_DL1420` cuyo objeto no nombra el sismo (`crisis_estado = CANDIDATO`). La conexidad puede estar en los estudios previos, no solo en el objeto: es un indicador para revisarlos | `hist_crisis_patron` | `BAJA` | 5 | DL 1420 de 2026 (conexidad directa con el sismo) |
+| `A20` | Investigación abierta | `CONTRATISTA` | `PENDIENTE` | antecedente o investigación abierta, no en firme | 0 | `PENDIENTE` | 0 | CP art. 29 (presunción de inocencia): solo informa |
+| `A21` | Matrícula no renovada | `CONTRATISTA` | `APLICA` | matrícula mercantil cancelada o no renovada al año exigible **a la fecha de la firma** (ADR 0025; «ACTIVA, CONSTITUCIÓN POR TRASLADO» es activa). El año de la última renovación es un hecho que no vence; el estado de RUES sí: si la consulta está a más de `aud_evidencia_vigencia_meses` de la firma y la matrícula no estaba vencida por año, queda `EVIDENCIA_VENCIDA` | año exigible (31 de marzo) | `ALTA` | 30 | Código de Comercio arts. 19 y 33 |
+| `A22` | Poco historial en SECOP | `CONTRATISTA` | `CONDICIONADA` | sin contratos en SECOP antes de la crisis o con menos del umbral de años entre su primer contrato y el decreto | `aud_experiencia_min_anios` | `BAJA` | 5 | el DL 1420 admite proveedores nuevos |
+| `A23` | Proceso sin contrato publicado | `PRINCIPIO` | `CONDICIONADA` | **por proceso, no por contrato** (`db/queries/43_procesos_sin_contrato.sql`, no suma al score: el proceso no tiene contrato). Proceso de la crisis de una entidad del SNGRD o del fondo del sismo que espera contrato (compra o convenio), publicado hace al menos `aud_proceso_sin_contrato_dias`, sin contrato en SECOP II. Ampliación al final de §21 | `aud_proceso_sin_contrato_dias` | `MEDIA` | 0 | Ley 1150 art. 13 inc. 2; Decreto 1082, art. 2.2.1.1.1.7.1 (publicidad) |
+| `A24` | Artículo 66 sin recursos del FNGRD | `PROCEDIMIENTO_LEY80` | `PENDIENTE` | régimen del art. 66 invocado sin recursos del FNGRD | 0 | `PENDIENTE` | 0 | Ley 1523 art. 66 |
+| `A25` | Adición sin justificación publicada | `PRINCIPIO` | `PENDIENTE` | adición sin justificación publicada o sin conexidad | 0 | `PENDIENTE` | 0 | DL 1420 de 2026 |
+| `A26` | Sin envío a la Contraloría | `PRINCIPIO` | `PENDIENTE` | contrato `URGENCIA_MANIFIESTA_ORDINARIA` sin constancia de envío a la Contraloría (el DL 1420 no exceptúa el control fiscal; aplica a los de urgencia ordinaria de la crisis) | 0 | `PENDIENTE` | 0 | Ley 80 art. 43 |
+| `A27` | Contrato muy desproporcionado a su patrimonio | `CONTRATISTA` | `APLICA` | adjudicado en la crisis > umbral × patrimonio en RUES (reemplaza a A17 en el mismo contrato). Misma `EVIDENCIA_VENCIDA` que A17 (ADR 0025) | `aud_capacidad_multiplo_grave` | `ALTA` | 40 | Ley 1150 art. 5 (capacidad financiera) |
+| `A28` | Proceso de insolvencia activo | `CONTRATISTA` | `CONDICIONADA` | proceso de insolvencia activo (reorganización o liquidación) según Supersociedades. Informativa: la reorganización no inhabilita para contratar | 0 | `BAJA` | 5 | Ley 1116 de 2006 |
+| `A29` | Entidad con procesos sin contrato publicado | `PRINCIPIO` | `APLICA` | **por entidad, no por contrato** (`db/queries/36_publicidad_entidades.sql`, no suma al score de un contrato): de sus procesos de la crisis que esperan contrato y llevan al menos `aud_proceso_sin_contrato_dias` publicados, la fracción sin contrato en SECOP II supera el umbral; muestra la misma tasa antes de la crisis. Ampliación al final de §21 | `aud_publicidad_max_sin_contrato` | `ALTA` | 0 | Ley 1150 art. 13 inc. 2, mod. Ley 2195 art. 53 (publicidad) |
+| `A30` | Urgencia usada para nómina de servicios | `PRINCIPIO` | `CONDICIONADA` | **por entidad, no por contrato** (`db/queries/37_urgencia_nomina_entidades.sql`, no suma al score de un contrato): el mes de la crisis con más contratos de prestación de servicios por urgencia supera el umbral × su promedio mensual previo y tiene al menos `aud_nomina_min_contratos_mes` | `aud_nomina_salto_min` | `MEDIA` | 0 | Ley 80 art. 42 (la urgencia es para conjurar la crisis) |
+| `A31` | Contratista sin identificación | `CONTRATISTA` | `CONDICIONADA` | el `proveedor_id` del contrato de la crisis (`aud_alcance_A31`, ADR 0028) no es un identificador usable: ni un seudónimo `PN-` de persona natural (ADR 0024) ni un NIT o cédula de 5 o más dígitos (con o sin puntos, guion o DV), o son solo ceros: «No Definido», vacío, `000000000`. Sin identificador no se puede cruzar con RUES, sanciones ni historial: nadie puede verificar quién recibió el pago. Indicador, no prueba: el NIT puede estar en el contrato firmado y faltar solo en el dato abierto | 0 | `ALTA` | 30 | Ley 1712 de 2014 (transparencia activa de la contratación); Ley 80 art. 22 y Ley 1150 art. 6 (el contratista debe estar identificado y registrado) |
+
+| Parámetro | Valor |
+|---|---|
+| `aud_inicio_crisis` | `2026-08-10` (igual a `hist_crisis_desde`; lo usa `web/scripts/auditoria.ts`) |
+| `aud_fecha_decreto_desastre` | `2026-08-11` (Decreto 1171 de 2026, declaratoria de desastre nacional) |
+| `aud_vigencia_desastre_meses` | 12 (Ley 1523 art. 64 par.: desde el día siguiente al decreto) |
+| `aud_prorroga_desastre_meses` | 12 (una sola prórroga por el mismo término) |
+| `aud_plazo_max_dias` | 180 (seis meses, término de la calamidad pública) |
+| `aud_adicion_max` | 0.50 (Ley 80 art. 40 par.) |
+| `aud_monto_percentil` | 0.95 |
+| `aud_matricula_min_dias` | 90 (mismo valor que `s1_dias` de §5, medido a la fecha de firma) |
+| `aud_capacidad_multiplo` | 10 (adjudicado en la crisis frente al patrimonio; calibración preliminar con los 15 mayores contratistas). También es el umbral de ALERTA de S9 en la compuerta (§5), con `aud_puntos_A17` |
+| `aud_capacidad_multiplo_grave` | 50 (también el umbral ALTA de S9 en la compuerta, §5, con `aud_puntos_A27`) |
+| `aud_experiencia_multiplo` | 10 (con 5, el valor de `s4_multiplo` de la compuerta, disparaba en el 69 % de los 15 mayores; entre 8,5 y 41,6 hay un salto natural) |
+| `aud_experiencia_min_anios` | 1 (años en SECOP desde el primer contrato hasta el decreto) |
+| `aud_nomina_salto_min` | 10 (veces el promedio mensual previo de contratos de servicios por urgencia de la entidad; A30) |
+| `aud_nomina_min_contratos_mes` | 20 (contratos en el mes, para no marcar saltos de 1 a 12) |
+| `aud_nomina_base_meses` | 12 (meses antes de `aud_inicio_crisis` que forman la línea base de A30) |
+| `aud_smmlv_cop` | 1.750.905 (SMMLV 2026, Decreto 1469 de 2025) |
+| `aud_menor_cuantia_max_smmlv` | 1.000 (mayor menor cuantía, Ley 1150 art. 2) |
+| `aud_objeto_palabras_emergencia` | `sism,sísm,terremot,emergencia,calamidad,desastre,urgencia,damnificad,afectad,albergue,humanitari,mitiga,riesgo` (raíces, sin distinguir mayúsculas) |
+| `aud_objeto_palabras_sismo` | `sism,sísm,terremot,10 de agosto` (conexidad con el sismo en el texto de A1) |
+| `aud_score_tope` | 100 |
+| `aud_nivel_critico_min` / `aud_nivel_alto_min` / `aud_nivel_medio_min` | 60 / 40 / 20 |
+
+### Ampliación (ADR 0015): experiencia con datos abiertos y A14 con el Acuerdo Marco
+
+**A15 y A22 sin Croma.** Para el contratista de la crisis sin perfil de Croma, las dos reglas leen `proveedor_historial` (`db/ingesta_historial_proveedor.sh`): sus contratos en SECOP I y II antes de `hist_crisis_desde` en el SECOP Integrado de datos abiertos (`rpmr-utcd`), buscado por el NIT sin DV, con DV pegado, con guion y con puntos. Mismos umbrales (`aud_experiencia_multiplo`, `aud_experiencia_min_anios`). No cuentan los contratos en `hist_estados_sin_experiencia` ni los de valor ≥ `hist_valor_absurdo_cop` (ICSSA tiene uno previo de $957 mil M). El hallazgo lleva `fuente = SECOP_INTEGRADO_DATOS_ABIERTOS`. Si hay perfil de Croma, gana Croma. Validación contra los 20 perfiles de Croma: 19 dan la misma decisión en A15 y A22 (`db/queries/42_historial_vs_croma.sql`).
+
+**A14 sale de reservada** (fila de la tabla de arriba). Grano: línea de una orden de la TVEC de la crisis o de una factura del libro, no contrato SECOP. Referencia: mínimo de la región del AMP en el departamento de la línea (108 techos, `db/precios/cce_amp_ayudas_2026_techos.json`, `precios_referencia.fuente = CCE_AMP_2026`). El precio se lleva a la presentación del catálogo (kg, g, ml, L, libra, paquetes) y se compara con la referencia × (1 + distribución máxima del departamento) × (1 + `amp_iva_max`) × `prima_emergencia`, con `sobreprecio_alerta` y `sobreprecio_bloqueo` de §4. No se evalúa una línea sin departamento o de un departamento sin región del AMP (región 2). Va a `hallazgos_precio`, no suma al score de un contrato.
+
+**Topes del catálogo bajo el mercado (propuesta, no aplicada).** Tres `precio_techo` de `catalogo_items` están por debajo de la mediana de la TVEC antes de la crisis (`v_precio_referencia_item`, periodo `PRE_CRISIS`, región `NAL`). Con el tope actual, la compuerta retiene compras a precio de mercado. Propuesta: subirlos a la mediana con una versión nueva del catálogo. Subir un techo afloja un control, así que pide segunda firma (§16):
+
+| Ítem | Techo actual | Mediana TVEC pre-crisis | Observaciones (proveedores) | Mediana / techo | Valor propuesto |
+|---|---|---|---|---|---|
+| `COLCHONETA` | 120.000 | 240.680 | 422 (15) | 2,01 | 240.000 |
+| `KIT_PAUX` | 95.000 | 258.800 | 618 (27) | 2,72 | 258.000, o partir en tipo A y tipo B: p90/p50 = 3,66, mezcla kits distintos |
+| `KIT_COCINA` | 210.000 | 587.990 | 28 (8) | 2,80 | 588.000 (muestra chica: revisar antes de firmar) |
+
+### Ampliación (ADR 0023): reputación de los contratistas de la crisis
+
+`db/reputacion.sh <presupuesto>` (llama a `web/scripts/auditoria.ts reputacion`) revisa a **todos** los contratistas de la crisis con NIT, de mayor a menor valor contratado en la crisis, y deja lo que leen A11, A12, A15-A17, A21, A22, A27 y A28. No hay reglas nuevas: las de la tabla de arriba ahora cubren a más contratistas.
+
+1. **Base** (14 créditos por contratista, 4 si es unión temporal o consorcio): `secop/profile` (experiencia, ADR 0015), `secop/sanctions-search` del NIT, `supersociedades/insolvency-processes-search`, `supersociedades/filing-ownership` (socios y representante) y `rues/entity-by-nit` (matrícula, patrimonio, representantes).
+2. **Antecedentes del representante legal** (21 créditos), con lo que sobre, en el mismo orden: `secop/sanctions-search`, `contraloria/fiscal-records` y `procuraduria/disciplinary-records` sobre su cédula.
+3. **Evaluación** desde la caché (0 créditos). El que no completó la base queda `NO_AUDITADO`, visible; el detalle de S8 dice qué se consultó y qué no.
+
+Cada llamada va a `croma_llamadas` con motivo `reputacion: …`. Ley 1581: cédulas, teléfonos y direcciones solo se comparan por hash; el hallazgo nombra el NIT del otro contratista y el tipo de vínculo, nunca a la persona ni el dato.
+
+| Parámetro | Valor |
+|---|---|
+| `aud_reputacion_croma_presupuesto` | 5.000 (créditos de Croma para la reputación, sumando todas las corridas con motivo `reputacion`; aparte de `croma_creditos_tope_demo`, que es el tope de la demo en vivo, §11. Autorizado por el usuario el 13-dic-2026 con un saldo de unos 19.400) |
+| `aud_reputacion_cache_ttl_horas` | 168 (siete días: una corrida del ciclo periódico no vuelve a pagar lo consultado esa semana; el TTL de datasets de la skill de Croma) |
+| `aud_socio_participacion_min` | 0.05 (participación desde la que un socio cuenta en A16; el mismo 5 % que define al beneficiario final en la Resolución DIAN 164 de 2021, Ley 2195 de 2022) |
+
+### Calibración (ADR 0025): evidencia vencida y reglas ruidosas
+
+**Evidencia vencida.** El patrimonio de RUES de A17/A27 es el del cierre del año fiscal anterior a la renovación (31 de diciembre). Un contrato firmado más de `aud_evidencia_vigencia_meses` después de ese cierre se compara con un balance que ya no lo describe. El hallazgo no se esconde: queda con `aplicacion = EVIDENCIA_VENCIDA`, la fecha del balance y «razón para revisar con un dato actual» en el texto, y suma `aud_puntos_evidencia_vencida`. El mismo trato recibe el estado de la matrícula de A21 cuando la consulta a RUES está a más de ese plazo de la firma.
+
+**Alcance de las reglas ruidosas.** `aud_alcance_Axx = CRISIS` limita la regla a los contratos de la crisis. Una regla que marca a más de `aud_regla_ruidosa_pct` % de todo el universo puntuado no discrimina: `v_tasa_regla` la marca `ruidosa` y `/auditoria` muestra la tasa de cada regla. Se midió así antes de ADR 0025: A6 23,2 %, A13 10,9 %, A3 10,3 %.
+
+| Parámetro | Valor |
+|---|---|
+| `aud_evidencia_vigencia_meses` | 24 (meses entre la fecha de la evidencia y la firma; con el balance 2024 de una renovación 2025, un contrato de octubre de 2026 está a 21 meses y vale; uno con balance 2013 está a más de 160) |
+| `aud_puntos_evidencia_vencida` | 0 (puntos de un hallazgo de contratista con evidencia vencida; visible, no suma) |
+| `aud_alcance_A3` | `CRISIS` (cualquier otro valor evalúa todo el universo) |
+| `aud_alcance_A6` | `CRISIS` (idem) |
+| `aud_alcance_A13` | `CRISIS` (idem) |
+| `aud_alcance_A31` | `CRISIS` (idem, ADR 0028: de 17.290 contratos, 34 no traen identificador usable, 1 de ellos de la crisis; los 33 históricos suman $152.327 M y con 30 puntos 33 pasarían a MEDIO o más, uno a ALTO, frente a 5 en MEDIO antes del sismo) |
+| `aud_regla_ruidosa_pct` | 10 (tasa de acierto, % de todo el universo puntuado, desde la que `v_tasa_regla` marca una regla como ruidosa) |
+
+### Ampliación (ADR 0016): procesos contra contratos
+
+A23 y A29 se miden sobre `v_procesos_std` (procesos de SECOP II `p6dx-8zbt` del SNGRD y del Fondo Milagro desde `hist_linea_base_desde`, §20), cruzados con `contratos_observados` por `id_portafolio`. Las transferencias (`hist_proceso_transferencia_patron`) se cuentan aparte: no terminan en un contrato con un particular. Ninguna de las dos suma al score de un contrato. El texto dice «razón para revisar» y «no encontramos el contrato electrónico»: puede estar como documento del proceso (NORMATIVA §7.8).
+
+| Parámetro | Valor |
+|---|---|
+| `aud_proceso_sin_contrato_dias` | 30 (días desde la publicación del proceso; el rezago proceso → firma de 7.440 pares del histórico tiene p50 0, p90 4, p95 23 y p99 69 días) |
+| `aud_publicidad_max_sin_contrato` | 0.50 (fracción de procesos vencidos sin contrato; antes de la crisis las entidades territoriales del SNGRD están entre 0,9 % y 10,8 %, la UNGRD en 25,9 %, la cuenta FNGRD de Fiduprevisora en 71,7 % y el FNGRD en 100 %) |
+
+### Ciclo de auditoría (ADR 0022)
+
+`db/ciclo.sh` corre solo, cada cierto tiempo, las ingestas de datos abiertos, los agentes C1–C5, Croma para los contratistas nuevos y la corrida de auditoría con los parámetros vigentes; cada paso queda en `ciclo_corridas` y lo que cambió, en `v_auditoria_delta`. Croma: solo los contratistas con NIT de la crisis que nunca se auditaron ni tienen perfil en `croma_cache`, de mayor a menor valor, con el embudo `secop/profile` + `rues/entity-by-nit` (sin Procuraduría). No se empieza un contratista cuyo embudo no cabe en lo que queda del presupuesto. Lo que no entra queda `NO_AUDITADO` y se cuenta en el resumen. El tope de cuenta `croma_creditos_tope_demo` (§11) sigue rigiendo encima.
+
+| Parámetro | Valor |
+|---|---|
+| `ciclo_croma_presupuesto` | 22 (créditos de Croma por ciclo: dos contratistas nuevos con perfil SECOP, 1, y RUES, 10. Con 0 el paso no llama a Croma) |
+
+| Dato operativo | Valor |
+|---|---|
+| Frecuencia del ciclo | diaria, 11:17 UTC (06:17 en Bogotá), `cron: '17 11 * * *'` en `.github/workflows/ciclo-auditoria.yml`; también se lanza a mano (`workflow_dispatch`). Los datos abiertos de SECOP se actualizan una vez al día: correr más seguido no trae nada nuevo |
+| Tiempo máximo del job | 60 minutos |
+
+## 22. PQR a la Contraloría desde una anomalía
+
+Decisión en [ADR 0012](adr/0012-pqr-a-la-contraloria.md). Desde una alerta o un `RECHAZO` del libro, el sistema arma el **borrador** de una petición, queja o denuncia (PQR) a la Contraloría: determinístico, con los datos del libro (emergencia, rubro, asignación, factura, proveedor por NIT y razón social, regla con su número y umbral de `parametros_vigentes` a la fecha del hecho, ids de los eventos como evidencia, enlace a la API pública y fundamento de [NORMATIVA.md](NORMATIVA.md) §7). **El sistema nunca radica nada**: un `SUPERVISOR` lo revisa y firma, una persona lo radica en el canal oficial ([FUENTES.md](FUENTES.md) §7) y registra el número de radicado. Estados `BORRADOR` → `FIRMADA` → `RADICADA`, o `DESCARTADA` con justificación (tabla `pqr` append-only, vista `pqr_vigentes`).
+
+**Elegible**: una alerta con nivel ≥ `pqr_nivel_minimo` o un `RECHAZO` del libro (cuenta como `BLOQUEA`: la compuerta lo detuvo), cuya regla no esté en `pqr_reglas_excluidas`. Una sola PQR viva (no `DESCARTADA`) por anomalía.
+
+| Parámetro | Valor |
+|---|---|
+| `pqr_nivel_minimo` | `BLOQUEA` (solo lo que retuvo o detuvo un movimiento; `ALERTA` e `INFO` no se reportan) |
+| `pqr_reglas_excluidas` | `R1,P1` (control interno de roles y de parámetros: lo atiende la entidad, no es uso de recursos públicos) |
+| `pqr_destinatario` | `Contraloría General de la República` (override por emergencia si los recursos son territoriales y van a una contraloría territorial) |
+| `pqr_canal_url` | `https://denuncie.contraloria.gov.co:8443/sipar/` (SIPAR, canal oficial de denuncias de la CGR, verificado el 12-dic-2026, FUENTES §7) |
+
+Son claves de texto: se cambian por emergencia con semilla o migración revisada, no desde `/parametros` (§16).
+
+## 23. Publicación e indexación web
+
+Configuración de presentación y despliegue, sin efecto sobre reglas de gasto ni filas de `parametros`. Decisión en [ADR 0019](adr/0019-indexacion-publica.md).
+
+| Parámetro | Valor | Uso |
+|---|---|---|
+| `SITE_URL` | sin establecer | origen HTTP(S) definitivo, sin ruta, query, fragmento ni credenciales; usado para canónicas y sitemap |
+| `seo_imagen_formato` | 1200 × 630 px, PNG | tarjeta Open Graph y Twitter, generada sin consultar datos del libro |
+
+Indexación habilitada solo con `SITE_URL` no local y entorno de producción (`VERCEL_ENV=production` en Vercel; fuera de Vercel, `NODE_ENV=production`). Desarrollo, previews y despliegues sin dominio indican `noindex` y no publican URLs en el sitemap. Login, cola de borradores y respuestas de la API indican `noindex` también en producción. La API conserva su acceso público de solo lectura.
+
+## 24. Mantenimiento open source
+
+Configuración de desarrollo y automatización; no son filas de `parametros` ni reglas del gasto. Decisión en [ADR 0021](adr/0021-comunidad-open-source.md).
+
+| Parámetro | Valor | Uso |
+|---|---|---|
+| `desarrollo_node_major` | 26 | versión de Node.js usada en CI y en las pruebas TypeScript ejecutadas directamente con Node |
+| `desarrollo_pnpm` | 12.29.0 | versión fijada en `packageManager` de `web/` y `video/`, según ADR 0017 |
+| `ci_timeout_minutos` | 15 | máximo por trabajo de CI |
+| `lucide_react_version_verificada` | 1.91.0 | versión fijada, con excepción de antigüedad limitada a esa versión en web/pnpm-workspace.yaml |
+| `dependabot_intervalo` | semanal | revisión de dependencias de web, video y GitHub Actions |
+| `dependabot_prs_abiertos_por_ecosistema` | 5 | límite de propuestas de actualización simultáneas por entrada de configuración |
+
+Las acciones de CI están fijadas por SHA en `.github/workflows/ci.yml`; Dependabot propone sus actualizaciones. CI usa permisos de lectura y no recibe secretos ni llama a servicios pagos. `test:unit` excluye los casos `en vivo:`; las pruebas de cola y SQL se conservan como integración separada. El mantenimiento no promete tiempos de respuesta ni fusión automática de actualizaciones.
+
+Actualización revisada en [ADR 0022](adr/0022-actualizaciones-dependencias.md):
+
+| Dependencia o ajuste | Valor verificado | Criterio |
+|---|---|---|
+| UI SDK core y react | 0.1.0-beta.25, ambos exactos | se actualizan juntos; no se edita Liquid Glass |
+| Tailwind y su loader Turbopack | 4.3.5, ambos exactos | mantener compilador y loader alineados |
+| Tipos Node | 26.6.12 | alineados con Node de CI |
+| TypeScript | 6.0.3 | última versión dentro del rango admitido por el parser de lint |
+| ESLint | 9.39.5 | última versión admitida por todos los plugins actuales; rama de mantenimiento marcada obsoleta por upstream |
+| Playwright Core | 1.66.0 | última estable revisada; prueba de captura con Chrome |
+| Hyperframes | 0.10.40 | ya era la última; excepción de antigüedad limitada a esa versión en video/pnpm-workspace.yaml |
+| Viewport y escala de captura de prueba | 1280 × 720, escala 1.5 | mismo formato de capturar.ts; salida PNG 1920 × 1080 |
+
+Las excepciones de antigüedad son especificaciones de paquete y versión exactas; no se desactiva el control para el resto del árbol ni se usa `trustLockfile`. Se pueden retirar una vez cumplida la ventana de maduración. Las versiones más nuevas de TypeScript y ESLint requieren ampliar primero el soporte de los plugins; no se ignoran peers para aparentar una actualización completa.
 

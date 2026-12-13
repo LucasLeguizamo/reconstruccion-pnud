@@ -1,4 +1,4 @@
-// Registro de proveedores (ADR 0009): formulario + RUT + Cámara de Comercio. Queda PENDIENTE y con sus antecedentes
+// Registro de proveedores (ADR 0029): formulario + RUT + Cámara de Comercio. Queda PENDIENTE y con sus antecedentes
 // consultados (Croma; mock rotulado con CROMA_MOCK=1). Un validador lo valida con el score S1–S8 y habilita su usuario.
 import { Suspense } from "react";
 import { io } from "next/cache";

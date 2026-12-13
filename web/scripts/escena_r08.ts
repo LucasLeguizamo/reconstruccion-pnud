@@ -1,4 +1,4 @@
-// Escena de la spec v2 (ADR 0009, PARAMETROS §20): emergencia con rubros R01–R08, sin reserva, lista para la demo
+// Escena de la spec v2 (ADR 0029, PARAMETROS §25): emergencia con rubros R01–R08, sin reserva, lista para la demo
 // de 2 minutos. Como db/escena.sh: cada ADICION, ASIGNACION, FACTURA y RECIBIDO pasa por la compuerta (registrar);
 // solo las fichas (emergencia, rubros, actores, proveedores, catálogo faltante, convocatorias, solicitudes,
 // donaciones y contratos observados sintéticos) se insertan directo. Datos sintéticos, ningún NIT real.
@@ -30,7 +30,7 @@ if (Number((await sel<{ n: string }>("SELECT count() AS n FROM emergencias WHERE
 const P = Object.fromEntries((await sel<{ clave: string; v: number }>(
   "SELECT clave, toFloat64(valor_num) AS v FROM parametros_vigentes(emergencia_id = '*', a_fecha = now64(3))")).map((r) => [r.clave, r.v]));
 
-// Pesos de PARAMETROS §20 «Plantilla de rubros R01–R08» (ppm). La tabla del md es la fuente; esta es su copia.
+// Pesos de PARAMETROS §25 «Plantilla de rubros R01–R08» (ppm). La tabla del md es la fuente; esta es su copia.
 const RUBROS: [string, string, number][] = [
   ["R01", "Proteccion", 310_000], ["R02", "Alimentacion", 180_000], ["R03", "Salud", 170_000], ["R04", "Agua y saneamiento (WASH)", 130_000],
   ["R05", "Educacion", 90_000], ["R06", "Albergues", 60_000], ["R07", "Coordinacion", 40_000], ["R08", "Asistencia monetaria", 20_000],
@@ -42,10 +42,10 @@ const declaratoria = Date.now() - (P.dias_inscripcion_temprana - 8) * DIA; // in
 const temprana = dia(declaratoria + 1 * DIA);
 await ins("emergencias", [{ id, nombre: `Lluvias La Mojana 2026 · demo PNUD/UNGRD (${id}, sintetica)`, declaratoria_ts: ts(declaratoria), version: 1 }]);
 await ins("rubros", RUBROS.map(([codigo, nombre], i) => ({ emergencia_id: id, codigo, nombre, asignable: 1, orden: i + 1, version: 1 })));
-// Sin reserva en esta emergencia (§20): override de rubro_reserva vacío, versión mayor que la global.
+// Sin reserva en esta emergencia (§25): override de rubro_reserva vacío, versión mayor que la global.
 const v = await sel<{ v: number }>("SELECT max(version) AS v FROM parametros WHERE clave = 'rubro_reserva'");
 await ins("parametros", [{ emergencia_id: id, clave: "rubro_reserva", valor_num: 0, valor_txt: "", unidad: "", version: Number(v[0]?.v ?? 1) + 1,
-  vigente_desde: ts(declaratoria - DIA), usuario: "sistema", motivo: "Emergencia R01-R08 sin rubro de reserva (PARAMETROS §20)", fuente: "PARAMETROS.md §20" }]);
+  vigente_desde: ts(declaratoria - DIA), usuario: "sistema", motivo: "Emergencia R01-R08 sin rubro de reserva (PARAMETROS §25)", fuente: "PARAMETROS.md §25" }]);
 
 // Actores: 10.000 M verificados. El NIT del público identifica a la entidad para la sincronización con SECOP.
 const ACTORES = [
@@ -81,7 +81,7 @@ if (faltan.length) await ins("catalogo_items", faltan.map(([codigo, nombre, rubr
   techo_vigente_hasta: "2027-12-31", alias: [], embedding: [], version: 1 })));
 
 await ins("eventos_libro", [{ id: `${id}:rep`, emergencia_id: id, rubro: "GLOBAL", tipo: "REPROGRAMACION", monto: 0, ts: ts(declaratoria + DIA), usuario: COORD,
-  motivo: "Distribucion inicial R01-R08 (PARAMETROS §20)", pesos, aprobaciones: [], detalle: JSON.stringify({ pesos_base: pesos }) }]);
+  motivo: "Distribucion inicial R01-R08 (PARAMETROS §25)", pesos, aprobaciones: [], detalle: JSON.stringify({ pesos_base: pesos }) }]);
 
 async function porCompuerta(pedido: Parameters<typeof registrar>[0], firmante = APROB) {
   const s = await simular(pedido, c);

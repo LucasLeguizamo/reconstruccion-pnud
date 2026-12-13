@@ -1,4 +1,4 @@
-// Piezas de layout de los paneles por actor (ADR 0009). Server components planos con UI SDK: cifras y alertas tienen
+// Piezas de layout de los paneles por actor (ADR 0029). Server components planos con UI SDK: cifras y alertas tienen
 // que leerse bien en un proyector y en un celular de 390 px.
 import Link from "next/link";
 import type { ReactNode } from "react";

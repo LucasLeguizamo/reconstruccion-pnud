@@ -1,4 +1,4 @@
-// Cambios de presupuesto desde /tenant/presupuesto (ADR 0009, PARAMETROS §20). Puras: arman el pedido de la compuerta
+// Cambios de presupuesto desde /tenant/presupuesto (ADR 0029, PARAMETROS §25). Puras: arman el pedido de la compuerta
 // (adición, reducción, traslado o cambio de %) y calculan la vista previa del impacto con evaluar() + aplicar(), sin
 // escribir nada. La regla de la spec «ningún rubro puede quedar por debajo de lo ya comprometido» se suma a la
 // compuerta: un cambio que dejaría un rubro SOBREGIRADO se rechaza aquí con regla COMPROMETIDO.
@@ -43,4 +43,4 @@ export function impacto(e: Estado, s: Solicitud): Impacto {
 const cop = (n: number) => "$" + Math.round(n).toLocaleString("es-CO");
 export const motivoComprometido = (i: Impacto) =>
   i.bajo_comprometido.map((r) => { const f = i.filas.find((x) => x.rubro === r)!; return `${r} quedaría con tope ${cop(f.tope_despues)} < comprometido ${cop(f.comprometido)}`; }).join("; ") +
-  ": ningún rubro puede quedar por debajo de lo ya comprometido (PARAMETROS §20)";
+  ": ningún rubro puede quedar por debajo de lo ya comprometido (PARAMETROS §25)";

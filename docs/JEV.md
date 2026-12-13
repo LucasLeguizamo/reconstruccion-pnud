@@ -1,6 +1,10 @@
 # Jev: decisión de arquitectura y diseño de implementación
 
-Fecha: 2026-12-12. Decisión aceptada para el diseño del proyecto. Implementación, migraciones y evaluación con API pendientes. No se ha instalado el SDK ni realizado una llamada a TypeSafe. Recibir una key no habilita decisiones automáticas.
+Fecha: 2026-12-12. Decisión aceptada para el diseño del proyecto. **Implementado: arnés de evaluación** (`web/lib/jev/`, `web/scripts/evaluar-jev.ts`, corpus sintético en `web/test/fixtures/jev-comparabilidad.json`), con el modelo fijado `jev-1.14.0` vía REST (`fetch`, sin SDK). Primer informe en [evaluaciones/](evaluaciones/). Pendientes: persistencia, rutas de API y uso en la app. Recibir una key no habilita decisiones automáticas.
+
+Correr: `cd web && npm run jev:evaluar` (llama a Jev, guarda `docs/evaluaciones/jev-comparabilidad-<fecha>.{md,json}`); `npm run jev:evaluar -- --recalcular <json> --prob-min 0.8` re-mide otra política sin volver a llamar al modelo.
+
+> **Ampliado por [ADR 0020](adr/0020-system-one-dos-proveedores.md):** el adaptador también habla con SubQ Snap, que tiene el mismo contrato. Jev sigue para juicios cortos y Snap atiende contexto largo.
 
 ## Decisión y alcance
 
@@ -34,7 +38,7 @@ No mantener el lock/cola por emergencia mientras se espera al proveedor de IA. A
 
 ## Módulos a construir
 
-Rutas propuestas para la futura app Next.js; todavía no existen:
+Estado al 2026-12-13: **existen** `client.ts` (con dos proveedores, ADR 0020), las preguntas (`comparabilidad.ts`, `vinculacion.ts`, que reemplazan a `questions/`), la composición en esos mismos archivos (que reemplaza a `policy.ts`) y el arnés (`arnes.ts`, `scripts/evaluar-jev.ts`). **Faltan** `state.ts` con citas, `repository.ts`, `service.ts`, las rutas de API y `jev.sql`:
 
 | Ruta | Responsabilidad |
 |---|---|
@@ -148,6 +152,14 @@ Medir por atributo y categoría/región: error de aceptar pares no comparables, 
 Pruebas de integración necesarias: respuesta válida/parcial/malformada; key ausente y autenticación fallida; timeout y rate limit; repetición simultánea de idempotency key; conflicto de contenido; reinicio con pendiente; caída de persistencia tras inferencia; cambio de política/soporte que invalida caché; resolución con rol indebido; aislamiento entre entidades; recomendación favorable incapaz de eludir controles de precio o cupo.
 
 Las metas numéricas de calidad quedan pendientes en PARAMETROS §15. Al cambiar modelo, preguntas, extractor o política repetir evaluación y comparar errores. Revertir al modo observación/revisión mediante configuración versionada, sin borrar evaluaciones ni alterar controles contables existentes.
+
+## Caso implementado: vinculación contrato ↔ emergencia (A19)
+
+`web/lib/jev/vinculacion.ts`. La regla A19 marca por palabras clave los 485 contratos de urgencia del DL 1420 cuyo objeto no nombra el sismo. Jev hace una sola pregunta Choice: ¿qué necesidad describe el objeto? Hay cuatro opciones: ATENCION_DESASTRE, OTRO_EVENTO, GENERICO_RIESGO o FUNCIONAMIENTO. El código la convierte en una prioridad de revisión: PRIORIDAD_ALTA, REVISAR_REGIMEN, REVISAR_ESTUDIOS_PREVIOS o CONEXIDAD_PLAUSIBLE. No cambia puntos ni hallazgos: ordena la cola del auditor.
+
+- **Arnés:** `pnpm jev:evaluar --caso vinculacion`. El corpus tiene 26 objetos públicos de SECOP y 3 sintéticos; las etiquetas las propuso desarrollo y faltan confirmarlas con auditores.
+- **Corrida sobre la población:** `pnpm jev:a19 [--presupuesto N]`. Hace una llamada por objeto distinto, con caché reanudable y tope duro de tokens.
+- **Persistencia y vista:** `--guardar` deja la corrida en `evaluaciones_semanticas` (append-only, una fila por contrato, sin llamadas nuevas). La leen `/auditoria/a19` y `GET /api/v1/contratos/auditoria/a19`: por contrato, objeto literal, elección, probabilidades y la regla de código (`REGLA_PRIORIDAD`).
 
 ## Extensiones después del piloto
 

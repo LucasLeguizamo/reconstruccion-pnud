@@ -1,4 +1,4 @@
-// Sesión ciudadana (ADR 0009 §4). Solo servidor. Cookie propia firmada con SESION_SECRETO; no es un usuario de
+// Sesión ciudadana (ADR 0029 §4). Solo servidor. Cookie propia firmada con SESION_SECRETO; no es un usuario de
 // roles_asignados y nunca escribe en el libro. Los intentos fallidos de OTP se cuentan en memoria por desafío.
 // ponytail: memoria de un proceso; en producción, contador en el proveedor de SMS o en una tabla con TTL.
 import { cookies } from "next/headers";

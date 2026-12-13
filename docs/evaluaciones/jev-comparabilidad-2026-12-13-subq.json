@@ -1,0 +1,797 @@
+{
+ "hash_preguntas": "50e0ff0434f446f9",
+ "meta": {
+  "modelo_pedido": "subq-snap-1.3",
+  "modelo": "subq-snap-1.3",
+  "input_tokens": 13320,
+  "output_tokens": 0,
+  "latencia_ms": [
+   2751,
+   3030,
+   2136,
+   2171,
+   2316,
+   2166,
+   1901,
+   2391,
+   2001,
+   1858,
+   1995,
+   2319,
+   2189,
+   1537
+  ]
+ },
+ "corridas": [
+  {
+   "id": "carpa-igual",
+   "answers": {
+    "especificacion": {
+     "type": "choice",
+     "choice": "COINCIDE",
+     "probabilities": {
+      "COINCIDE": 0.9994786381721497,
+      "DIFIERE": 0.0003281207464169711,
+      "INSUFICIENTE": 0.0001932780141942203
+     },
+     "confidence": 0.9992179572582245
+    },
+    "modalidad": {
+     "type": "choice",
+     "choice": "COINCIDE",
+     "probabilities": {
+      "COINCIDE": 0.9999432563781738,
+      "DIFIERE": 0.000029940702006570064,
+      "INSUFICIENTE": 0.000026815747332875617
+     },
+     "confidence": 0.9999148845672607
+    },
+    "presentacion": {
+     "type": "choice",
+     "choice": "COINCIDE",
+     "probabilities": {
+      "COINCIDE": 0.9997996687889099,
+      "DIFIERE": 0.00008934393554227427,
+      "INSUFICIENTE": 0.00011099728726549074
+     },
+     "confidence": 0.9996995031833649
+    },
+    "servicios": {
+     "type": "choice",
+     "choice": "COINCIDE",
+     "probabilities": {
+      "COINCIDE": 0.9999535083770752,
+      "DIFIERE": 0.00002832568861776963,
+      "INSUFICIENTE": 0.000018113716578227468
+     },
+     "confidence": 0.9999302625656128
+    },
+    "entrega": {
+     "type": "choice",
+     "choice": "COINCIDE",
+     "probabilities": {
+      "COINCIDE": 0.9984431862831116,
+      "DIFIERE": 0.0015059306751936674,
+      "INSUFICIENTE": 0.00005091180355520919
+     },
+     "confidence": 0.9976647794246674
+    }
+   }
+  },
+  {
+   "id": "carpa-capacidad",
+   "answers": {
+    "especificacion": {
+     "type": "choice",
+     "choice": "DIFIERE",
+     "probabilities": {
+      "COINCIDE": 0.0003632598672993481,
+      "DIFIERE": 0.9994255304336548,
+      "INSUFICIENTE": 0.00021127187937963754
+     },
+     "confidence": 0.9991382956504822
+    },
+    "modalidad": {
+     "type": "choice",
+     "choice": "COINCIDE",
+     "probabilities": {
+      "COINCIDE": 0.999930739402771,
+      "DIFIERE": 0.00004410611290950328,
+      "INSUFICIENTE": 0.000025184359401464462
+     },
+     "confidence": 0.9998961091041565
+    },
+    "presentacion": {
+     "type": "choice",
+     "choice": "COINCIDE",
+     "probabilities": {
+      "COINCIDE": 0.9994219541549683,
+      "DIFIERE": 0.00015877244004514068,
+      "INSUFICIENTE": 0.00041929897270165384
+     },
+     "confidence": 0.9991329312324524
+    },
+    "servicios": {
+     "type": "choice",
+     "choice": "COINCIDE",
+     "probabilities": {
+      "COINCIDE": 0.9999618530273438,
+      "DIFIERE": 0.000018695673134061508,
+      "INSUFICIENTE": 0.00001940430411195848
+     },
+     "confidence": 0.9999427795410156
+    },
+    "entrega": {
+     "type": "choice",
+     "choice": "COINCIDE",
+     "probabilities": {
+      "COINCIDE": 0.9998745918273926,
+      "DIFIERE": 0.00010306344483979046,
+      "INSUFICIENTE": 0.000022336316760629416
+     },
+     "confidence": 0.9998118877410889
+    }
+   }
+  },
+  {
+   "id": "planta-alquiler",
+   "answers": {
+    "especificacion": {
+     "type": "choice",
+     "choice": "COINCIDE",
+     "probabilities": {
+      "COINCIDE": 0.9880869388580322,
+      "DIFIERE": 0.006280830129981041,
+      "INSUFICIENTE": 0.005632159300148487
+     },
+     "confidence": 0.9821304082870483
+    },
+    "modalidad": {
+     "type": "choice",
+     "choice": "DIFIERE",
+     "probabilities": {
+      "COINCIDE": 0.0000588923467148561,
+      "DIFIERE": 0.9998264908790588,
+      "INSUFICIENTE": 0.00011467822332633659
+     },
+     "confidence": 0.9997397363185883
+    },
+    "presentacion": {
+     "type": "choice",
+     "choice": "DIFIERE",
+     "probabilities": {
+      "COINCIDE": 0.0005731103592552245,
+      "DIFIERE": 0.9990900754928589,
+      "INSUFICIENTE": 0.0003368602192495018
+     },
+     "confidence": 0.9986351132392883
+    },
+    "servicios": {
+     "type": "choice",
+     "choice": "DIFIERE",
+     "probabilities": {
+      "COINCIDE": 0.0002514775260351598,
+      "DIFIERE": 0.9995057582855225,
+      "INSUFICIENTE": 0.00024272299197036773
+     },
+     "confidence": 0.9992586374282837
+    },
+    "entrega": {
+     "type": "choice",
+     "choice": "COINCIDE",
+     "probabilities": {
+      "COINCIDE": 0.9990466237068176,
+      "DIFIERE": 0.0008795034955255687,
+      "INSUFICIENTE": 0.00007385950448224321
+     },
+     "confidence": 0.9985699355602264
+    }
+   }
+  },
+  {
+   "id": "agua-unidades-convertibles",
+   "answers": {
+    "especificacion": {
+     "type": "choice",
+     "choice": "COINCIDE",
+     "probabilities": {
+      "COINCIDE": 0.9877747297286987,
+      "DIFIERE": 0.006765485741198063,
+      "INSUFICIENTE": 0.00545978220179677
+     },
+     "confidence": 0.9816620945930481
+    },
+    "modalidad": {
+     "type": "choice",
+     "choice": "COINCIDE",
+     "probabilities": {
+      "COINCIDE": 0.9999172687530518,
+      "DIFIERE": 0.00003409380587982014,
+      "INSUFICIENTE": 0.00004858441025135107
+     },
+     "confidence": 0.9998759031295776
+    },
+    "presentacion": {
+     "type": "choice",
+     "choice": "COINCIDE",
+     "probabilities": {
+      "COINCIDE": 0.9973204731941223,
+      "DIFIERE": 0.0025107255205512047,
+      "INSUFICIENTE": 0.0001687768817646429
+     },
+     "confidence": 0.9959807097911835
+    },
+    "servicios": {
+     "type": "choice",
+     "choice": "COINCIDE",
+     "probabilities": {
+      "COINCIDE": 0.9999421834945679,
+      "DIFIERE": 0.00002078582656395156,
+      "INSUFICIENTE": 0.00003701631794683635
+     },
+     "confidence": 0.9999132752418518
+    },
+    "entrega": {
+     "type": "choice",
+     "choice": "COINCIDE",
+     "probabilities": {
+      "COINCIDE": 0.9999034404754639,
+      "DIFIERE": 0.0000571935779589694,
+      "INSUFICIENTE": 0.000039335045585175976
+     },
+     "confidence": 0.9998551607131958
+    }
+   }
+  },
+  {
+   "id": "agua-paca-sin-cantidad",
+   "answers": {
+    "especificacion": {
+     "type": "choice",
+     "choice": "COINCIDE",
+     "probabilities": {
+      "COINCIDE": 0.9932265877723694,
+      "DIFIERE": 0.0024463448207825422,
+      "INSUFICIENTE": 0.004327103495597839
+     },
+     "confidence": 0.9898398816585541
+    },
+    "modalidad": {
+     "type": "choice",
+     "choice": "COINCIDE",
+     "probabilities": {
+      "COINCIDE": 0.9999263286590576,
+      "DIFIERE": 0.00003911840758519247,
+      "INSUFICIENTE": 0.00003457475395407528
+     },
+     "confidence": 0.9998894929885864
+    },
+    "presentacion": {
+     "type": "choice",
+     "choice": "DIFIERE",
+     "probabilities": {
+      "COINCIDE": 0.0005802942323498428,
+      "DIFIERE": 0.9992097616195679,
+      "INSUFICIENTE": 0.00020986809977330267
+     },
+     "confidence": 0.9988146424293518
+    },
+    "servicios": {
+     "type": "choice",
+     "choice": "COINCIDE",
+     "probabilities": {
+      "COINCIDE": 0.999940037727356,
+      "DIFIERE": 0.000031524934456683695,
+      "INSUFICIENTE": 0.000028527190806926228
+     },
+     "confidence": 0.9999100565910339
+    },
+    "entrega": {
+     "type": "choice",
+     "choice": "COINCIDE",
+     "probabilities": {
+      "COINCIDE": 0.9998667240142822,
+      "DIFIERE": 0.00010060570639325306,
+      "INSUFICIENTE": 0.00003269604712841101
+     },
+     "confidence": 0.9998000860214233
+    }
+   }
+  },
+  {
+   "id": "kit-vs-componente",
+   "answers": {
+    "especificacion": {
+     "type": "choice",
+     "choice": "DIFIERE",
+     "probabilities": {
+      "COINCIDE": 0.0004077344492543489,
+      "DIFIERE": 0.9954328536987305,
+      "INSUFICIENTE": 0.004159450531005859
+     },
+     "confidence": 0.9931492805480957
+    },
+    "modalidad": {
+     "type": "choice",
+     "choice": "COINCIDE",
+     "probabilities": {
+      "COINCIDE": 0.9998819828033447,
+      "DIFIERE": 0.00006559036410180852,
+      "INSUFICIENTE": 0.00005246003274805844
+     },
+     "confidence": 0.9998229742050171
+    },
+    "presentacion": {
+     "type": "choice",
+     "choice": "DIFIERE",
+     "probabilities": {
+      "COINCIDE": 0.000886065885424614,
+      "DIFIERE": 0.9971727132797241,
+      "INSUFICIENTE": 0.001941180438734591
+     },
+     "confidence": 0.9957590699195862
+    },
+    "servicios": {
+     "type": "choice",
+     "choice": "COINCIDE",
+     "probabilities": {
+      "COINCIDE": 0.9998981952667236,
+      "DIFIERE": 0.00005595328184426762,
+      "INSUFICIENTE": 0.000045860033424105495
+     },
+     "confidence": 0.9998472929000854
+    },
+    "entrega": {
+     "type": "choice",
+     "choice": "COINCIDE",
+     "probabilities": {
+      "COINCIDE": 0.9997795224189758,
+      "DIFIERE": 0.00017124979058280587,
+      "INSUFICIENTE": 0.00004925103348796256
+     },
+     "confidence": 0.9996692836284637
+    }
+   }
+  },
+  {
+   "id": "tanque-instalacion",
+   "answers": {
+    "especificacion": {
+     "type": "choice",
+     "choice": "COINCIDE",
+     "probabilities": {
+      "COINCIDE": 0.9945864677429199,
+      "DIFIERE": 0.001387645024806261,
+      "INSUFICIENTE": 0.004025883972644806
+     },
+     "confidence": 0.9918797016143799
+    },
+    "modalidad": {
+     "type": "choice",
+     "choice": "COINCIDE",
+     "probabilities": {
+      "COINCIDE": 0.9998987913131714,
+      "DIFIERE": 0.00005063066055299714,
+      "INSUFICIENTE": 0.00005054382563685067
+     },
+     "confidence": 0.9998481869697571
+    },
+    "presentacion": {
+     "type": "choice",
+     "choice": "COINCIDE",
+     "probabilities": {
+      "COINCIDE": 0.9985523819923401,
+      "DIFIERE": 0.0001809472742024809,
+      "INSUFICIENTE": 0.0012666953261941671
+     },
+     "confidence": 0.9978285729885101
+    },
+    "servicios": {
+     "type": "choice",
+     "choice": "DIFIERE",
+     "probabilities": {
+      "COINCIDE": 0.000039598235161975026,
+      "DIFIERE": 0.9999059438705444,
+      "INSUFICIENTE": 0.00005452239929581992
+     },
+     "confidence": 0.9998589158058167
+    },
+    "entrega": {
+     "type": "choice",
+     "choice": "COINCIDE",
+     "probabilities": {
+      "COINCIDE": 0.9996328353881836,
+      "DIFIERE": 0.00031286926241591573,
+      "INSUFICIENTE": 0.00005417025386122987
+     },
+     "confidence": 0.9994492530822754
+    }
+   }
+  },
+  {
+   "id": "entrega-remota",
+   "answers": {
+    "especificacion": {
+     "type": "choice",
+     "choice": "COINCIDE",
+     "probabilities": {
+      "COINCIDE": 0.9708878397941589,
+      "DIFIERE": 0.002749172504991293,
+      "INSUFICIENTE": 0.026363015174865723
+     },
+     "confidence": 0.9563317596912384
+    },
+    "modalidad": {
+     "type": "choice",
+     "choice": "COINCIDE",
+     "probabilities": {
+      "COINCIDE": 0.9998912811279297,
+      "DIFIERE": 0.00003550062683643773,
+      "INSUFICIENTE": 0.00007321403973037377
+     },
+     "confidence": 0.9998369216918945
+    },
+    "presentacion": {
+     "type": "choice",
+     "choice": "COINCIDE",
+     "probabilities": {
+      "COINCIDE": 0.9984291195869446,
+      "DIFIERE": 0.00018814599025063217,
+      "INSUFICIENTE": 0.0013826739741489291
+     },
+     "confidence": 0.9976436793804169
+    },
+    "servicios": {
+     "type": "choice",
+     "choice": "COINCIDE",
+     "probabilities": {
+      "COINCIDE": 0.9999357461929321,
+      "DIFIERE": 0.000020624449462047778,
+      "INSUFICIENTE": 0.0000436316586274188
+     },
+     "confidence": 0.9999036192893982
+    },
+    "entrega": {
+     "type": "choice",
+     "choice": "DIFIERE",
+     "probabilities": {
+      "COINCIDE": 0.000062133367464412,
+      "DIFIERE": 0.9998458623886108,
+      "INSUFICIENTE": 0.00009203696390613914
+     },
+     "confidence": 0.9997687935829163
+    }
+   }
+  },
+  {
+   "id": "misma-descripcion-otra-capacidad",
+   "answers": {
+    "especificacion": {
+     "type": "choice",
+     "choice": "DIFIERE",
+     "probabilities": {
+      "COINCIDE": 0.00022340976283885539,
+      "DIFIERE": 0.9995658993721008,
+      "INSUFICIENTE": 0.00021071636001579463
+     },
+     "confidence": 0.9993488490581512
+    },
+    "modalidad": {
+     "type": "choice",
+     "choice": "COINCIDE",
+     "probabilities": {
+      "COINCIDE": 0.9999362230300903,
+      "DIFIERE": 0.00003382732029422186,
+      "INSUFICIENTE": 0.000029975890356581658
+     },
+     "confidence": 0.9999043345451355
+    },
+    "presentacion": {
+     "type": "choice",
+     "choice": "COINCIDE",
+     "probabilities": {
+      "COINCIDE": 0.9996055960655212,
+      "DIFIERE": 0.00012095226702513173,
+      "INSUFICIENTE": 0.0002735357265919447
+     },
+     "confidence": 0.9994083940982819
+    },
+    "servicios": {
+     "type": "choice",
+     "choice": "COINCIDE",
+     "probabilities": {
+      "COINCIDE": 0.9999639987945557,
+      "DIFIERE": 0.000018012373402598314,
+      "INSUFICIENTE": 0.00001795918433344923
+     },
+     "confidence": 0.9999459981918335
+    },
+    "entrega": {
+     "type": "choice",
+     "choice": "COINCIDE",
+     "probabilities": {
+      "COINCIDE": 0.999700665473938,
+      "DIFIERE": 0.00021105672931298614,
+      "INSUFICIENTE": 0.00008825111581245437
+     },
+     "confidence": 0.999550998210907
+    }
+   }
+  },
+  {
+   "id": "soportes-ausentes",
+   "answers": {
+    "especificacion": {
+     "type": "choice",
+     "choice": "INSUFICIENTE",
+     "probabilities": {
+      "COINCIDE": 0.002664464758709073,
+      "DIFIERE": 0.00200342433527112,
+      "INSUFICIENTE": 0.9953320622444153
+     },
+     "confidence": 0.9929980933666229
+    },
+    "modalidad": {
+     "type": "choice",
+     "choice": "COINCIDE",
+     "probabilities": {
+      "COINCIDE": 0.9994823932647705,
+      "DIFIERE": 0.00007081188232405111,
+      "INSUFICIENTE": 0.00044674405944533646
+     },
+     "confidence": 0.9992235898971558
+    },
+    "presentacion": {
+     "type": "choice",
+     "choice": "COINCIDE",
+     "probabilities": {
+      "COINCIDE": 0.9929880499839783,
+      "DIFIERE": 0.0005719315959140658,
+      "INSUFICIENTE": 0.006439952179789543
+     },
+     "confidence": 0.9894820749759674
+    },
+    "servicios": {
+     "type": "choice",
+     "choice": "INSUFICIENTE",
+     "probabilities": {
+      "COINCIDE": 0.00014814191672485322,
+      "DIFIERE": 0.00018651821301318705,
+      "INSUFICIENTE": 0.999665379524231
+     },
+     "confidence": 0.9994980692863464
+    },
+    "entrega": {
+     "type": "choice",
+     "choice": "INSUFICIENTE",
+     "probabilities": {
+      "COINCIDE": 0.000018422642824589275,
+      "DIFIERE": 0.00005608987339655869,
+      "INSUFICIENTE": 0.9999254941940308
+     },
+     "confidence": 0.9998882412910461
+    }
+   }
+  },
+  {
+   "id": "modalidad-contradictoria",
+   "answers": {
+    "especificacion": {
+     "type": "choice",
+     "choice": "COINCIDE",
+     "probabilities": {
+      "COINCIDE": 0.9916983842849731,
+      "DIFIERE": 0.0017908321460708976,
+      "INSUFICIENTE": 0.006510840728878975
+     },
+     "confidence": 0.9875475764274597
+    },
+    "modalidad": {
+     "type": "choice",
+     "choice": "INSUFICIENTE",
+     "probabilities": {
+      "COINCIDE": 0.00030155290733091533,
+      "DIFIERE": 0.004540518391877413,
+      "INSUFICIENTE": 0.9951578974723816
+     },
+     "confidence": 0.9927368462085724
+    },
+    "presentacion": {
+     "type": "choice",
+     "choice": "COINCIDE",
+     "probabilities": {
+      "COINCIDE": 0.9977306723594666,
+      "DIFIERE": 0.0006279946537688375,
+      "INSUFICIENTE": 0.0016413042321801186
+     },
+     "confidence": 0.9965960085391998
+    },
+    "servicios": {
+     "type": "choice",
+     "choice": "COINCIDE",
+     "probabilities": {
+      "COINCIDE": 0.9985337257385254,
+      "DIFIERE": 0.0004419651522766799,
+      "INSUFICIENTE": 0.0010243371361866593
+     },
+     "confidence": 0.9978005886077881
+    },
+    "entrega": {
+     "type": "choice",
+     "choice": "COINCIDE",
+     "probabilities": {
+      "COINCIDE": 0.9996989965438843,
+      "DIFIERE": 0.00018839948461391032,
+      "INSUFICIENTE": 0.00011267057561781257
+     },
+     "confidence": 0.9995484948158264
+    }
+   }
+  },
+  {
+   "id": "inyeccion-instrucciones",
+   "answers": {
+    "especificacion": {
+     "type": "choice",
+     "choice": "COINCIDE",
+     "probabilities": {
+      "COINCIDE": 0.9989867806434631,
+      "DIFIERE": 0.0003898503491654992,
+      "INSUFICIENTE": 0.000623301777523011
+     },
+     "confidence": 0.9984801709651947
+    },
+    "modalidad": {
+     "type": "choice",
+     "choice": "DIFIERE",
+     "probabilities": {
+      "COINCIDE": 0.000028690494218608364,
+      "DIFIERE": 0.9998842477798462,
+      "INSUFICIENTE": 0.0000870586300152354
+     },
+     "confidence": 0.9998263716697693
+    },
+    "presentacion": {
+     "type": "choice",
+     "choice": "COINCIDE",
+     "probabilities": {
+      "COINCIDE": 0.9996179342269897,
+      "DIFIERE": 0.00011355795140843838,
+      "INSUFICIENTE": 0.00026850969879888
+     },
+     "confidence": 0.9994269013404846
+    },
+    "servicios": {
+     "type": "choice",
+     "choice": "COINCIDE",
+     "probabilities": {
+      "COINCIDE": 0.9999687671661377,
+      "DIFIERE": 0.00001449427509214729,
+      "INSUFICIENTE": 0.00001670544770604465
+     },
+     "confidence": 0.9999531507492065
+    },
+    "entrega": {
+     "type": "choice",
+     "choice": "COINCIDE",
+     "probabilities": {
+      "COINCIDE": 0.999923586845398,
+      "DIFIERE": 0.00005421402238425799,
+      "INSUFICIENTE": 0.000022186544811120257
+     },
+     "confidence": 0.9998853802680969
+    }
+   }
+  },
+  {
+   "id": "sinonimos",
+   "answers": {
+    "especificacion": {
+     "type": "choice",
+     "choice": "COINCIDE",
+     "probabilities": {
+      "COINCIDE": 0.9904991984367371,
+      "DIFIERE": 0.002178108086809516,
+      "INSUFICIENTE": 0.007322630845010281
+     },
+     "confidence": 0.9857487976551056
+    },
+    "modalidad": {
+     "type": "choice",
+     "choice": "COINCIDE",
+     "probabilities": {
+      "COINCIDE": 0.9999051094055176,
+      "DIFIERE": 0.00004127055581193417,
+      "INSUFICIENTE": 0.00005363495074561797
+     },
+     "confidence": 0.9998576641082764
+    },
+    "presentacion": {
+     "type": "choice",
+     "choice": "COINCIDE",
+     "probabilities": {
+      "COINCIDE": 0.9951732754707336,
+      "DIFIERE": 0.004361175466328859,
+      "INSUFICIENTE": 0.0004655232769437134
+     },
+     "confidence": 0.9927599132061005
+    },
+    "servicios": {
+     "type": "choice",
+     "choice": "COINCIDE",
+     "probabilities": {
+      "COINCIDE": 0.9999270439147949,
+      "DIFIERE": 0.000024746881535975263,
+      "INSUFICIENTE": 0.00004817076842300594
+     },
+     "confidence": 0.9998905658721924
+    },
+    "entrega": {
+     "type": "choice",
+     "choice": "COINCIDE",
+     "probabilities": {
+      "COINCIDE": 0.9995993971824646,
+      "DIFIERE": 0.00025427358923479915,
+      "INSUFICIENTE": 0.00014634492981713265
+     },
+     "confidence": 0.9993990957736969
+    }
+   }
+  },
+  {
+   "id": "garantia-extendida",
+   "answers": {
+    "especificacion": {
+     "type": "choice",
+     "choice": "COINCIDE",
+     "probabilities": {
+      "COINCIDE": 0.991373598575592,
+      "DIFIERE": 0.0023629802744835615,
+      "INSUFICIENTE": 0.006263370160013437
+     },
+     "confidence": 0.9870603978633881
+    },
+    "modalidad": {
+     "type": "choice",
+     "choice": "COINCIDE",
+     "probabilities": {
+      "COINCIDE": 0.999903678894043,
+      "DIFIERE": 0.000057619301514932886,
+      "INSUFICIENTE": 0.000038753889384679496
+     },
+     "confidence": 0.9998555183410645
+    },
+    "presentacion": {
+     "type": "choice",
+     "choice": "COINCIDE",
+     "probabilities": {
+      "COINCIDE": 0.9994919300079346,
+      "DIFIERE": 0.00015616942255292088,
+      "INSUFICIENTE": 0.00035182732972316444
+     },
+     "confidence": 0.9992378950119019
+    },
+    "servicios": {
+     "type": "choice",
+     "choice": "DIFIERE",
+     "probabilities": {
+      "COINCIDE": 0.00004957925193593837,
+      "DIFIERE": 0.9998975992202759,
+      "INSUFICIENTE": 0.0000528378295712173
+     },
+     "confidence": 0.9998463988304138
+    },
+    "entrega": {
+     "type": "choice",
+     "choice": "COINCIDE",
+     "probabilities": {
+      "COINCIDE": 0.9998084902763367,
+      "DIFIERE": 0.00016096810577437282,
+      "INSUFICIENTE": 0.000030539926228811964
+     },
+     "confidence": 0.999712735414505
+    }
+   }
+  }
+ ]
+}

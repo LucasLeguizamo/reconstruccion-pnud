@@ -1,4 +1,4 @@
-// Reportes ciudadanos (ADR 0009): elegir contrato o proyecto y subir evidencia (foto con EXIF, video o documento); fecha
+// Reportes ciudadanos (ADR 0029): elegir contrato o proyecto y subir evidencia (foto con EXIF, video o documento); fecha
 // y hora del servidor y geolocalización automáticas; radicado + hash como comprobante; seguimiento por radicado.
 import { Suspense } from "react";
 import Link from "next/link";
@@ -12,7 +12,7 @@ import { Encabezado, Sello, Tarjeta, Veredicto, boton, botonSecundario, campo, e
 import { reportar, salirCiudadano } from "../acciones";
 import { Geo } from "./geo";
 
-const PLAZO_RESPUESTA_H = 48; // PARAMETROS §20: derecho_respuesta_plazo_horas
+const PLAZO_RESPUESTA_H = 48; // PARAMETROS §25: derecho_respuesta_plazo_horas
 
 export default function Page({ searchParams }: { searchParams: Promise<SP> }) {
   return (

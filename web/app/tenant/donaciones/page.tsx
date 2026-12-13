@@ -1,4 +1,4 @@
-// Donaciones (ADR 0009): donante validado (RUES, OFAC, Procuraduría vía Croma), monto, moneda, destino y evidencia
+// Donaciones (ADR 0029): donante validado (RUES, OFAC, Procuraduría vía Croma), monto, moneda, destino y evidencia
 // obligatoria. Estados anunciada → recibida → conciliada; solo la conciliada suma presupuesto.
 import { Suspense } from "react";
 import { io } from "next/cache";

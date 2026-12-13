@@ -1,8 +1,8 @@
-# ADR-0009: Paneles por actor sobre la misma compuerta (spec PNUD v2)
+# ADR-0029: Paneles por actor sobre la misma compuerta (spec PNUD v2)
 
 **Estado**: Aceptada (demo)
 **Fecha**: 2026-12-12
-**Relacionadas**: [0002](0002-roles-y-login.md) (roles; esta la amplía) · [0003](0003-lectura-publica-y-api-para-agentes.md) (lectura pública) · [0004](0004-pildoras-de-video-para-la-ciudadania.md) (píldoras de 8 s; esta agrega el guion de 45 s) · [0007](0007-ataques-a-la-compuerta.md) · [PARAMETROS.md](../PARAMETROS.md) §17, §20
+**Relacionadas**: [0002](0002-roles-y-login.md) (roles; esta la amplía) · [0003](0003-lectura-publica-y-api-para-agentes.md) (lectura pública) · [0004](0004-pildoras-de-video-para-la-ciudadania.md) (píldoras de 8 s; esta agrega el guion de 45 s) · [0007](0007-ataques-a-la-compuerta.md) · [PARAMETROS.md](../PARAMETROS.md) §17, §25
 
 ## Contexto
 
@@ -36,7 +36,7 @@ El repo ya resuelve el núcleo con una sola compuerta (`evaluar()`), un libro ap
 
 **6. Croma con respaldo simulado, siempre rotulado.** Las consultas nuevas (DIAN CUFE, antecedentes, OFAC, `secop/bidders-search`) usan la misma caché y tope de créditos (`consultar()`). Si no hay credencial o la fuente no responde y `CROMA_MOCK=1`, responde `lib/croma/mock.ts` con `fuente_simulada = 1`, y la UI lo dice. Sin `CROMA_MOCK` falla cerrado, como la validación de proveedores existente.
 
-**7. Compra similar (Caso 2) alerta y no bloquea.** Puntaje 0–100 = UNSPSC + similitud del objeto + ítems, con pesos de §20. Sin modelo de embeddings en la demo, el objeto se compara con coseno de trigramas de caracteres, y con el embedding de `catalogo_items` cuando hay uno. Las dos son deterministas y explicables.
+**7. Compra similar (Caso 2) alerta y no bloquea.** Puntaje 0–100 = UNSPSC + similitud del objeto + ítems, con pesos de §25. Sin modelo de embeddings en la demo, el objeto se compara con coseno de trigramas de caracteres, y con el embedding de `catalogo_items` cuando hay uno. Las dos son deterministas y explicables.
 
 **8. Huella diaria.** El hash encadenado se calcula sobre el libro ordenado `(ts, id)`. La huella del día es el último hash del día y se publica en `/transparencia`. Con ella se detecta cualquier reescritura posterior.
 

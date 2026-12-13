@@ -1,5 +1,5 @@
 "use server";
-// Registro público de un proveedor (ADR 0009). No otorga ningún rol: crea la ficha PENDIENTE, guarda el SHA-256 de RUT y
+// Registro público de un proveedor (ADR 0029). No otorga ningún rol: crea la ficha PENDIENTE, guarda el SHA-256 de RUT y
 // Cámara de Comercio y consulta antecedentes. Validar (score S1–S8) y habilitar el usuario lo hacen validadores.
 import { headers } from "next/headers";
 import { q } from "@/lib/ch.ts";

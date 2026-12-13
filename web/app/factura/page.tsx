@@ -1,3 +1,4 @@
+import { metadatosPagina } from "@/lib/seo";
 import { Suspense } from "react";
 import Link from "next/link";
 import { io } from "next/cache";
@@ -8,6 +9,10 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { usuarioActual, usuariosDemo } from "@/lib/sesion.ts";
 import { ACCION_ROL, rolesEn, type Rol } from "@/lib/permisos.ts";
 import { Ciclo, Retenciones, type FacturaOpcion } from "./formularios";
+import { PrepararPqr } from "../pqr/formularios";
+import { estadoPorOrigen } from "@/lib/pqr/almacen.ts";
+
+export const metadata = metadatosPagina("/factura");
 
 type SP = Record<string, string | string[] | undefined>;
 const cop = (n: number | string) => "$" + Math.round(Number(n)).toLocaleString("es-CO");
@@ -31,7 +36,7 @@ async function Facturas({ searchParams }: { searchParams: Promise<SP> }) {
   const sp = await searchParams;
   const e = (Array.isArray(sp.e) ? sp.e[0] : sp.e) || "sismo-demo";
   await io(); // sesión y libro se leen en cada petición
-  const [usuario, usuarios, asignaciones, items, facturas, lineas, retenciones, rechazos] = await Promise.all([
+  const [usuario, usuarios, asignaciones, items, facturas, lineas, retenciones, rechazos, pqrs] = await Promise.all([
     usuarioActual(), usuariosDemo(),
     // Saldo por facturar de cada asignación = asignado − liberado − facturado (invariante 2).
     q<{ id: string; rubro: string; nit: string; razon: string; saldo: string }>(
@@ -59,6 +64,7 @@ async function Facturas({ searchParams }: { searchParams: Promise<SP> }) {
       `SELECT toString(ts) AS ts, regla, toString(tipo_intentado) AS intentado, factura_id, monto, motivo, usuario FROM eventos_libro
        WHERE emergencia_id = {e:String} AND tipo = 'RECHAZO' AND tipo_intentado IN ('FACTURA', 'RECIBIDO', 'PAGO', 'RESOLVER_ALERTA')
        ORDER BY ts DESC, id DESC LIMIT 12`, { e }),
+    estadoPorOrigen(e), // alertas que ya tienen PQR viva (ADR 0012)
   ]);
   // Solo para mostrar el botón deshabilitado con su motivo; la protección es exigir() en cada server action.
   const mis = usuario ? rolesEn(usuario.roles, e) : [];
@@ -125,6 +131,10 @@ async function Facturas({ searchParams }: { searchParams: Promise<SP> }) {
                       {(alertasDe[f.id] ?? []).map((a, i) => (
                         <p key={i} className={a.nivel === "BLOQUEA" ? "text-destructive" : ""}>
                           <span className="font-mono text-xs">{a.regla} · {a.nivel}</span> {a.detalle}
+                          {a.nivel === "BLOQUEA" && (
+                            <span className="mt-1 block"><PrepararPqr e={e} origen="ALERTA" origen_id={a.id} existente={pqrs.get(a.id)}
+                              falta={!usuario ? "Ingresá para preparar PQR" : !mis.length ? `sin rol en ${e}` : null} /></span>
+                          )}
                         </p>
                       ))}
                     </TableCell>

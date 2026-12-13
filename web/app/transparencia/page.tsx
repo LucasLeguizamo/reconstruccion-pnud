@@ -15,8 +15,8 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { Encabezado, Kpi, Seccion, Sello, Tarjeta } from "@/components/panel";
 import { Refresco } from "./refresco";
 
-const REFRESCO_S = 15; // PARAMETROS §20 «Configuración de la app»: tablero_refresco_s
-const PLAZO_RESPUESTA_H = 48; // PARAMETROS §20: derecho_respuesta_plazo_horas
+const REFRESCO_S = 15; // PARAMETROS §25 «Configuración de la app»: tablero_refresco_s
+const PLAZO_RESPUESTA_H = 48; // PARAMETROS §25: derecho_respuesta_plazo_horas
 
 export default function Page({ searchParams }: { searchParams: Promise<SP> }) {
   return (

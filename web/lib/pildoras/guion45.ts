@@ -1,4 +1,4 @@
-// Guion de píldora vertical de 45 s (spec v2, ADR 0009; formato en PARAMETROS §20 «Configuración de la app»).
+// Guion de píldora vertical de 45 s (spec v2, ADR 0029; formato en PARAMETROS §25 «Configuración de la app»).
 // Determinista: las cifras salen del hecho (libro o hallazgo confirmado) con su fuente, nunca de un modelo. Un texto
 // redactado por IA puede reemplazar gancho y contexto, pero pasa por revisarEditorial() y por revisión humana.
 // Estructura: gancho → contexto → qué detectó → respuesta (derecho de respuesta) → estado y llamado a la acción.
@@ -14,7 +14,7 @@ export type Hecho = {
 export type Segmento = { desde_s: number; hasta_s: number; nombre: string; texto: string; cifras: Cifra[] };
 export type Config = { duracion_s: number; cortes_s: [number, number, number, number] };
 
-export const CONFIG_45: Config = { duracion_s: 45, cortes_s: [3, 15, 30, 38] }; // copia de PARAMETROS §20
+export const CONFIG_45: Config = { duracion_s: 45, cortes_s: [3, 15, 30, 38] }; // copia de PARAMETROS §25
 
 // Lenguaje de hechos y presunción de inocencia: nada de calificativos penales ni menciones políticas.
 const PROHIBIDAS = [/corrupt/i, /ladr[oó]n/i, /\brob(o|a|aron|ó)\b/i, /delincuen/i, /criminal/i, /estaf/i, /culpable/i,

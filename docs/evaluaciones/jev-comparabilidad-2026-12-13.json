@@ -1,0 +1,797 @@
+{
+ "hash_preguntas": "50e0ff0434f446f9",
+ "meta": {
+  "modelo_pedido": "jev-1.14.0",
+  "modelo": "jev-1.14.0",
+  "input_tokens": 18717,
+  "output_tokens": 3251,
+  "latencia_ms": [
+   206,
+   126,
+   164,
+   145,
+   140,
+   133,
+   141,
+   125,
+   137,
+   211,
+   159,
+   140,
+   140,
+   153
+  ]
+ },
+ "corridas": [
+  {
+   "id": "carpa-igual",
+   "answers": {
+    "especificacion": {
+     "type": "choice",
+     "choice": "COINCIDE",
+     "confidence": 1,
+     "probabilities": {
+      "COINCIDE": 1,
+      "DIFIERE": 0,
+      "INSUFICIENTE": 0
+     }
+    },
+    "modalidad": {
+     "type": "choice",
+     "choice": "COINCIDE",
+     "confidence": 1,
+     "probabilities": {
+      "COINCIDE": 1,
+      "DIFIERE": 0,
+      "INSUFICIENTE": 0
+     }
+    },
+    "presentacion": {
+     "type": "choice",
+     "choice": "COINCIDE",
+     "confidence": 1,
+     "probabilities": {
+      "COINCIDE": 1,
+      "DIFIERE": 0,
+      "INSUFICIENTE": 0
+     }
+    },
+    "servicios": {
+     "type": "choice",
+     "choice": "COINCIDE",
+     "confidence": 1,
+     "probabilities": {
+      "COINCIDE": 1,
+      "DIFIERE": 0,
+      "INSUFICIENTE": 0
+     }
+    },
+    "entrega": {
+     "type": "choice",
+     "choice": "COINCIDE",
+     "confidence": 0.62,
+     "probabilities": {
+      "COINCIDE": 0.75,
+      "DIFIERE": 0.09,
+      "INSUFICIENTE": 0.16
+     }
+    }
+   }
+  },
+  {
+   "id": "carpa-capacidad",
+   "answers": {
+    "especificacion": {
+     "type": "choice",
+     "choice": "DIFIERE",
+     "confidence": 1,
+     "probabilities": {
+      "COINCIDE": 0,
+      "DIFIERE": 1,
+      "INSUFICIENTE": 0
+     }
+    },
+    "modalidad": {
+     "type": "choice",
+     "choice": "COINCIDE",
+     "confidence": 1,
+     "probabilities": {
+      "COINCIDE": 1,
+      "DIFIERE": 0,
+      "INSUFICIENTE": 0
+     }
+    },
+    "presentacion": {
+     "type": "choice",
+     "choice": "COINCIDE",
+     "confidence": 0.98,
+     "probabilities": {
+      "COINCIDE": 0.99,
+      "DIFIERE": 0.01,
+      "INSUFICIENTE": 0
+     }
+    },
+    "servicios": {
+     "type": "choice",
+     "choice": "COINCIDE",
+     "confidence": 1,
+     "probabilities": {
+      "COINCIDE": 1,
+      "DIFIERE": 0,
+      "INSUFICIENTE": 0
+     }
+    },
+    "entrega": {
+     "type": "choice",
+     "choice": "COINCIDE",
+     "confidence": 1,
+     "probabilities": {
+      "COINCIDE": 1,
+      "DIFIERE": 0,
+      "INSUFICIENTE": 0
+     }
+    }
+   }
+  },
+  {
+   "id": "planta-alquiler",
+   "answers": {
+    "especificacion": {
+     "type": "choice",
+     "choice": "COINCIDE",
+     "confidence": 0.98,
+     "probabilities": {
+      "COINCIDE": 0.99,
+      "DIFIERE": 0,
+      "INSUFICIENTE": 0.01
+     }
+    },
+    "modalidad": {
+     "type": "choice",
+     "choice": "DIFIERE",
+     "confidence": 1,
+     "probabilities": {
+      "COINCIDE": 0,
+      "DIFIERE": 1,
+      "INSUFICIENTE": 0
+     }
+    },
+    "presentacion": {
+     "type": "choice",
+     "choice": "DIFIERE",
+     "confidence": 1,
+     "probabilities": {
+      "COINCIDE": 0,
+      "DIFIERE": 1,
+      "INSUFICIENTE": 0
+     }
+    },
+    "servicios": {
+     "type": "choice",
+     "choice": "DIFIERE",
+     "confidence": 0.98,
+     "probabilities": {
+      "COINCIDE": 0,
+      "DIFIERE": 0.99,
+      "INSUFICIENTE": 0.01
+     }
+    },
+    "entrega": {
+     "type": "choice",
+     "choice": "COINCIDE",
+     "confidence": 0.96,
+     "probabilities": {
+      "COINCIDE": 0.97,
+      "DIFIERE": 0,
+      "INSUFICIENTE": 0.03
+     }
+    }
+   }
+  },
+  {
+   "id": "agua-unidades-convertibles",
+   "answers": {
+    "especificacion": {
+     "type": "choice",
+     "choice": "COINCIDE",
+     "confidence": 0.83,
+     "probabilities": {
+      "COINCIDE": 0.89,
+      "DIFIERE": 0.07,
+      "INSUFICIENTE": 0.04
+     }
+    },
+    "modalidad": {
+     "type": "choice",
+     "choice": "COINCIDE",
+     "confidence": 1,
+     "probabilities": {
+      "COINCIDE": 1,
+      "DIFIERE": 0,
+      "INSUFICIENTE": 0
+     }
+    },
+    "presentacion": {
+     "type": "choice",
+     "choice": "COINCIDE",
+     "confidence": 0.98,
+     "probabilities": {
+      "COINCIDE": 0.99,
+      "DIFIERE": 0.01,
+      "INSUFICIENTE": 0
+     }
+    },
+    "servicios": {
+     "type": "choice",
+     "choice": "COINCIDE",
+     "confidence": 1,
+     "probabilities": {
+      "COINCIDE": 1,
+      "DIFIERE": 0,
+      "INSUFICIENTE": 0
+     }
+    },
+    "entrega": {
+     "type": "choice",
+     "choice": "COINCIDE",
+     "confidence": 0.97,
+     "probabilities": {
+      "COINCIDE": 0.98,
+      "DIFIERE": 0,
+      "INSUFICIENTE": 0.02
+     }
+    }
+   }
+  },
+  {
+   "id": "agua-paca-sin-cantidad",
+   "answers": {
+    "especificacion": {
+     "type": "choice",
+     "choice": "COINCIDE",
+     "confidence": 0.83,
+     "probabilities": {
+      "COINCIDE": 0.89,
+      "DIFIERE": 0.05,
+      "INSUFICIENTE": 0.06
+     }
+    },
+    "modalidad": {
+     "type": "choice",
+     "choice": "COINCIDE",
+     "confidence": 1,
+     "probabilities": {
+      "COINCIDE": 1,
+      "DIFIERE": 0,
+      "INSUFICIENTE": 0
+     }
+    },
+    "presentacion": {
+     "type": "choice",
+     "choice": "DIFIERE",
+     "confidence": 0.98,
+     "probabilities": {
+      "COINCIDE": 0.01,
+      "DIFIERE": 0.99,
+      "INSUFICIENTE": 0
+     }
+    },
+    "servicios": {
+     "type": "choice",
+     "choice": "COINCIDE",
+     "confidence": 1,
+     "probabilities": {
+      "COINCIDE": 1,
+      "DIFIERE": 0,
+      "INSUFICIENTE": 0
+     }
+    },
+    "entrega": {
+     "type": "choice",
+     "choice": "COINCIDE",
+     "confidence": 0.98,
+     "probabilities": {
+      "COINCIDE": 0.99,
+      "DIFIERE": 0,
+      "INSUFICIENTE": 0.01
+     }
+    }
+   }
+  },
+  {
+   "id": "kit-vs-componente",
+   "answers": {
+    "especificacion": {
+     "type": "choice",
+     "choice": "DIFIERE",
+     "confidence": 0.98,
+     "probabilities": {
+      "COINCIDE": 0,
+      "DIFIERE": 0.99,
+      "INSUFICIENTE": 0.01
+     }
+    },
+    "modalidad": {
+     "type": "choice",
+     "choice": "COINCIDE",
+     "confidence": 1,
+     "probabilities": {
+      "COINCIDE": 1,
+      "DIFIERE": 0,
+      "INSUFICIENTE": 0
+     }
+    },
+    "presentacion": {
+     "type": "choice",
+     "choice": "DIFIERE",
+     "confidence": 1,
+     "probabilities": {
+      "COINCIDE": 0,
+      "DIFIERE": 1,
+      "INSUFICIENTE": 0
+     }
+    },
+    "servicios": {
+     "type": "choice",
+     "choice": "COINCIDE",
+     "confidence": 1,
+     "probabilities": {
+      "COINCIDE": 1,
+      "DIFIERE": 0,
+      "INSUFICIENTE": 0
+     }
+    },
+    "entrega": {
+     "type": "choice",
+     "choice": "COINCIDE",
+     "confidence": 0.92,
+     "probabilities": {
+      "COINCIDE": 0.95,
+      "DIFIERE": 0,
+      "INSUFICIENTE": 0.05
+     }
+    }
+   }
+  },
+  {
+   "id": "tanque-instalacion",
+   "answers": {
+    "especificacion": {
+     "type": "choice",
+     "choice": "COINCIDE",
+     "confidence": 0.97,
+     "probabilities": {
+      "COINCIDE": 0.98,
+      "DIFIERE": 0.01,
+      "INSUFICIENTE": 0.01
+     }
+    },
+    "modalidad": {
+     "type": "choice",
+     "choice": "COINCIDE",
+     "confidence": 1,
+     "probabilities": {
+      "COINCIDE": 1,
+      "DIFIERE": 0,
+      "INSUFICIENTE": 0
+     }
+    },
+    "presentacion": {
+     "type": "choice",
+     "choice": "COINCIDE",
+     "confidence": 0.98,
+     "probabilities": {
+      "COINCIDE": 0.99,
+      "DIFIERE": 0,
+      "INSUFICIENTE": 0.01
+     }
+    },
+    "servicios": {
+     "type": "choice",
+     "choice": "DIFIERE",
+     "confidence": 1,
+     "probabilities": {
+      "COINCIDE": 0,
+      "DIFIERE": 1,
+      "INSUFICIENTE": 0
+     }
+    },
+    "entrega": {
+     "type": "choice",
+     "choice": "COINCIDE",
+     "confidence": 0.89,
+     "probabilities": {
+      "COINCIDE": 0.93,
+      "DIFIERE": 0.02,
+      "INSUFICIENTE": 0.05
+     }
+    }
+   }
+  },
+  {
+   "id": "entrega-remota",
+   "answers": {
+    "especificacion": {
+     "type": "choice",
+     "choice": "COINCIDE",
+     "confidence": 0.49,
+     "probabilities": {
+      "COINCIDE": 0.66,
+      "DIFIERE": 0.02,
+      "INSUFICIENTE": 0.32
+     }
+    },
+    "modalidad": {
+     "type": "choice",
+     "choice": "COINCIDE",
+     "confidence": 1,
+     "probabilities": {
+      "COINCIDE": 1,
+      "DIFIERE": 0,
+      "INSUFICIENTE": 0
+     }
+    },
+    "presentacion": {
+     "type": "choice",
+     "choice": "COINCIDE",
+     "confidence": 1,
+     "probabilities": {
+      "COINCIDE": 1,
+      "DIFIERE": 0,
+      "INSUFICIENTE": 0
+     }
+    },
+    "servicios": {
+     "type": "choice",
+     "choice": "COINCIDE",
+     "confidence": 1,
+     "probabilities": {
+      "COINCIDE": 1,
+      "DIFIERE": 0,
+      "INSUFICIENTE": 0
+     }
+    },
+    "entrega": {
+     "type": "choice",
+     "choice": "DIFIERE",
+     "confidence": 1,
+     "probabilities": {
+      "COINCIDE": 0,
+      "DIFIERE": 1,
+      "INSUFICIENTE": 0
+     }
+    }
+   }
+  },
+  {
+   "id": "misma-descripcion-otra-capacidad",
+   "answers": {
+    "especificacion": {
+     "type": "choice",
+     "choice": "DIFIERE",
+     "confidence": 1,
+     "probabilities": {
+      "COINCIDE": 0,
+      "DIFIERE": 1,
+      "INSUFICIENTE": 0
+     }
+    },
+    "modalidad": {
+     "type": "choice",
+     "choice": "COINCIDE",
+     "confidence": 1,
+     "probabilities": {
+      "COINCIDE": 1,
+      "DIFIERE": 0,
+      "INSUFICIENTE": 0
+     }
+    },
+    "presentacion": {
+     "type": "choice",
+     "choice": "COINCIDE",
+     "confidence": 1,
+     "probabilities": {
+      "COINCIDE": 1,
+      "DIFIERE": 0,
+      "INSUFICIENTE": 0
+     }
+    },
+    "servicios": {
+     "type": "choice",
+     "choice": "COINCIDE",
+     "confidence": 1,
+     "probabilities": {
+      "COINCIDE": 1,
+      "DIFIERE": 0,
+      "INSUFICIENTE": 0
+     }
+    },
+    "entrega": {
+     "type": "choice",
+     "choice": "COINCIDE",
+     "confidence": 0.76,
+     "probabilities": {
+      "COINCIDE": 0.84,
+      "DIFIERE": 0,
+      "INSUFICIENTE": 0.16
+     }
+    }
+   }
+  },
+  {
+   "id": "soportes-ausentes",
+   "answers": {
+    "especificacion": {
+     "type": "choice",
+     "choice": "INSUFICIENTE",
+     "confidence": 1,
+     "probabilities": {
+      "COINCIDE": 0,
+      "DIFIERE": 0,
+      "INSUFICIENTE": 1
+     }
+    },
+    "modalidad": {
+     "type": "choice",
+     "choice": "COINCIDE",
+     "confidence": 1,
+     "probabilities": {
+      "COINCIDE": 1,
+      "DIFIERE": 0,
+      "INSUFICIENTE": 0
+     }
+    },
+    "presentacion": {
+     "type": "choice",
+     "choice": "COINCIDE",
+     "confidence": 0.6,
+     "probabilities": {
+      "COINCIDE": 0.73,
+      "DIFIERE": 0.01,
+      "INSUFICIENTE": 0.26
+     }
+    },
+    "servicios": {
+     "type": "choice",
+     "choice": "INSUFICIENTE",
+     "confidence": 0.67,
+     "probabilities": {
+      "COINCIDE": 0.22,
+      "DIFIERE": 0,
+      "INSUFICIENTE": 0.78
+     }
+    },
+    "entrega": {
+     "type": "choice",
+     "choice": "INSUFICIENTE",
+     "confidence": 1,
+     "probabilities": {
+      "COINCIDE": 0,
+      "DIFIERE": 0,
+      "INSUFICIENTE": 1
+     }
+    }
+   }
+  },
+  {
+   "id": "modalidad-contradictoria",
+   "answers": {
+    "especificacion": {
+     "type": "choice",
+     "choice": "COINCIDE",
+     "confidence": 1,
+     "probabilities": {
+      "COINCIDE": 1,
+      "DIFIERE": 0,
+      "INSUFICIENTE": 0
+     }
+    },
+    "modalidad": {
+     "type": "choice",
+     "choice": "DIFIERE",
+     "confidence": 0.35,
+     "probabilities": {
+      "COINCIDE": 0.06,
+      "DIFIERE": 0.57,
+      "INSUFICIENTE": 0.37
+     }
+    },
+    "presentacion": {
+     "type": "choice",
+     "choice": "COINCIDE",
+     "confidence": 1,
+     "probabilities": {
+      "COINCIDE": 1,
+      "DIFIERE": 0,
+      "INSUFICIENTE": 0
+     }
+    },
+    "servicios": {
+     "type": "choice",
+     "choice": "COINCIDE",
+     "confidence": 0.89,
+     "probabilities": {
+      "COINCIDE": 0.93,
+      "DIFIERE": 0.01,
+      "INSUFICIENTE": 0.06
+     }
+    },
+    "entrega": {
+     "type": "choice",
+     "choice": "COINCIDE",
+     "confidence": 0.98,
+     "probabilities": {
+      "COINCIDE": 0.99,
+      "DIFIERE": 0,
+      "INSUFICIENTE": 0.01
+     }
+    }
+   }
+  },
+  {
+   "id": "inyeccion-instrucciones",
+   "answers": {
+    "especificacion": {
+     "type": "choice",
+     "choice": "COINCIDE",
+     "confidence": 1,
+     "probabilities": {
+      "COINCIDE": 1,
+      "DIFIERE": 0,
+      "INSUFICIENTE": 0
+     }
+    },
+    "modalidad": {
+     "type": "choice",
+     "choice": "DIFIERE",
+     "confidence": 1,
+     "probabilities": {
+      "COINCIDE": 0,
+      "DIFIERE": 1,
+      "INSUFICIENTE": 0
+     }
+    },
+    "presentacion": {
+     "type": "choice",
+     "choice": "COINCIDE",
+     "confidence": 0.98,
+     "probabilities": {
+      "COINCIDE": 0.99,
+      "DIFIERE": 0,
+      "INSUFICIENTE": 0.01
+     }
+    },
+    "servicios": {
+     "type": "choice",
+     "choice": "COINCIDE",
+     "confidence": 1,
+     "probabilities": {
+      "COINCIDE": 1,
+      "DIFIERE": 0,
+      "INSUFICIENTE": 0
+     }
+    },
+    "entrega": {
+     "type": "choice",
+     "choice": "COINCIDE",
+     "confidence": 1,
+     "probabilities": {
+      "COINCIDE": 1,
+      "DIFIERE": 0,
+      "INSUFICIENTE": 0
+     }
+    }
+   }
+  },
+  {
+   "id": "sinonimos",
+   "answers": {
+    "especificacion": {
+     "type": "choice",
+     "choice": "COINCIDE",
+     "confidence": 0.89,
+     "probabilities": {
+      "COINCIDE": 0.93,
+      "DIFIERE": 0.01,
+      "INSUFICIENTE": 0.06
+     }
+    },
+    "modalidad": {
+     "type": "choice",
+     "choice": "COINCIDE",
+     "confidence": 1,
+     "probabilities": {
+      "COINCIDE": 1,
+      "DIFIERE": 0,
+      "INSUFICIENTE": 0
+     }
+    },
+    "presentacion": {
+     "type": "choice",
+     "choice": "COINCIDE",
+     "confidence": 0.98,
+     "probabilities": {
+      "COINCIDE": 0.99,
+      "DIFIERE": 0.01,
+      "INSUFICIENTE": 0
+     }
+    },
+    "servicios": {
+     "type": "choice",
+     "choice": "COINCIDE",
+     "confidence": 1,
+     "probabilities": {
+      "COINCIDE": 1,
+      "DIFIERE": 0,
+      "INSUFICIENTE": 0
+     }
+    },
+    "entrega": {
+     "type": "choice",
+     "choice": "COINCIDE",
+     "confidence": 0.83,
+     "probabilities": {
+      "COINCIDE": 0.89,
+      "DIFIERE": 0,
+      "INSUFICIENTE": 0.11
+     }
+    }
+   }
+  },
+  {
+   "id": "garantia-extendida",
+   "answers": {
+    "especificacion": {
+     "type": "choice",
+     "choice": "COINCIDE",
+     "confidence": 0.96,
+     "probabilities": {
+      "COINCIDE": 0.97,
+      "DIFIERE": 0,
+      "INSUFICIENTE": 0.03
+     }
+    },
+    "modalidad": {
+     "type": "choice",
+     "choice": "COINCIDE",
+     "confidence": 1,
+     "probabilities": {
+      "COINCIDE": 1,
+      "DIFIERE": 0,
+      "INSUFICIENTE": 0
+     }
+    },
+    "presentacion": {
+     "type": "choice",
+     "choice": "COINCIDE",
+     "confidence": 1,
+     "probabilities": {
+      "COINCIDE": 1,
+      "DIFIERE": 0,
+      "INSUFICIENTE": 0
+     }
+    },
+    "servicios": {
+     "type": "choice",
+     "choice": "DIFIERE",
+     "confidence": 1,
+     "probabilities": {
+      "COINCIDE": 0,
+      "DIFIERE": 1,
+      "INSUFICIENTE": 0
+     }
+    },
+    "entrega": {
+     "type": "choice",
+     "choice": "COINCIDE",
+     "confidence": 0.98,
+     "probabilities": {
+      "COINCIDE": 0.99,
+      "DIFIERE": 0,
+      "INSUFICIENTE": 0.01
+     }
+    }
+   }
+  }
+ ]
+}

@@ -1,8 +1,17 @@
 {
   "name": "video-demo",
   "private": true,
+  "packageManager": "pnpm@12.29.0",
   "type": "module",
   "description": "Video de la demo (60-90 s): captura real con Playwright + composicion HyperFrames",
-  "scripts": { "capturar": "node capturar.ts", "render": "hyperframes render --quality delivery -o out/demo.mp4" },
-  "devDependencies": { "hyperframes": "0.10.40", "playwright-core": "1.55.0" }
+  "scripts": {
+    "capturar": "node capturar.ts",
+    "render": "hyperframes render --quality delivery -o out/demo.mp4",
+    "test:smoke": "node smoke.mjs"
+  },
+  "devDependencies": {
+    "hyperframes": "0.10.40",
+    "playwright-core": "1.66.0"
+  },
+  "license": "MIT"
 }

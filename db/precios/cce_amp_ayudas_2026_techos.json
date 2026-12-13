@@ -1,0 +1,980 @@
+{
+ "acuerdo": "CCE_AMP_2026",
+ "fuente": "Colombia Compra Eficiente, Acuerdo Marco de Precios para la adquisicion de Ayudas Humanitarias, catalogo con la actualizacion de precios 2026",
+ "url": "https://www.colombiacompra.gov.co/wp-content/uploads/2022/03/007.-Catalogo-AMP-Ayudas-Humanitarias-ACTUALIZACION-DE-PRECIOS-2026.xlsx",
+ "metodo": "Por region y producto: minimo, mediana y maximo de los precios 2026 SIN IVA de los proveedores del catalogo (columna «(PRECIOS 2026)» de cada proveedor). La region 2 no tiene oferta en 2026.",
+ "techos": [
+  {
+   "region": "Región 1",
+   "producto": "Aceite Vegetal",
+   "presentacion": "1000 Centímetros Cúbicos",
+   "n_prov": 2,
+   "min": 23297,
+   "mediana": 24280,
+   "max": 25263
+  },
+  {
+   "region": "Región 1",
+   "producto": "Arroz",
+   "presentacion": "500 Gramos",
+   "n_prov": 2,
+   "min": 3226,
+   "mediana": 3634,
+   "max": 4042
+  },
+  {
+   "region": "Región 1",
+   "producto": "Azúcar",
+   "presentacion": "500 Gramos",
+   "n_prov": 2,
+   "min": 3941,
+   "mediana": 4100,
+   "max": 4259
+  },
+  {
+   "region": "Región 1",
+   "producto": "Café",
+   "presentacion": "500 Gramos",
+   "n_prov": 2,
+   "min": 16067,
+   "mediana": 21387,
+   "max": 26706
+  },
+  {
+   "region": "Región 1",
+   "producto": "Chocolate",
+   "presentacion": "500 Gramos",
+   "n_prov": 2,
+   "min": 7388,
+   "mediana": 10479,
+   "max": 13570
+  },
+  {
+   "region": "Región 1",
+   "producto": "Frijol",
+   "presentacion": "500 Gramos",
+   "n_prov": 2,
+   "min": 8976,
+   "mediana": 9179,
+   "max": 9383
+  },
+  {
+   "region": "Región 1",
+   "producto": "Lenteja",
+   "presentacion": "500 Gramos",
+   "n_prov": 2,
+   "min": 6221,
+   "mediana": 6647,
+   "max": 7074
+  },
+  {
+   "region": "Región 1",
+   "producto": "Harina de maíz",
+   "presentacion": "500 Gramos",
+   "n_prov": 2,
+   "min": 4020,
+   "mediana": 4320,
+   "max": 4619
+  },
+  {
+   "region": "Región 1",
+   "producto": "Leche en polvo",
+   "presentacion": "360 Gramos",
+   "n_prov": 2,
+   "min": 19705,
+   "mediana": 20679,
+   "max": 21654
+  },
+  {
+   "region": "Región 1",
+   "producto": "Lomito de atún",
+   "presentacion": "160 Gramos",
+   "n_prov": 2,
+   "min": 10461,
+   "mediana": 11005,
+   "max": 11549
+  },
+  {
+   "region": "Región 1",
+   "producto": "Panela",
+   "presentacion": "250 Gramos",
+   "n_prov": 2,
+   "min": 2598,
+   "mediana": 3086,
+   "max": 3573
+  },
+  {
+   "region": "Región 1",
+   "producto": "Pasta",
+   "presentacion": "500 Gramos",
+   "n_prov": 2,
+   "min": 5745,
+   "mediana": 6121,
+   "max": 6496
+  },
+  {
+   "region": "Región 1",
+   "producto": "Sal",
+   "presentacion": "500 Gramos",
+   "n_prov": 2,
+   "min": 2072,
+   "mediana": 2118,
+   "max": 2165
+  },
+  {
+   "region": "Región 1",
+   "producto": "Harina de Trigo Fortificada",
+   "presentacion": "500 Gramos",
+   "n_prov": 2,
+   "min": 3482,
+   "mediana": 3690,
+   "max": 3898
+  },
+  {
+   "region": "Región 1",
+   "producto": "Cepillo de Dientes en Cerda Suave para Adulto",
+   "presentacion": "1 Unidad",
+   "n_prov": 2,
+   "min": 3228,
+   "mediana": 5800,
+   "max": 8373
+  },
+  {
+   "region": "Región 1",
+   "producto": "Cepillo de Dientes en Cerda Suave para Niño",
+   "presentacion": "1 Unidad",
+   "n_prov": 2,
+   "min": 2373,
+   "mediana": 6600,
+   "max": 10827
+  },
+  {
+   "region": "Región 1",
+   "producto": "Crema de Dientes",
+   "presentacion": "75 Centímetros cúbicos",
+   "n_prov": 2,
+   "min": 8701,
+   "mediana": 10991,
+   "max": 13281
+  },
+  {
+   "region": "Región 1",
+   "producto": "Desodorante en Crema",
+   "presentacion": "50 Gramos",
+   "n_prov": 2,
+   "min": 33924,
+   "mediana": 34166,
+   "max": 34408
+  },
+  {
+   "region": "Región 1",
+   "producto": "Jabón de Baño",
+   "presentacion": "110 Gramos",
+   "n_prov": 2,
+   "min": 4894,
+   "mediana": 4973,
+   "max": 5053
+  },
+  {
+   "region": "Región 1",
+   "producto": "Jabón en Barra para Lavar Ropa",
+   "presentacion": "235 Gramos",
+   "n_prov": 2,
+   "min": 3753,
+   "mediana": 3987,
+   "max": 4220
+  },
+  {
+   "region": "Región 1",
+   "producto": "Peinilla Plástica tamaño grande",
+   "presentacion": "1 Unidad",
+   "n_prov": 2,
+   "min": 3350,
+   "mediana": 5861,
+   "max": 8373
+  },
+  {
+   "region": "Región 1",
+   "producto": "Rollo de Papel Higiénico x 25 metros doble hoja Color Blanco",
+   "presentacion": "1 Unidad",
+   "n_prov": 2,
+   "min": 3320,
+   "mediana": 4186,
+   "max": 5053
+  },
+  {
+   "region": "Región 1",
+   "producto": "Toalla en Hilo de 0.50x0.90 Metros",
+   "presentacion": "1 Unidad",
+   "n_prov": 2,
+   "min": 19107,
+   "mediana": 27960,
+   "max": 36812
+  },
+  {
+   "region": "Región 1",
+   "producto": "Toallas higiénicas medianas",
+   "presentacion": "10 Unidades",
+   "n_prov": 2,
+   "min": 9268,
+   "mediana": 13873,
+   "max": 18478
+  },
+  {
+   "region": "Región 1",
+   "producto": "Pañal desechable",
+   "presentacion": "10 Unidades",
+   "n_prov": 2,
+   "min": 14997,
+   "mediana": 27709,
+   "max": 40421
+  },
+  {
+   "region": "Región 1",
+   "producto": "Caja de empaque",
+   "presentacion": "1 Unidad",
+   "n_prov": 2,
+   "min": 7218,
+   "mediana": 17251,
+   "max": 27284
+  },
+  {
+   "region": "Región 1",
+   "producto": "Mano de obra empaquetar",
+   "presentacion": "1 Unidad",
+   "n_prov": 2,
+   "min": 3609,
+   "mediana": 12631,
+   "max": 21654
+  },
+  {
+   "region": "Región 3",
+   "producto": "Aceite Vegetal",
+   "presentacion": "1000 Centímetros Cúbicos",
+   "n_prov": 2,
+   "min": 10394,
+   "mediana": 18478,
+   "max": 26562
+  },
+  {
+   "region": "Región 3",
+   "producto": "Arroz",
+   "presentacion": "500 Gramos",
+   "n_prov": 2,
+   "min": 2165,
+   "mediana": 3176,
+   "max": 4186
+  },
+  {
+   "region": "Región 3",
+   "producto": "Azúcar",
+   "presentacion": "500 Gramos",
+   "n_prov": 2,
+   "min": 2310,
+   "mediana": 3284,
+   "max": 4259
+  },
+  {
+   "region": "Región 3",
+   "producto": "Café",
+   "presentacion": "500 Gramos",
+   "n_prov": 2,
+   "min": 12559,
+   "mediana": 20210,
+   "max": 27861
+  },
+  {
+   "region": "Región 3",
+   "producto": "Chocolate",
+   "presentacion": "500 Gramos",
+   "n_prov": 2,
+   "min": 6424,
+   "mediana": 10213,
+   "max": 14003
+  },
+  {
+   "region": "Región 3",
+   "producto": "Frijol",
+   "presentacion": "500 Gramos",
+   "n_prov": 2,
+   "min": 5774,
+   "mediana": 7795,
+   "max": 9816
+  },
+  {
+   "region": "Región 3",
+   "producto": "Lenteja",
+   "presentacion": "500 Gramos",
+   "n_prov": 2,
+   "min": 4331,
+   "mediana": 6099,
+   "max": 7868
+  },
+  {
+   "region": "Región 3",
+   "producto": "Harina de maíz",
+   "presentacion": "500 Gramos",
+   "n_prov": 2,
+   "min": 2165,
+   "mediana": 3501,
+   "max": 4836
+  },
+  {
+   "region": "Región 3",
+   "producto": "Leche en polvo",
+   "presentacion": "360 Gramos",
+   "n_prov": 2,
+   "min": 9961,
+   "mediana": 15807,
+   "max": 21654
+  },
+  {
+   "region": "Región 3",
+   "producto": "Lomito de atún",
+   "presentacion": "160 Gramos",
+   "n_prov": 2,
+   "min": 5053,
+   "mediana": 8914,
+   "max": 12776
+  },
+  {
+   "region": "Región 3",
+   "producto": "Panela",
+   "presentacion": "250 Gramos",
+   "n_prov": 2,
+   "min": 2021,
+   "mediana": 2418,
+   "max": 2815
+  },
+  {
+   "region": "Región 3",
+   "producto": "Pasta",
+   "presentacion": "500 Gramos",
+   "n_prov": 2,
+   "min": 2454,
+   "mediana": 4367,
+   "max": 6280
+  },
+  {
+   "region": "Región 3",
+   "producto": "Sal",
+   "presentacion": "500 Gramos",
+   "n_prov": 2,
+   "min": 938,
+   "mediana": 1588,
+   "max": 2238
+  },
+  {
+   "region": "Región 3",
+   "producto": "Harina de Trigo Fortificada",
+   "presentacion": "500 Gramos",
+   "n_prov": 2,
+   "min": 2165,
+   "mediana": 3032,
+   "max": 3898
+  },
+  {
+   "region": "Región 3",
+   "producto": "Cepillo de Dientes en Cerda Suave para Adulto",
+   "presentacion": "1 Unidad",
+   "n_prov": 2,
+   "min": 1732,
+   "mediana": 5053,
+   "max": 8373
+  },
+  {
+   "region": "Región 3",
+   "producto": "Cepillo de Dientes en Cerda Suave para Niño",
+   "presentacion": "1 Unidad",
+   "n_prov": 2,
+   "min": 1732,
+   "mediana": 6280,
+   "max": 10827
+  },
+  {
+   "region": "Región 3",
+   "producto": "Crema de Dientes",
+   "presentacion": "75 Centímetros cúbicos",
+   "n_prov": 2,
+   "min": 3320,
+   "mediana": 8301,
+   "max": 13281
+  },
+  {
+   "region": "Región 3",
+   "producto": "Desodorante en Crema",
+   "presentacion": "50 Gramos",
+   "n_prov": 2,
+   "min": 4619,
+   "mediana": 19272,
+   "max": 33924
+  },
+  {
+   "region": "Región 3",
+   "producto": "Jabón de Baño",
+   "presentacion": "110 Gramos",
+   "n_prov": 2,
+   "min": 1732,
+   "mediana": 3392,
+   "max": 5053
+  },
+  {
+   "region": "Región 3",
+   "producto": "Jabón en Barra para Lavar Ropa",
+   "presentacion": "235 Gramos",
+   "n_prov": 2,
+   "min": 2165,
+   "mediana": 3284,
+   "max": 4403
+  },
+  {
+   "region": "Región 3",
+   "producto": "Peinilla Plástica tamaño grande",
+   "presentacion": "1 Unidad",
+   "n_prov": 2,
+   "min": 722,
+   "mediana": 4547,
+   "max": 8373
+  },
+  {
+   "region": "Región 3",
+   "producto": "Rollo de Papel Higiénico x 25 metros doble hoja Color Blanco",
+   "presentacion": "1 Unidad",
+   "n_prov": 2,
+   "min": 1444,
+   "mediana": 2974,
+   "max": 4504
+  },
+  {
+   "region": "Región 3",
+   "producto": "Toalla en Hilo de 0.50x0.90 Metros",
+   "presentacion": "1 Unidad",
+   "n_prov": 2,
+   "min": 13714,
+   "mediana": 26201,
+   "max": 38688
+  },
+  {
+   "region": "Región 3",
+   "producto": "Toallas higiénicas medianas",
+   "presentacion": "10 Unidades",
+   "n_prov": 2,
+   "min": 3465,
+   "mediana": 9528,
+   "max": 15591
+  },
+  {
+   "region": "Región 3",
+   "producto": "Pañal desechable",
+   "presentacion": "10 Unidades",
+   "n_prov": 2,
+   "min": 9239,
+   "mediana": 26187,
+   "max": 43135
+  },
+  {
+   "region": "Región 3",
+   "producto": "Caja de empaque",
+   "presentacion": "1 Unidad",
+   "n_prov": 2,
+   "min": 3465,
+   "mediana": 6244,
+   "max": 9022
+  },
+  {
+   "region": "Región 3",
+   "producto": "Mano de obra empaquetar",
+   "presentacion": "1 Unidad",
+   "n_prov": 2,
+   "min": 2165,
+   "mediana": 15519,
+   "max": 28872
+  },
+  {
+   "region": "Región 4",
+   "producto": "Aceite Vegetal",
+   "presentacion": "1000 Centímetros Cúbicos",
+   "n_prov": 2,
+   "min": 10394,
+   "mediana": 19200,
+   "max": 28006
+  },
+  {
+   "region": "Región 4",
+   "producto": "Arroz",
+   "presentacion": "500 Gramos",
+   "n_prov": 2,
+   "min": 2165,
+   "mediana": 3176,
+   "max": 4186
+  },
+  {
+   "region": "Región 4",
+   "producto": "Azúcar",
+   "presentacion": "500 Gramos",
+   "n_prov": 2,
+   "min": 2310,
+   "mediana": 3284,
+   "max": 4259
+  },
+  {
+   "region": "Región 4",
+   "producto": "Café",
+   "presentacion": "500 Gramos",
+   "n_prov": 2,
+   "min": 12559,
+   "mediana": 19128,
+   "max": 25696
+  },
+  {
+   "region": "Región 4",
+   "producto": "Chocolate",
+   "presentacion": "500 Gramos",
+   "n_prov": 2,
+   "min": 6424,
+   "mediana": 10358,
+   "max": 14292
+  },
+  {
+   "region": "Región 4",
+   "producto": "Frijol",
+   "presentacion": "500 Gramos",
+   "n_prov": 2,
+   "min": 5774,
+   "mediana": 7795,
+   "max": 9816
+  },
+  {
+   "region": "Región 4",
+   "producto": "Lenteja",
+   "presentacion": "500 Gramos",
+   "n_prov": 2,
+   "min": 4331,
+   "mediana": 5810,
+   "max": 7290
+  },
+  {
+   "region": "Región 4",
+   "producto": "Harina de maíz",
+   "presentacion": "500 Gramos",
+   "n_prov": 2,
+   "min": 2165,
+   "mediana": 3465,
+   "max": 4764
+  },
+  {
+   "region": "Región 4",
+   "producto": "Leche en polvo",
+   "presentacion": "360 Gramos",
+   "n_prov": 2,
+   "min": 9961,
+   "mediana": 16168,
+   "max": 22376
+  },
+  {
+   "region": "Región 4",
+   "producto": "Lomito de atún",
+   "presentacion": "160 Gramos",
+   "n_prov": 2,
+   "min": 5053,
+   "mediana": 8662,
+   "max": 12271
+  },
+  {
+   "region": "Región 4",
+   "producto": "Panela",
+   "presentacion": "250 Gramos",
+   "n_prov": 2,
+   "min": 2021,
+   "mediana": 2454,
+   "max": 2887
+  },
+  {
+   "region": "Región 4",
+   "producto": "Pasta",
+   "presentacion": "500 Gramos",
+   "n_prov": 2,
+   "min": 2454,
+   "mediana": 4677,
+   "max": 6900
+  },
+  {
+   "region": "Región 4",
+   "producto": "Sal",
+   "presentacion": "500 Gramos",
+   "n_prov": 2,
+   "min": 938,
+   "mediana": 1660,
+   "max": 2382
+  },
+  {
+   "region": "Región 4",
+   "producto": "Harina de Trigo Fortificada",
+   "presentacion": "500 Gramos",
+   "n_prov": 2,
+   "min": 2165,
+   "mediana": 3176,
+   "max": 4186
+  },
+  {
+   "region": "Región 4",
+   "producto": "Cepillo de Dientes en Cerda Suave para Adulto",
+   "presentacion": "1 Unidad",
+   "n_prov": 2,
+   "min": 1732,
+   "mediana": 5125,
+   "max": 8517
+  },
+  {
+   "region": "Región 4",
+   "producto": "Cepillo de Dientes en Cerda Suave para Niño",
+   "presentacion": "1 Unidad",
+   "n_prov": 2,
+   "min": 1732,
+   "mediana": 6496,
+   "max": 11260
+  },
+  {
+   "region": "Región 4",
+   "producto": "Crema de Dientes",
+   "presentacion": "75 Centímetros cúbicos",
+   "n_prov": 2,
+   "min": 3320,
+   "mediana": 8589,
+   "max": 13858
+  },
+  {
+   "region": "Región 4",
+   "producto": "Desodorante en Crema",
+   "presentacion": "50 Gramos",
+   "n_prov": 2,
+   "min": 4619,
+   "mediana": 20716,
+   "max": 36812
+  },
+  {
+   "region": "Región 4",
+   "producto": "Jabón de Baño",
+   "presentacion": "110 Gramos",
+   "n_prov": 2,
+   "min": 1732,
+   "mediana": 3681,
+   "max": 5630
+  },
+  {
+   "region": "Región 4",
+   "producto": "Jabón en Barra para Lavar Ropa",
+   "presentacion": "235 Gramos",
+   "n_prov": 2,
+   "min": 2165,
+   "mediana": 3609,
+   "max": 5053
+  },
+  {
+   "region": "Región 4",
+   "producto": "Peinilla Plástica tamaño grande",
+   "presentacion": "1 Unidad",
+   "n_prov": 2,
+   "min": 722,
+   "mediana": 4619,
+   "max": 8517
+  },
+  {
+   "region": "Región 4",
+   "producto": "Rollo de Papel Higiénico x 25 metros doble hoja Color Blanco",
+   "presentacion": "1 Unidad",
+   "n_prov": 2,
+   "min": 1444,
+   "mediana": 3176,
+   "max": 4908
+  },
+  {
+   "region": "Región 4",
+   "producto": "Toalla en Hilo de 0.50x0.90 Metros",
+   "presentacion": "1 Unidad",
+   "n_prov": 2,
+   "min": 13714,
+   "mediana": 26887,
+   "max": 40060
+  },
+  {
+   "region": "Región 4",
+   "producto": "Toallas higiénicas medianas",
+   "presentacion": "10 Unidades",
+   "n_prov": 2,
+   "min": 3465,
+   "mediana": 9600,
+   "max": 15735
+  },
+  {
+   "region": "Región 4",
+   "producto": "Pañal desechable",
+   "presentacion": "10 Unidades",
+   "n_prov": 2,
+   "min": 9239,
+   "mediana": 26454,
+   "max": 43669
+  },
+  {
+   "region": "Región 4",
+   "producto": "Caja de empaque",
+   "presentacion": "1 Unidad",
+   "n_prov": 2,
+   "min": 3465,
+   "mediana": 6785,
+   "max": 10105
+  },
+  {
+   "region": "Región 4",
+   "producto": "Mano de obra empaquetar",
+   "presentacion": "1 Unidad",
+   "n_prov": 2,
+   "min": 2165,
+   "mediana": 14797,
+   "max": 27428
+  },
+  {
+   "region": "Región 5",
+   "producto": "Aceite Vegetal",
+   "presentacion": "1000 Centímetros Cúbicos",
+   "n_prov": 3,
+   "min": 10394,
+   "mediana": 10769,
+   "max": 26995
+  },
+  {
+   "region": "Región 5",
+   "producto": "Arroz",
+   "presentacion": "500 Gramos",
+   "n_prov": 3,
+   "min": 2070,
+   "mediana": 2165,
+   "max": 4042
+  },
+  {
+   "region": "Región 5",
+   "producto": "Azúcar",
+   "presentacion": "500 Gramos",
+   "n_prov": 3,
+   "min": 2310,
+   "mediana": 2466,
+   "max": 3970
+  },
+  {
+   "region": "Región 5",
+   "producto": "Café",
+   "presentacion": "500 Gramos",
+   "n_prov": 3,
+   "min": 10590,
+   "mediana": 12559,
+   "max": 28150
+  },
+  {
+   "region": "Región 5",
+   "producto": "Chocolate",
+   "presentacion": "500 Gramos",
+   "n_prov": 3,
+   "min": 6219,
+   "mediana": 6424,
+   "max": 14393
+  },
+  {
+   "region": "Región 5",
+   "producto": "Frijol",
+   "presentacion": "500 Gramos",
+   "n_prov": 3,
+   "min": 5637,
+   "mediana": 5774,
+   "max": 9672
+  },
+  {
+   "region": "Región 5",
+   "producto": "Lenteja",
+   "presentacion": "500 Gramos",
+   "n_prov": 3,
+   "min": 4331,
+   "mediana": 4604,
+   "max": 7218
+  },
+  {
+   "region": "Región 5",
+   "producto": "Harina de maíz",
+   "presentacion": "500 Gramos",
+   "n_prov": 3,
+   "min": 2165,
+   "mediana": 2305,
+   "max": 3898
+  },
+  {
+   "region": "Región 5",
+   "producto": "Leche en polvo",
+   "presentacion": "360 Gramos",
+   "n_prov": 3,
+   "min": 8558,
+   "mediana": 9961,
+   "max": 21654
+  },
+  {
+   "region": "Región 5",
+   "producto": "Lomito de atún",
+   "presentacion": "160 Gramos",
+   "n_prov": 3,
+   "min": 4430,
+   "mediana": 5053,
+   "max": 12631
+  },
+  {
+   "region": "Región 5",
+   "producto": "Panela",
+   "presentacion": "250 Gramos",
+   "n_prov": 3,
+   "min": 2021,
+   "mediana": 2714,
+   "max": 3524
+  },
+  {
+   "region": "Región 5",
+   "producto": "Pasta",
+   "presentacion": "500 Gramos",
+   "n_prov": 3,
+   "min": 2454,
+   "mediana": 2767,
+   "max": 6713
+  },
+  {
+   "region": "Región 5",
+   "producto": "Sal",
+   "presentacion": "500 Gramos",
+   "n_prov": 3,
+   "min": 938,
+   "mediana": 1321,
+   "max": 2281
+  },
+  {
+   "region": "Región 5",
+   "producto": "Harina de Trigo Fortificada",
+   "presentacion": "500 Gramos",
+   "n_prov": 3,
+   "min": 2134,
+   "mediana": 2165,
+   "max": 3898
+  },
+  {
+   "region": "Región 5",
+   "producto": "Cepillo de Dientes en Cerda Suave para Adulto",
+   "presentacion": "1 Unidad",
+   "n_prov": 3,
+   "min": 886,
+   "mediana": 1732,
+   "max": 8373
+  },
+  {
+   "region": "Región 5",
+   "producto": "Cepillo de Dientes en Cerda Suave para Niño",
+   "presentacion": "1 Unidad",
+   "n_prov": 3,
+   "min": 928,
+   "mediana": 1732,
+   "max": 10827
+  },
+  {
+   "region": "Región 5",
+   "producto": "Crema de Dientes",
+   "presentacion": "75 Centímetros cúbicos",
+   "n_prov": 3,
+   "min": 1640,
+   "mediana": 3320,
+   "max": 13281
+  },
+  {
+   "region": "Región 5",
+   "producto": "Desodorante en Crema",
+   "presentacion": "50 Gramos",
+   "n_prov": 3,
+   "min": 4619,
+   "mediana": 12165,
+   "max": 33924
+  },
+  {
+   "region": "Región 5",
+   "producto": "Jabón de Baño",
+   "presentacion": "110 Gramos",
+   "n_prov": 3,
+   "min": 1732,
+   "mediana": 1771,
+   "max": 5053
+  },
+  {
+   "region": "Región 5",
+   "producto": "Jabón en Barra para Lavar Ropa",
+   "presentacion": "235 Gramos",
+   "n_prov": 3,
+   "min": 1195,
+   "mediana": 2165,
+   "max": 4692
+  },
+  {
+   "region": "Región 5",
+   "producto": "Peinilla Plástica tamaño grande",
+   "presentacion": "1 Unidad",
+   "n_prov": 3,
+   "min": 560,
+   "mediana": 722,
+   "max": 8373
+  },
+  {
+   "region": "Región 5",
+   "producto": "Rollo de Papel Higiénico x 25 metros doble hoja Color Blanco",
+   "presentacion": "1 Unidad",
+   "n_prov": 3,
+   "min": 1295,
+   "mediana": 1444,
+   "max": 4547
+  },
+  {
+   "region": "Región 5",
+   "producto": "Toalla en Hilo de 0.50x0.90 Metros",
+   "presentacion": "1 Unidad",
+   "n_prov": 3,
+   "min": 11207,
+   "mediana": 13714,
+   "max": 36667
+  },
+  {
+   "region": "Región 5",
+   "producto": "Toallas higiénicas medianas",
+   "presentacion": "10 Unidades",
+   "n_prov": 3,
+   "min": 2733,
+   "mediana": 3465,
+   "max": 17323
+  },
+  {
+   "region": "Región 5",
+   "producto": "Pañal desechable",
+   "presentacion": "10 Unidades",
+   "n_prov": 3,
+   "min": 7488,
+   "mediana": 9239,
+   "max": 41792
+  },
+  {
+   "region": "Región 5",
+   "producto": "Caja de empaque",
+   "presentacion": "1 Unidad",
+   "n_prov": 3,
+   "min": 2689,
+   "mediana": 3465,
+   "max": 9383
+  },
+  {
+   "region": "Región 5",
+   "producto": "Mano de obra empaquetar",
+   "presentacion": "1 Unidad",
+   "n_prov": 3,
+   "min": 336,
+   "mediana": 2165,
+   "max": 32481
+  }
+ ]
+}

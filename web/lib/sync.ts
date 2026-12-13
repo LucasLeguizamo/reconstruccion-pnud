@@ -1,4 +1,4 @@
-// Corrida de sincronización con SECOP (PARAMETROS §20, ADR 0009). Solo servidor. Lee contratos observados nuevos de las
+// Corrida de sincronización con SECOP (PARAMETROS §25, ADR 0029). Solo servidor. Lee contratos observados nuevos de las
 // entidades de la emergencia (NIT de sus actores públicos) desde el último corte, los cruza con el libro (conciliar(),
 // pura) y guarda una fila por contrato más la fila CORRIDA. Un contrato no registrado deja al proveedor en revisión con
 // una alerta. Publica además las huellas diarias que falten. Nunca escribe en el libro.

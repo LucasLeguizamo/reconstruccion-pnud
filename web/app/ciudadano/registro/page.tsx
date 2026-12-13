@@ -1,4 +1,4 @@
-// Registro ciudadano (ADR 0009): identidad verificada (simulada en la demo), OTP por SMS, una cuenta por cédula y por
+// Registro ciudadano (ADR 0029): identidad verificada (simulada en la demo), OTP por SMS, una cuenta por cédula y por
 // celular, CAPTCHA y aceptación de la Ley 1581.
 import { Suspense } from "react";
 import Link from "next/link";
@@ -10,7 +10,7 @@ import { Encabezado, Tarjeta, Veredicto, boton, campo, etiqueta } from "@/compon
 import { registrar } from "../acciones";
 import { PasoOtp } from "../otp";
 
-const CAPTCHA_TTL_MIN = 10; // PARAMETROS §20 «Configuración de la app»: captcha_ttl_minutos
+const CAPTCHA_TTL_MIN = 10; // PARAMETROS §25 «Configuración de la app»: captcha_ttl_minutos
 
 export default function Page({ searchParams }: { searchParams: Promise<SP> }) {
   return (

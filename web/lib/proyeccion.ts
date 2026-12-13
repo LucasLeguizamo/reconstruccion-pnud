@@ -1,4 +1,4 @@
-// Proyección de agotamiento del cupo (PARAMETROS §20). Pura y explicable: ritmo = Σ asignado del rubro en los últimos
+// Proyección de agotamiento del cupo (PARAMETROS §25). Pura y explicable: ritmo = Σ asignado del rubro en los últimos
 // `proyeccion_ventana_dias` / días; días para agotar = disponible / ritmo. Es un aviso, nunca un bloqueo.
 
 export type Proyeccion = { rubro: string; ritmo_diario: number; dias_para_agotar: number | null; fecha_agotamiento: string | null; texto: string };

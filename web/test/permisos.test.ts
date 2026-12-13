@@ -1,4 +1,4 @@
-// Tests de permisos puros: separación de funciones, roles por emergencia, cookie firmada y PIN. Correr: npm test.
+// Tests de permisos puros: separación de funciones, roles por emergencia, cookie firmada y PIN. Correr: pnpm test.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { randomBytes, scryptSync } from "node:crypto";

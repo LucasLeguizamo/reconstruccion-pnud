@@ -2,14 +2,31 @@
 // ClickHouse no tiene transacciones: leer disponible e insertar en dos pasos solo es seguro si nadie más asigna en
 // medio, así que todo pasa por una cola por emergencia dentro de este proceso.
 // ponytail: cola en memoria, vale para UN proceso Node (SPEC §5). Con varias instancias hace falta un lock
-// distribuido (ClickHouse Keeper o un Postgres pequeño como dueño del cupo).
+// distribuido (ClickHouse Keeper o un Postgres pequeño como dueño del cupo). ADR 0027: la instancia única se exige
+// (instanciaUnica() falla cerrado en serverless o en un worker de cluster) y deja escrito el camino de subida.
+import cluster from "node:cluster";
 import type { ClickHouseClient } from "@clickhouse/client";
 import { cliente } from "./ch.ts";
-import { evaluar, montoDe, rubroDe, type Actor, type Alerta, type AlertaGuardada, type Asignacion, type Decision, type Estado, type Evento, type Factura, type Linea, type Prm, type Proveedor, type Solicitud } from "./compuerta.ts";
+import { evaluar, montoDe, pideFirma, rangoNivel, rubroDe, NIVELES_AUDITORIA, type Actor, type Alerta, type AlertaGuardada, type Asignacion, type ContratoHistorial, type Decision, type Estado, type Evento, type Factura, type Historial, type Linea, type Prm, type Proveedor, type SenalCapacidad, type SenalHistorial, type Solicitud } from "./compuerta.ts";
+import { RUES, patrimonioDeRues, type Rues } from "./croma/senales.ts";
 
 const colas = new Map<string, Promise<unknown>>();
 
+// Instancia única (ADR 0027): la cola en memoria solo excluye dentro de este proceso. En un entorno que levanta varias
+// instancias por diseño (funciones de Vercel o Lambda, workers de node:cluster o PM2 en modo cluster) dos turnos
+// podrían leer el mismo disponible, así que la compuerta no escribe: falla cerrado con el motivo. Devuelve null si
+// el proceso puede ser el único escritor; la garantía de que haya uno solo es del despliegue (`next start`, una réplica).
+export function instanciaUnica(env: Record<string, string | undefined> = process.env, worker = cluster.isWorker): string | null {
+  if (env.VERCEL) return "la compuerta no escribe desde funciones de Vercel: cada invocación es otra instancia y la cola en memoria no las excluye (ADR 0027)";
+  if (env.AWS_LAMBDA_FUNCTION_NAME) return "la compuerta no escribe desde AWS Lambda: varias instancias, la cola en memoria no las excluye (ADR 0027)";
+  if (worker || env.NODE_APP_INSTANCE !== undefined)
+    return "la compuerta no escribe desde un worker de cluster: un solo proceso Node es el escritor del libro (ADR 0027)";
+  return null;
+}
+
 export function enCola<T>(emergencia: string, fn: () => Promise<T>): Promise<T> {
+  const no = instanciaUnica();
+  if (no) return Promise.reject(new Error(no));
   const previa = colas.get(emergencia) ?? Promise.resolve();
   const turno = previa.then(fn, fn);
   colas.set(emergencia, turno.catch(() => undefined));
@@ -23,7 +40,13 @@ const NUM = ["umbral_alerta", "umbral_critico", "umbral_bloqueo", "aprobaciones_
   "monto_max_temprano", "monto_max_tardio", "dias_inscripcion_temprana", "sobreprecio_alerta", "sobreprecio_bloqueo", "tolerancia_cantidad",
   "adicion_monto_segunda_firma", "aprobaciones_adicion", "dup_tolerancia_total", "dup_ventana_dias", "dup_similitud_items",
   "dup_tolerancia_cantidad", "dup_tolerancia_precio",
-  "fracc_ventana_dias", "aprobaciones_fraccionamiento", "aprobaciones_resolver_alerta"] as const;
+  "fracc_ventana_dias", "aprobaciones_fraccionamiento", "aprobaciones_resolver_alerta",
+  // S9 capacidad (PARAMETROS §5): reusa los umbrales y puntos de A17/A27 (§21), ADR 0014.
+  "aud_capacidad_multiplo", "aud_capacidad_multiplo_grave", "aud_puntos_A17", "aud_puntos_A27"] as const;
+// Claves de texto. gate_historial_nivel_min: S10 historial (PARAMETROS §5, ADR 0026).
+const TXT = ["rubro_reserva", "gate_historial_nivel_min"] as const;
+// Niveles que puede tomar gate_historial_nivel_min: un valor fuera de la lista no se adivina, falla cerrado.
+const NIVEL_GATE = ["MEDIO", "ALTO", "CRITICO"];
 
 async function filas<T>(c: ClickHouseClient, query: string, query_params: Record<string, unknown>) {
   const rs = await c.query({ query, query_params, format: "JSONEachRow", clickhouse_settings: FUERTE });
@@ -79,8 +102,10 @@ export async function leerEstado(c: ClickHouseClient, emergencia_id: string): Pr
   ]);
   if (!emer.length) throw new Error(`emergencia ${emergencia_id} no existe`);
   const pv = Object.fromEntries(prm.map((r) => [r.clave, r]));
-  const falta = [...NUM, "rubro_reserva"].filter((k) => !pv[k]);
+  const falta = [...NUM, ...TXT].filter((k) => !pv[k]);
   if (falta.length) throw new Error(`faltan parámetros: ${falta.join(", ")}`); // falla cerrado, nunca un default aquí
+  if (!NIVEL_GATE.includes(pv.gate_historial_nivel_min.t))
+    throw new Error(`gate_historial_nivel_min = «${pv.gate_historial_nivel_min.t}»: debe ser ${NIVEL_GATE.join(", ")} (PARAMETROS §5)`);
   return {
     emergencia_id,
     declaratoria: emer[0].d,
@@ -102,7 +127,7 @@ export async function leerEstado(c: ClickHouseClient, emergencia_id: string): Pr
       id: x.id, estado: x.estado, compromiso_monto: Number(x.comp), aportado: Number(aportes.find((y) => y.id === x.id)?.ap ?? 0),
     }])),
     aprobadores: aprobadores.map((x) => x.u),
-    prm: { ...Object.fromEntries(NUM.map((k) => [k, pv[k].v])), rubro_reserva: pv.rubro_reserva.t } as Prm,
+    prm: { ...Object.fromEntries(NUM.map((k) => [k, pv[k].v])), ...Object.fromEntries(TXT.map((k) => [k, pv[k].t])) } as Prm,
   };
 }
 
@@ -112,14 +137,61 @@ function base(detalle: string | undefined): Record<string, number> | undefined {
   try { return JSON.parse(detalle).pesos_base; } catch { return undefined; }
 }
 
-async function leerProveedor(c: ClickHouseClient, emergencia_id: string, nit: string): Promise<Proveedor | undefined> {
+// `alAsignar`: además del registro, lo que la compuerta evalúa al asignar: patrimonio (S9) e historial en SECOP (S10).
+async function leerProveedor(c: ClickHouseClient, emergencia_id: string, nit: string, alAsignar = false): Promise<Proveedor | undefined> {
   const r = await filas<Proveedor>(c,
     `SELECT nit, toString(estado) AS estado, toString(fecha_inscripcion) AS fecha_inscripcion
      FROM proveedores FINAL WHERE emergencia_id = {e:String} AND nit = {n:String}`, { e: emergencia_id, n: nit });
-  return r[0];
+  if (!r[0] || !alAsignar) return r[0];
+  const [patrimonio, historial] = await Promise.all([leerPatrimonio(c, nit), leerHistorial(c, nit)]);
+  return { ...r[0], patrimonio, historial };
 }
 
-export type Pedido = Solicitud & { emergencia_id: string; proveedor_nit?: string };
+// Historial para S10 (PARAMETROS §5, ADR 0026): contratos del proveedor en v_score_contrato (última corrida de la
+// auditoría). Cruce por NIT tal cual, sin dígito de verificación o con él (SECOP trae los dos), y por el hash PN- que
+// la ingesta guarda para la persona natural (mismo cálculo que db/ingesta_secop.sh: SHA-256 del documento, 16 hex). La
+// cédula usada como NIT (persona natural efectiva, ADR 0024) cruza por el documento; el texto nunca la muestra.
+// La misma definición está en db/queries/45_gate_historial.sql. Falla cerrado: si la consulta falla, la asignación
+// falla (no se asigna sin mirar el historial).
+export async function leerHistorial(c: ClickHouseClient, nit: string): Promise<Historial> {
+  const [contratos, cortes] = await Promise.all([
+    filas<{ id_contrato: string; nivel: string; score: number; reglas: string[]; periodo: string; pn: number; pn_hash: number; corrida_id: string }>(c,
+      `WITH {n:String} AS n, if(match(n, '^[89][0-9]{9}$'), substring(n, 1, 9), n) AS n9
+       SELECT id_contrato, nivel, toUInt32(score) AS score, reglas, periodo, persona_natural_efectiva AS pn,
+              startsWith(proveedor_id, 'PN-') AS pn_hash, corrida_id
+       FROM v_score_contrato
+       WHERE proveedor_id IN (n, n9, concat('PN-', substring(hex(SHA256(n)), 1, 16)), concat('PN-', substring(hex(SHA256(n9)), 1, 16)))
+          OR (match(proveedor_id, '^[89][0-9]{9}$') AND substring(proveedor_id, 1, 9) = n9)`, { n: nit }),
+    filas<{ clave: string; v: number }>(c,
+      `SELECT clave, toFloat64(valor_num) AS v FROM parametros_vigentes(emergencia_id = 'auditoria', a_fecha = now64(3))
+       WHERE clave IN ('aud_nivel_medio_min', 'aud_nivel_alto_min', 'aud_nivel_critico_min')`, {}),
+  ]);
+  const corte = (k: string) => cortes.find((x) => x.clave === k)?.v;
+  const marcados: ContratoHistorial[] = contratos.filter((x) => rangoNivel(x.nivel) >= rangoNivel("MEDIO"))
+    .map((x) => ({ id_contrato: x.id_contrato, nivel: x.nivel as (typeof NIVELES_AUDITORIA)[number], score: Number(x.score), reglas: x.reglas, periodo: x.periodo }));
+  return {
+    contratos: contratos.length, marcados, corrida_id: contratos[0]?.corrida_id ?? "",
+    persona_natural: contratos.some((x) => Number(x.pn) === 1 || Number(x.pn_hash) === 1),
+    cortes: { MEDIO: corte("aud_nivel_medio_min"), ALTO: corte("aud_nivel_alto_min"), CRITICO: corte("aud_nivel_critico_min") },
+  };
+}
+
+// Patrimonio para S9: la última respuesta 200 de RUES en croma_cache para el NIT (sin dígito de verificación, como lo
+// pide Croma). Sin TTL: el balance es anual y el detalle dice la renovación y el as_of. No llama a Croma: si no hay
+// respuesta guardada, S9 queda «sin dato» (validar el proveedor en /proveedores la trae).
+async function leerPatrimonio(c: ClickHouseClient, nit: string) {
+  const doc = /^[89]\d{9}$/.test(nit) ? nit.slice(0, 9) : nit;
+  const r = await filas<{ response_json: string; as_of: string }>(c,
+    `SELECT response_json, toString(as_of) AS as_of FROM croma_cache
+     WHERE endpoint = {en:String} AND status_code = 200 AND JSONExtractString(request_json, 'document_number') = {d:String}
+     ORDER BY ts DESC LIMIT 1`, { en: RUES, d: doc });
+  if (!r[0]) return null;
+  try { return patrimonioDeRues(JSON.parse(r[0].response_json) as Rues, r[0].as_of); } catch { return null; }
+}
+
+// reenvio_de: id del RECHAZO por falta de firma que este pedido firmado reenvía (lo manda la UI desde el modal).
+// registrar() lo verifica contra el libro antes de escribirlo en el `detalle` del evento: no se confía en el cliente.
+export type Pedido = Solicitud & { emergencia_id: string; proveedor_nit?: string; reenvio_de?: string };
 
 // Precio techo vigente hoy por ítem (PARAMETROS §4 referencia 3). Ítem fuera del catálogo activo: en_catalogo false
 // (la compuerta rechaza la factura, CATALOGO). Sin techo vigente: null (SIN_REFERENCIA, retiene el pago).
@@ -156,7 +228,7 @@ async function alertasDe(c: ClickHouseClient, emergencia_id: string, filtro: str
 // techo, líneas, alertas de la factura y la alerta a resolver.
 async function completar(c: ClickHouseClient, pedido: Pedido, estado: Estado): Promise<Solicitud> {
   const e = pedido.emergencia_id;
-  if (pedido.tipo === "ASIGNACION" && pedido.proveedor_nit) return { ...pedido, proveedor: await leerProveedor(c, e, pedido.proveedor_nit) };
+  if (pedido.tipo === "ASIGNACION" && pedido.proveedor_nit) return { ...pedido, proveedor: await leerProveedor(c, e, pedido.proveedor_nit, true) };
   if (pedido.tipo === "FACTURA") return { ...pedido, lineas: await conTecho(c, pedido.lineas) };
   if (pedido.tipo === "RECIBIDO") return { ...pedido, lineas: await lineasDe(c, e, pedido.factura_id) };
   if (pedido.tipo === "PAGO") {
@@ -204,22 +276,46 @@ async function guardarAlertas(c: ClickHouseClient, emergencia_id: string, id: st
       estado: a.estado ?? "ABIERTA", resuelta_por: a.resuelta_por ?? "", version: Date.now(), ts })) });
 }
 
+// S9 (y lo que venga evaluado al asignar) a proveedor_senales, append-only, con evaluacion_id = id del pedido: queda
+// aunque la asignación se rechace por falta de firma. No es una evaluación del proveedor: 13_integridad_libro la lee
+// aparte (I5) y no la mezcla con el score de validación.
+// S10 va en el mismo INSERT, con fuente SECOP y 0 puntos; su `detalle` no lleva NIT ni nombre (ADR 0024).
+async function guardarSenales(c: ClickHouseClient, emergencia_id: string, id: string, senales: SenalCapacidad[] = [], ts: string, s10?: SenalHistorial) {
+  const values = [
+    ...senales.map((x) => ({ emergencia_id, nit: x.nit, evaluacion_id: id, codigo: x.codigo, disparada: x.disparada ? 1 : 0, puntos: x.puntos,
+      valor: x.valor, umbral: x.umbral_txt, fuente: x.evaluada ? "RUES" : "SIN_DATO", croma_endpoint: x.evaluada ? RUES : "",
+      as_of: x.as_of, fuente_simulada: 0, detalle: x.detalle, ts })),
+    ...(s10 ? [{ emergencia_id, nit: s10.nit, evaluacion_id: id, codigo: s10.codigo, disparada: s10.disparada ? 1 : 0, puntos: 0,
+      valor: s10.valor, umbral: s10.umbral_txt, fuente: s10.evaluada ? "SECOP" : "SIN_DATO", croma_endpoint: "",
+      as_of: null, fuente_simulada: 0, detalle: s10.detalle, ts }] : []),
+  ];
+  if (!values.length) return;
+  await c.insert({ table: "proveedor_senales", format: "JSONEachRow", clickhouse_settings: { insert_deduplication_token: `senales:${id}` }, values });
+}
+
 const ahora = () => new Date().toISOString().replace("T", " ").replace("Z", "");
 
 // Evalúa y registra un pedido. Una sola operación = un solo INSERT (atómico en ClickHouse) con token = id del pedido:
 // un reintento no duplica ni la operación ni el cuadre. Los rechazos también quedan en el libro.
 export function registrar(pedido: Pedido, c: ClickHouseClient = cliente()): Promise<Decision & { repetido?: boolean }> {
   return enCola(pedido.emergencia_id, async () => {
-    const previo = await filas<{ tipo: string; regla: string; motivo: string }>(c,
-      `SELECT toString(tipo) AS tipo, regla, motivo FROM eventos_libro WHERE emergencia_id = {e:String} AND id = {id:String}`,
-      { e: pedido.emergencia_id, id: pedido.id });
+    // Una sola lectura para el id propio (idempotencia) y el RECHAZO que este pedido reenvía firmado, si lo hay.
+    const previos = await filas<{ id: string; tipo: string; regla: string; motivo: string; usuario: string; tipo_intentado: string }>(c,
+      `SELECT id, toString(tipo) AS tipo, regla, motivo, usuario, tipo_intentado FROM eventos_libro
+       WHERE emergencia_id = {e:String} AND id IN ({id:String}, {ref:String})`,
+      { e: pedido.emergencia_id, id: pedido.id, ref: pedido.reenvio_de ?? pedido.id });
+    const previo = previos.filter((x) => x.id === pedido.id);
     if (previo.length) // fuera de la ventana de deduplicación también: se consulta el id antes de reenviar (SCHEMA.md)
       return { aceptado: previo[0].tipo !== "RECHAZO", regla: previo[0].regla, motivo: previo[0].motivo, eventos: [], repetido: true };
+    // La referencia solo se escribe si apunta a un RECHAZO del mismo usuario por la misma operación.
+    const ref = previos.find((x) => x.id === pedido.reenvio_de && x.id !== pedido.id && x.tipo === "RECHAZO"
+      && x.usuario === pedido.usuario && x.tipo_intentado === pedido.tipo);
 
     const ts = ahora();
     await guardarSoporte(c, pedido, ts);
     const estado = await leerEstado(c, pedido.emergencia_id);
     const d = evaluar(estado, await completar(c, pedido, estado));
+    if (ref) d.eventos = d.eventos.map((v) => (v.id === pedido.id ? conReenvio(v, ref) : v));
     await c.insert({
       table: "eventos_libro",
       format: "JSONEachRow",
@@ -227,8 +323,34 @@ export function registrar(pedido: Pedido, c: ClickHouseClient = cliente()): Prom
       clickhouse_settings: { insert_deduplication_token: pedido.id },
     });
     await guardarAlertas(c, pedido.emergencia_id, pedido.id, d.alertas, ts);
+    await guardarSenales(c, pedido.emergencia_id, pedido.id, d.senales, ts, d.historial);
     return d;
   });
+}
+
+// El evento principal de un reenvío firmado lleva en `detalle` el RECHAZO que reenvía (y su regla), sin tocar lo que
+// ya traía: REPROGRAMACION guarda ahí pesos_base y RESOLUCION la alerta. eventos_libro no tiene columna de referencia.
+function conReenvio(v: Evento, ref: { id: string; regla: string }): Evento {
+  let d: Record<string, unknown> = {};
+  if (v.detalle) {
+    try {
+      const x: unknown = JSON.parse(v.detalle);
+      d = x && typeof x === "object" && !Array.isArray(x) ? (x as Record<string, unknown>) : { previo: x };
+    } catch { d = { previo: v.detalle }; }
+  }
+  return { ...v, detalle: JSON.stringify({ ...d, reenvio_de: ref.id, reenvio_regla: ref.regla }) };
+}
+
+// Pedido sin aprobador (regla 5 de AGENTS.md): si la compuerta va a exigir otra firma (FIRMAS, D5, S9, S10), el intento
+// se registra YA como RECHAZO, con la regla, el motivo y los números, sus alertas y, al asignar, las señales S9/S10 en
+// proveedor_senales. Recién entonces la UI abre el modal; si el coordinador cancela, el rechazo ya está en el libro. El
+// reenvío firmado es otro pedido (otro id) con reenvio_de = el id de este. Devuelve null si no hace falta firma: el
+// llamador registra como siempre. simular() evita escribir un RECHAZO por cada pedido normal; la decisión que cuenta
+// es la de registrar(), que vuelve a evaluar dentro de la cola (si el estado cambió en medio, devuelve lo que decidió).
+export async function rechazoPorFirma(pedido: Pedido, c: ClickHouseClient = cliente()): Promise<(Decision & { repetido?: boolean }) | null> {
+  const s = await simular(pedido, c);
+  if (s.aceptado || !pideFirma(s.regla)) return null;
+  return registrar(pedido, c);
 }
 
 // Evalúa sin registrar, fuera de la cola: solo sirve para que la UI sepa si debe pedir la segunda firma antes de

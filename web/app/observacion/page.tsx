@@ -1,5 +1,8 @@
+import { metadatosPagina } from "@/lib/seo";
 import { Suspense } from "react";
 import { q } from "@/lib/ch.ts";
+
+export const metadata = metadatosPagina("/observacion");
 
 // Agentes de control de observación (db/agentes, docs/AGENTES_CONTROL.md). Etiquetas, no umbrales:
 // los números de cada regla salen de `parametros` y vienen en cada alerta (valor / umbral / detalle).
@@ -21,8 +24,11 @@ const cop = (n: number | string) => "$" + Math.round(Number(n)).toLocaleString("
 const SEVERIDAD = `SELECT toFloat64(valor_num) AS v FROM parametros_vigentes(emergencia_id = 'observacion', a_fecha = now64(3)) WHERE clave = 'oc_monto_severidad_alta'`;
 const VISIBLE = `(regla != 'C4' OR {c4todas:UInt8} = 1 OR valor >= (${SEVERIDAD}))`;
 
+// Ley 1581 (ADR 0024): la persona natural efectiva (v_contratos_std) no se nombra ni se puede buscar por nombre.
+const PROVEEDOR = `if(c.id_contrato IN (SELECT id_contrato FROM v_contratos_std WHERE persona_natural_efectiva = 1), 'Persona natural', c.proveedor)`;
+
 const FILTRO = `
-  ({q:String} = '' OR positionCaseInsensitiveUTF8(concat(c.entidad, ' ', c.proveedor, ' ', c.objeto, ' ', c.id_contrato), {q:String}) > 0)
+  ({q:String} = '' OR positionCaseInsensitiveUTF8(concat(c.entidad, ' ', ${PROVEEDOR}, ' ', c.objeto, ' ', c.id_contrato), {q:String}) > 0)
   AND ({depto:String} = '' OR c.departamento = {depto:String})
   AND ({rubro:String} = '' OR c.rubro_sugerido = {rubro:String})`;
 
@@ -150,7 +156,7 @@ async function Alertas({ f }: { f: Fil }) {
     rubro_sugerido: string; valor_contrato: string; url: string; fecha: string;
   }>(
     `SELECT a.regla AS regla, toString(a.valor) AS valor, toString(a.umbral) AS umbral, a.unidad AS unidad, a.detalle AS detalle,
-            c.id_contrato AS id_contrato, c.entidad AS entidad, c.proveedor AS proveedor, c.departamento AS departamento,
+            c.id_contrato AS id_contrato, c.entidad AS entidad, ${PROVEEDOR} AS proveedor, c.departamento AS departamento,
             c.ciudad AS ciudad, c.rubro_sugerido AS rubro_sugerido, c.valor AS valor_contrato, c.url AS url,
             toString(toDate(c.fecha_firma)) AS fecha
      FROM (SELECT * FROM alertas FINAL WHERE emergencia_id = 'observacion' AND estado = 'ABIERTA'
@@ -206,7 +212,7 @@ async function Indice({ f }: { f: Fil }) {
     id_contrato: string; entidad: string; proveedor: string; departamento: string; rubro_sugerido: string;
     objeto: string; valor: string; fecha: string; url: string; reglas: string[];
   }>(
-    `SELECT c.id_contrato AS id_contrato, c.entidad AS entidad, c.proveedor AS proveedor, c.departamento AS departamento,
+    `SELECT c.id_contrato AS id_contrato, c.entidad AS entidad, ${PROVEEDOR} AS proveedor, c.departamento AS departamento,
             c.rubro_sugerido AS rubro_sugerido, c.objeto AS objeto, c.valor AS valor, toString(toDate(c.fecha_firma)) AS fecha,
             c.url AS url, a.reglas AS reglas
      FROM v_contratos AS c

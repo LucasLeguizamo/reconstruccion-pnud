@@ -1,5 +1,5 @@
 "use server";
-// Ciudadanía (ADR 0009 §4–§5, PARAMETROS §20): registro con cédula + celular únicos, CAPTCHA y Ley 1581; OTP por SMS
+// Ciudadanía (ADR 0029 §4–§5, PARAMETROS §25): registro con cédula + celular únicos, CAPTCHA y Ley 1581; OTP por SMS
 // (simulado: la demo muestra el código); reportes con evidencia, EXIF, hora del servidor, geolocalización, radicado y
 // hash encadenado. Nada de esto escribe en el libro.
 import { headers } from "next/headers";
@@ -15,7 +15,7 @@ import { cerrarCiudadano, ciudadanoActual, fallarOtp, iniciarCiudadano, intentos
 import { aCH, alerta, insertar, nuevaVersion, prm, sha256Archivo, texto } from "@/lib/paneles.ts";
 
 function ir(ruta: string, p: Record<string, string>): never { redirect(`${ruta}?${new URLSearchParams(p).toString()}`); }
-const OTP_DIGITOS = 6; // PARAMETROS §20 «Configuración de la app»: otp_digitos
+const OTP_DIGITOS = 6; // PARAMETROS §25 «Configuración de la app»: otp_digitos
 
 async function limite(ruta: string) {
   const h = await headers();

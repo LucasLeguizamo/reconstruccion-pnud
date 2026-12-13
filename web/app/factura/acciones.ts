@@ -6,10 +6,10 @@ import { refresh } from "next/cache";
 import { registrar, type Pedido } from "@/lib/libro.ts";
 import { exigir, Rechazo, type Rol, type Usuario } from "@/lib/sesion.ts";
 import { ACCION_ROL } from "@/lib/permisos.ts";
-import { segundaFirma } from "@/lib/firma.ts";
+import { reenvioDe, segundaFirma } from "@/lib/firma.ts";
 import type { Linea } from "@/lib/compuerta.ts";
 
-export type Resultado = { aceptado: boolean; regla: string; motivo: string; pideFirma?: boolean } | null;
+export type Resultado = { aceptado: boolean; regla: string; motivo: string; pideFirma?: boolean; rechazo_id?: string } | null;
 
 const texto = (v: FormDataEntryValue | null) => String(v ?? "").trim();
 const entero = (v: FormDataEntryValue | null) => Number(texto(v).replace(/\D/g, ""));
@@ -93,7 +93,7 @@ export async function resolverAlerta(_: Resultado, f: FormData): Promise<Resulta
   const aprobador = texto(f.get("aprobador"));
   const pedido = (usuario: string): Pedido => ({
     emergencia_id: e, tipo: "RESOLVER_ALERTA", id, alerta_id: texto(f.get("alerta")), resolucion: f.get("resolucion") === "DESCARTADA" ? "DESCARTADA" : "RESUELTA",
-    aprobaciones: aprobador ? [aprobador] : [], usuario, motivo: texto(f.get("motivo")),
+    aprobaciones: aprobador ? [aprobador] : [], usuario, motivo: texto(f.get("motivo")), reenvio_de: reenvioDe(f),
   });
   const u = await operador(ACCION_ROL.resolver_alerta, e, "resolver alerta", pedido);
   if (!esUsuario(u)) return u;

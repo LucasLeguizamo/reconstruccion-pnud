@@ -1,4 +1,4 @@
-// Sincronización con SECOP (PARAMETROS §20, ADR 0009). conciliar() es pura: cruza contratos observados (fuera del
+// Sincronización con SECOP (PARAMETROS §25, ADR 0029). conciliar() es pura: cruza contratos observados (fuera del
 // libro) con las asignaciones del libro por número de contrato SECOP y NIT, y devuelve un resultado por contrato.
 // Nunca crea eventos en el libro: solo alerta y, si el contrato no está registrado, pone al proveedor en revisión.
 

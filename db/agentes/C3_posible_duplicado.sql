@@ -1,4 +1,6 @@
 -- C3 · Posible contrato duplicado (ALERTA). PARAMETROS §3 (dup_tolerancia_total) y §14.
+-- Solo contratos de urgencia manifiesta (justificacion = 'Urgencia manifiesta'): la poblacion con que se calibraron sus umbrales (ADR 0009); v_contratos
+-- tambien trae los contratos ORDINARIO de las entidades del SNGRD (PR #30).
 -- Misma entidad + proveedor, valor dentro de ±dup_tolerancia_total, firmados a <= oc_dup_ventana_dias y
 -- objeto casi igual: ngramDistance <= oc_dup_distancia_objeto. Se marca el posterior. valor = distancia del objeto.
 WITH
@@ -8,7 +10,7 @@ prm AS (
     FROM parametros_vigentes(emergencia_id = 'observacion', a_fecha = now64(3))
     WHERE clave IN ('oc_dup_ventana_dias', 'oc_dup_distancia_objeto', 'dup_tolerancia_total')
 ),
-c AS (SELECT * FROM v_contratos WHERE fecha_firma IS NOT NULL AND valor > 0)
+c AS (SELECT * FROM v_contratos WHERE justificacion = 'Urgencia manifiesta' AND fecha_firma IS NOT NULL AND valor > 0)
 SELECT
     'C3' AS regla, 'ALERTA' AS nivel, 'CONTRATO' AS entidad_tipo, a.id_contrato AS entidad_id,
     round(min(ngramDistance(lowerUTF8(a.objeto), lowerUTF8(b.objeto))), 4) AS valor,

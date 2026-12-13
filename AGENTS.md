@@ -12,7 +12,7 @@ Hackathon PNUD × ClickHouse, reto "Reconstrucción". Leé `README.md`, `docs/PL
 6. **Recortar alcance en el orden de PLAN §5.** F1 (cupos) no se recorta.
 
 7. **Las decisiones viven en `docs/adr/` y el lenguaje del dominio en `docs/CONTEXT.md`.** Antes de contradecir un ADR, escribí uno nuevo que lo reemplace; usá los términos del glosario en código, base y UI.
-8. **UI siempre con UI SDK.** shadcn con `--base ui-sdk` (`@ui-sdk/react`, ui-sdk.dev); nunca `radix` ni `base`. Antes de escribir UI, leer las reglas de `ui-sdk.md` de la skill `shadcn`. Controles con efecto vidrio desde Liquid Glass UI (`npx shadcn@4.24.1 add https://liquidglass.onemorethink.dev/r/<item>.json`, skill `liquid-glass`), instalados tal cual, sin editar `components/liquid-glass/`. Fijar las versiones de UI SDK que traiga la instalación (está en beta). Tablas, cifras y alertas en componentes UI SDK planos: tienen que leerse bien en un proyector.
+8. **UI siempre con UI SDK.** shadcn con `--base ui-sdk` (`@ui-sdk/react`, ui-sdk.dev); nunca `radix` ni `base`. Antes de escribir UI, leer las reglas de `ui-sdk.md` de la skill `shadcn`. Controles con efecto vidrio desde Liquid Glass UI (`pnpm dlx shadcn@4.24.1 add https://liquidglass.onemorethink.dev/r/<item>.json`, skill `liquid-glass`), instalados tal cual, sin editar `components/liquid-glass/`. Fijar las versiones de UI SDK que traiga la instalación (está en beta). Tablas, cifras y alertas en componentes UI SDK planos: tienen que leerse bien en un proyector.
 
 ## Skills a usar
 
@@ -30,6 +30,7 @@ Hackathon PNUD × ClickHouse, reto "Reconstrucción". Leé `README.md`, `docs/PL
 | Contextos y lenguaje del dominio (libro, rubro, cupo) | `domain-driven-design`, `mattpocock-skills:domain-modeling` |
 | Contratos de API y server actions | `api-and-interface-design` |
 | Registrar decisiones (ADR en `docs/adr/`) | `architecture-decision-records` |
+| Juicios semánticos con Jev (preguntas, arnés, herramienta de agente) | `jev` (en `.claude/skills/jev/`) |
 
 ## Router de tareas → agente
 
@@ -43,6 +44,7 @@ Definiciones en `.claude/agents/<agente>.md` (frontmatter + prompt); otras herra
 | Reglas de contratación de emergencia, SECOP, RUES, CUFE, lenguaje PNUD | `procurement-expert` |
 | Datos semilla, ingesta de datos abiertos | `data-seeder` |
 | Guion, pitch, UI de la demo | `demo-director` |
+| Preguntas a Jev, corpus, arnés de evaluación, conectar Jev a un agente | `jev-evaluator` |
 | Revisión contra la rúbrica antes de cada entrega | `jury-simulator` |
 
 Tareas independientes en paralelo. `jury-simulator` al final de cada fase es obligatorio.

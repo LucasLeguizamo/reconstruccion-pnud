@@ -53,16 +53,42 @@ Si un término de este archivo choca con cómo lo usa el código o un documento,
 
 | Término | Definición | Dónde vive | Evitar |
 |---|---|---|---|
-| **Proveedor** | Persona jurídica o natural que vende a la emergencia, identificada por NIT. | `proveedores` | contratista, vendedor |
-| **Señal** | Hecho verificable que suma puntos de riesgo a un proveedor (S1–S8), con fuente y fecha. | `proveedor_senales`; PARAMETROS §5 | bandera, flag |
+| **Proveedor** | Persona jurídica o natural que vende a la emergencia por nuestra compuerta, identificada por NIT. | `proveedores` | vendedor; contratista (solo para contratos públicos, ver Contratista) |
+| **Señal** | Hecho verificable que suma puntos de riesgo a un proveedor (S1–S8 al validar; S9 capacidad y S10 historial en SECOP al asignar), con fuente y fecha. | `proveedor_senales`; PARAMETROS §5 | bandera, flag |
+| **Historial en la compuerta (S10)** | Señal que se evalúa al asignar: el peor contrato del proveedor en el histórico de SECOP según el score de auditoría. Con nivel ≥ `gate_historial_nivel_min` la asignación pide segunda firma; es una razón para revisar, no una prueba. Cruza a la persona natural por hash y nunca muestra su documento ni su nombre. | `historialSecop()` en `web/lib/compuerta.ts`; `proveedor_senales` código `S10`; ADR 0026 | antecedentes, lista negra |
 | **Score** | Suma de señales (0–100) que decide `VALIDADO`, `VALIDADO_CON_ALERTA` o `NO_VALIDADO`. | `proveedores.score`; `14_score_proveedor` | rating, calificación |
-| **Regla** | Criterio explicable y versionado que dispara una alerta o un rechazo (D1–D6, sobreprecio, S1–S8, C1–C5, P1, R1, CUPO). | consultas `db/queries/`, `db/agentes/`; PARAMETROS | heurística, modelo |
+| **Regla** | Criterio explicable y versionado que dispara una alerta o un rechazo (D1–D6, sobreprecio, S1–S10, C1–C5, P1, R1, CUPO). | consultas `db/queries/`, `db/agentes/`; PARAMETROS | heurística, modelo |
 | **Alerta** | Resultado de una regla: regla, nivel, entidad, número observado, umbral y texto legible. | `alertas` | aviso, notificación, score |
 | **Nivel** | Gravedad de una alerta: `INFO`, `ALERTA` o `BLOQUEA` (retiene hasta resolución autorizada). | `alertas.nivel` | severidad, prioridad |
 | **Referencia de precio** | Valor contra el que se compara un precio unitario (mediana local, SECOP o techo). | `precios_referencia`; PARAMETROS §4, §13 | precio de mercado, benchmark |
 | **Precio techo** | Límite de política cargado a mano con responsable y vigencia; no es una observación de mercado. | catálogo; PARAMETROS §4 | tope (tope es del rubro) |
 | **Excepción** | Autorización documentada para seguir pese a una retención de precio; no cambia la referencia. | `resoluciones_precio` (pendiente, CONTROL_PRECIOS) | override (override es de parámetros), perdón |
+| **PQR** | Petición, queja o denuncia a la Contraloría que el sistema **prepara** desde una anomalía (alerta `BLOQUEA` o `RECHAZO`), con la regla, el número, los eventos como evidencia y el fundamento legal. El sistema nunca la radica: la firma un `SUPERVISOR` que no originó la anomalía y una persona la radica en el canal oficial. Estados `BORRADOR` → `FIRMADA` → `RADICADA` \| `DESCARTADA`. | `pqr`, `pqr_vigentes`; `/pqr`, `/api/v1/pqr`; ADR 0009; PARAMETROS §20 | denuncia automática, reporte, queja (solo es una modalidad) |
+| **Radicado** | Número que devuelve el canal oficial al recibir una PQR; lo registra la persona que radicó, con su fecha. | `pqr.radicado`, `pqr.radicado_fecha` | número de caso, ticket |
 | **Observación externa** | Contratos públicos leídos de SECOP fuera del libro; solo alertan, nunca bloquean. | `contratos_observados`; SPEC §1.2 | importación, contrato del libro |
+| **Proceso observado** | Proceso de contratación publicado en SECOP II (`p6dx-8zbt`) por el SNGRD o el fondo del sismo. Se cruza con los contratos por `id_portafolio`. Su clase de gasto es compra, convenio, transferencia (gira recursos a otra entidad pública: no espera contrato) o no contractual. | `procesos_observados`, `v_procesos_std`; ADR 0016 | licitación, contrato (el contrato es lo que sale del proceso) |
+| **Hallazgo** | Fila de una corrida de auditoría: un contrato observado que no cumple una regla A1–A29, con condición, número, umbral, severidad, tipo de regla y puntos. Append-only. | `hallazgos_contrato`; PARAMETROS §21 | alerta (la alerta es de C1–C5), infracción |
+| **Score de auditoría** | Suma de puntos de los hallazgos de un contrato en la última corrida (tope 100) y su nivel `CRITICO`/`ALTO`/`MEDIO`/`BAJO`; `score_ordinario` es el mismo cálculo aplicando la Ley 80 a todo. | `v_score_contrato`; ADR 0010 | score (a secas es el del proveedor), riesgo |
+| **Ciclo de auditoría** | Corrida programada de `db/ciclo.sh`: ingesta de datos abiertos, agentes C1–C5, Croma para contratistas nuevos hasta su presupuesto y corrida de auditoría. Cada paso queda en una bitácora append-only. | `ciclo_corridas`, `v_ciclo_pasos`; ADR 0022 | job, cron, pipeline |
+| **Delta de auditoría** | Lo que cambió entre la última corrida de auditoría y la anterior: niveles, hallazgos nuevos y desaparecidos y contratistas verificados por primera vez. | `v_auditoria_delta`; ADR 0022 | diff, novedades |
+| **Destilado** | El embudo de la última corrida: de lo ingestado de SECOP a lo evaluado, con hallazgos, MEDIO o más, ALTO o más, CRÍTICO y lo que S10 frena en la compuerta, con contratos y valor por periodo. Aparte muestra lo que no se revisó (`NO_AUDITADO`, `EVIDENCIA_VENCIDA`). | `v_auditoria_destilado`; AUDITORIA_CRISIS §9 | embudo de conversión, pipeline |
+| **Cobertura de irregularidad** | Estado de cada tipo de irregularidad frente a lo que la auditoría puede ver: `COBERTURA`, `PARCIAL` (con el motivo) o `SIN_COBERTURA` (con el dato que falta), con las reglas que lo cubren y lo que marca hoy cada una. | `tipos_irregularidad`, `v_cobertura_irregularidad`, `v_cobertura_regla`; AUDITORIA_CRISIS §9 | cumplimiento, checklist |
+| **Régimen de contratación** | Marco legal del contrato: `ESPECIAL_DESASTRE` (art. 66), `URGENCIA_MANIFIESTA_DL1420`, `URGENCIA_MANIFIESTA_ORDINARIA`, `ESPECIAL_PROPIO` (régimen exceptuado de la entidad, convenio con ESAL o fondo del sismo; ADR 0016) u `ORDINARIO`; decide si una regla de procedimiento suma. | `v_contratos_std.regimen`; NORMATIVA §7 | modalidad (la modalidad es de SECOP) |
+
+## Régimen de contratación
+
+Respaldo legal en [NORMATIVA.md](NORMATIVA.md) §7; decisión en [ADR 0011](adr/0011-regimen-especial-de-emergencia.md).
+
+| Término | Definición | Dónde vive | Evitar |
+|---|---|---|---|
+| **Régimen especial** | Reglas de contratación que reemplazan en parte la Ley 80 durante el sismo: la urgencia manifiesta comprobada por el Decreto Legislativo 1420 y el derecho privado del art. 66 de la Ley 1523 para el FNGRD, sus ejecutoras y los fondos territoriales. Depende de quién contrata y con qué recursos. Nunca quita los principios, las inhabilidades, SECOP ni el control fiscal. | NORMATIVA §7.2 | «sin Ley 80», régimen libre, modo emergencia |
+| **Estado de emergencia** | Estado de excepción del art. 215 de la Constitución, con decretos con fuerza de ley (Decretos Legislativos 1261 y 1420 de 2026). Lo revisa la Corte Constitucional de forma automática. | NORMATIVA §7.2 | emergencia (en prosa, la emergencia es el evento del libro) |
+| **Situación de desastre** | Declaratoria de la Ley 1523 (Decreto 1171 de 2026, 12 meses) que activa el art. 66 y fija la vigencia de las medidas del Decreto Legislativo 1420. | NORMATIVA §7.2 | calamidad (la calamidad pública es la declaratoria territorial) |
+| **Urgencia manifiesta** | Causal de contratación directa de la Ley 80 (arts. 42-43), con control fiscal automático. En el sismo la da por comprobada el Decreto Legislativo 1420, sin acto de cada entidad. | `contratos_observados.justificacion_modalidad_de` | contratación de emergencia |
+| **Conexidad** | Relación directa y específica entre el objeto del contrato y la atención del sismo, dentro del ámbito territorial. Sin ella no aplica el régimen especial. | regla candidata `R-CONEXIDAD` | pertinencia |
+| **Principio** | Mandato finalista de los arts. 209 (función administrativa) y 267 (gestión fiscal) de la Constitución que rige todo régimen. Una alerta muestra el principio **asociado** a su regla; no declara que se violó. | texto de la alerta; NORMATIVA §7.3 | regla (una regla es un criterio con número) |
+| **Contratista** | Quien firma un contrato con una entidad pública, visto en SECOP (observación) o como proveedor nuestro con contratos públicos previos. Sobre él corren X1–X5. | `contratos_observados.proveedor_id`; reglas X1–X5 | proveedor (proveedor es quien vende por nuestra compuerta) |
+| **Inhabilidad** | Prohibición legal de contratar con el Estado (Ley 80 art. 8; Ley 1474 arts. 2 y 90). Es lo único que bloquea por ley en todos los regímenes, y solo si está en firme. | regla X2 | sanción (no toda sanción inhabilita), antecedente |
 
 ## Parámetros
 
@@ -92,10 +118,11 @@ Si un término de este archivo choca con cómo lo usa el código o un documento,
 | Término | Definición | Dónde vive | Evitar |
 |---|---|---|---|
 | **PII** | Dato personal protegido por la Ley 1581 de 2012: documento, nombre de persona natural, teléfono, email, dirección, representante legal. | `personas_pii`; columnas `-- PII` en `db/schema.sql`; SCHEMA.md | datos sensibles (en Ley 1581 es otra categoría) |
+| **Persona natural efectiva** | Contratista que es persona natural aunque SECOP lo marque jurídico: `persona_natural = 1`, o documento con forma de cédula (no de NIT de empresa) y nombre sin forma de sociedad. Lo público no muestra su NIT ni su nombre (Ley 1581, ADR 0024). | `v_contratos_std.persona_natural_efectiva`; PARAMETROS §18 | persona natural de SECOP (`persona_natural`, que la subestima) |
 | **Lectura pública** | Acceso sin login al cuadre, libro, alertas y parámetros, sin PII. | `/api/v1/*`, `/llms.txt` (ADR 0003) | datos abiertos (esos son SECOP) |
 | **Píldora** | Video vertical corto (solo texto en pantalla) que cuenta un hecho del libro o el resumen de un día a la ciudadanía. Claude redacta el texto; las cifras las pone la plantilla desde el libro; `COMUNICACIONES` la aprueba antes de publicarla. Estados `BORRADOR` → `APROBADA` \| `RECHAZADA`. | `pildoras`, `pildoras_vigentes`; `/pildoras`, `/api/v1/pildoras`; ADR 0004; PARAMETROS §19 | clip, reel, post |
 
-## Paneles por actor (ADR 0009)
+## Paneles por actor (ADR 0029)
 
 | Término | Definición | Dónde vive | Evitar |
 |---|---|---|---|
@@ -106,7 +133,7 @@ Si un término de este archivo choca con cómo lo usa el código o un documento,
 | **Convocatoria** | Llamado abierto por rubro para que los proveedores coticen. | `convocatorias` | licitación (en prosa sí) |
 | **Postulación** | Respuesta de un proveedor a una convocatoria: objeto del contrato y cotización. | `postulaciones` | oferta, propuesta |
 | **Donación** | Compromiso de un actor de tipo donante. `ANUNCIADA` → `RECIBIDA` → `CONCILIADA`; solo la conciliada suma, con una `ADICION` por la compuerta. | `actores` (versión nueva por estado) + `detalle` | aporte (aporte es lo ya sumado) |
-| **Compra similar** | Alerta del Caso 2: puntaje 0–100 entre una solicitud y compras anteriores de la misma entidad y zona. Alerta, nunca bloquea. | regla `SIMILAR`; `web/lib/similitud.ts`; PARAMETROS §20 | duplicado (duplicado es D1–D4) |
+| **Compra similar** | Alerta del Caso 2: puntaje 0–100 entre una solicitud y compras anteriores de la misma entidad y zona. Alerta, nunca bloquea. | regla `SIMILAR`; `web/lib/similitud.ts`; PARAMETROS §25 | duplicado (duplicado es D1–D4) |
 | **Huella diaria** | Último hash del libro encadenado de un día (UTC), publicado. Detecta cualquier reescritura posterior. | `huellas_diarias`; `web/lib/huella.ts` | checksum, firma |
 | **Ciudadano** | Persona verificada (cédula + celular + OTP) que reporta hallazgos. No es un usuario de `roles_asignados` y nunca escribe en el libro. | `ciudadanos` | usuario, veedor (veeduría es la actividad) |
 | **Reporte ciudadano** | Hallazgo con evidencia, radicado y hash encadenado. Entra `SIN_VERIFICAR`; el público solo ve los `CONFIRMADO`. | `reportes_ciudadanos` | denuncia, queja (PQRS es otro canal) |

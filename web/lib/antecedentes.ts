@@ -1,4 +1,4 @@
-// Antecedentes de proveedores y donantes (PARAMETROS §20). decidirAntecedentes() es pura: recibe lo que dijo cada
+// Antecedentes de proveedores y donantes (PARAMETROS §25). decidirAntecedentes() es pura: recibe lo que dijo cada
 // fuente (Croma o el mock rotulado) y devuelve bloqueos y alertas explicables, cada uno con su fuente.
 
 export type Fuente = { fuente: string; endpoint: string; simulada: boolean; as_of?: string };

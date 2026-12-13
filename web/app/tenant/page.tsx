@@ -1,4 +1,4 @@
-// Ingreso de validadores (ADR 0009): mismo login de PIN de ADR 0002, filtrado a los roles de control y con su entidad.
+// Ingreso de validadores (ADR 0029): mismo login de PIN de ADR 0002, filtrado a los roles de control y con su entidad.
 import { Suspense } from "react";
 import { io } from "next/cache";
 import { usuariosDemo, usuarioActual } from "@/lib/sesion.ts";
