@@ -47,6 +47,16 @@ const PRIORIDAD: Record<Relacion, Prioridad> = {
   ATENCION_DESASTRE: "CONEXIDAD_PLAUSIBLE", // A19 sigue en pie: el objeto sugiere conexidad, no la prueba
 };
 
+// La regla de código que convierte cada elección en prioridad, en palabras: la muestran la UI y la API (AGENTS regla 3).
+export const REGLA_PRIORIDAD: Record<Prioridad, string> = {
+  PRIORIDAD_ALTA: "El objeto describe gasto ordinario de la entidad (FUNCIONAMIENTO): la urgencia del sismo no lo cubre. Revisar primero.",
+  REVISAR_REGIMEN: "El objeto atribuye la necesidad a otro evento (OTRO_EVENTO): puede ser una urgencia legítima de ese evento, mal etiquetada como DL 1420.",
+  REVISAR_ESTUDIOS_PREVIOS: "Personal o apoyo de gestión del riesgo sin actividad concreta (GENERICO_RIESGO): la conexidad, si existe, está en los estudios previos.",
+  CONEXIDAD_PLAUSIBLE: "Acción concreta de atención de daños (ATENCION_DESASTRE): el objeto sugiere conexidad, no la prueba; A19 sigue en pie.",
+  REQUIERE_REVISION: "La probabilidad de la elección quedó bajo el umbral calibrado: revisión humana.",
+};
+export const ORDEN_PRIORIDAD: Prioridad[] = ["PRIORIDAD_ALTA", "REVISAR_REGIMEN", "REVISAR_ESTUDIOS_PREVIOS", "CONEXIDAD_PLAUSIBLE", "REQUIERE_REVISION"];
+
 // probMin: umbral de PARAMETROS §15 cuando esté calibrado. Sin él cuenta la opción elegida.
 export function componer(a: Record<string, Pick<RespuestaChoice, "choice" | "probabilities">>, probMin?: number): { recomendacion: Prioridad; motivos: string[] } {
   const r = a.relacion;

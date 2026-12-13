@@ -23,6 +23,7 @@
 - `/api/v1/emergencias/{id}/parametros` — parámetros vigentes; `?a_fecha=` para otra fecha.
 - `/api/v1/emergencias/{id}/parametros/historial` — todas las versiones; filtro `clave`; paginado.
 - `/api/v1/emergencias/{id}/proveedores` y `/api/v1/emergencias/{id}/proveedores/{nit}` — score con desglose S1–S8.
+- `/api/v1/contratos/auditoria/a19` — A19 priorizada por System One (observación, no cambia el score): por contrato, objeto, elección del modelo, probabilidades y regla de código; `prioridad`; paginado.
 - `/api/v1/emergencias/{id}/auditoria` — línea de tiempo; `desde`, `hasta`; paginado.
 - `/api/v1/emergencias/{id}/integridad` — invariantes, `ok` por chequeo.
 - `/api/v1/pildoras` — píldoras de video APROBADAS para la ciudadanía: titular, frase y regla en claro (redactados por Claude, revisados por una persona de comunicaciones), `datos` con las cifras tal como salen del libro, y `mp4` (ruta del video vertical); filtro `emergencia`; paginado.

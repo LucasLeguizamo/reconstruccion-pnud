@@ -5,6 +5,7 @@ import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import * as d from "@/lib/publico/datos.ts";
+import { TarjetaA19 } from "./a19/tarjeta";
 
 export const metadata = metadatosPagina("/auditoria");
 
@@ -108,6 +109,7 @@ async function Contenido({ searchParams }: { searchParams: Promise<SP> }) {
         </Card>
       </section>
 
+      <TarjetaA19 />
       <nav className="mb-4 flex flex-wrap gap-2 text-sm">
         {PERIODOS.map(([v, l]) => (
           <Link key={l} href={link({ periodo: v, nivel: f.nivel, regla: f.regla })}><Badge variant={f.periodo === v ? "default" : "outline"}>{l}</Badge></Link>

@@ -2370,3 +2370,32 @@ CREATE TABLE IF NOT EXISTS operadores_fngrd
 )
 ENGINE = ReplacingMergeTree(ingestado_ts)
 ORDER BY (fic, id_proceso);
+
+-- -----------------------------------------------------------------------------
+-- evaluaciones_semanticas  (docs/JEV.md, ADR 0020)
+-- Juicios de un modelo System One (Jev de TypeSafe o Snap de SubQ) sobre un contrato, en modo OBSERVACION: no cambian
+-- puntos, hallazgos ni el libro. Hoy un caso: 'vinculacion' (¿qué necesidad describe el objeto de un contrato marcado
+-- por A19?). Append-only como hallazgos_contrato: cada corrida agrega filas con su corrida_id; nada de UPDATE/DELETE
+-- (insert-mutation-avoid-update). Guarda la distribución completa y la versión de preguntas, proveedor y modelo para
+-- reproducir la prioridad sin volver a llamar al modelo. ORDER BY (caso, corrida_id, id_contrato): la página lee la
+-- última corrida de un caso, lectura de rango contigua (schema-pk-filter-on-orderby).
+-- -----------------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS evaluaciones_semanticas
+(
+    corrida_id          String,
+    ts                  DateTime64(3, 'UTC'),
+    caso                LowCardinality(String),         -- vinculacion (lib/jev/vinculacion.ts)
+    version_preguntas   LowCardinality(String),         -- p. ej. vinculacion-v3; el texto exacto vive en el repo con ese nombre
+    proveedor           LowCardinality(String),         -- typesafe | subq
+    modelo              LowCardinality(String),         -- versión fijada devuelta por la API (jev-1.14.0, subq-snap-1.3)
+    id_contrato         String,
+    objeto_hash         String,                         -- sha256 corto del objeto evaluado: si SECOP lo cambia, la fila queda vieja
+    eleccion            LowCardinality(String),         -- opción elegida (ATENCION_DESASTRE, OTRO_EVENTO, GENERICO_RIESGO, FUNCIONAMIENTO)
+    probabilidad        Float64,                        -- de la opción elegida
+    probabilidades      Map(LowCardinality(String), Float64),
+    prioridad           LowCardinality(String),         -- composición en código: PRIORIDAD_ALTA, REVISAR_REGIMEN, REVISAR_ESTUDIOS_PREVIOS, CONEXIDAD_PLAUSIBLE
+    motivo              String,
+    efecto_operativo    LowCardinality(String) DEFAULT 'NINGUNO'
+)
+ENGINE = MergeTree
+ORDER BY (caso, corrida_id, id_contrato);

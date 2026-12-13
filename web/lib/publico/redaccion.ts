@@ -29,6 +29,11 @@ export const SALIDA = {
     "fecha_firma", "valor", "periodo", "crisis_estado", "regimen", "score", "nivel", "score_ordinario", "nivel_ordinario",
     "puntos_brutos", "n_hallazgos", "reglas", "desglose", "cobertura_contratista"],
   corrida_auditoria: ["corrida_id", "ts", "contratos", "hallazgos", "version_parametros", "creditos_croma"],
+  // A19 priorizada por System One (evaluaciones_semanticas, caso vinculacion). Sin contratista: el juicio es sobre el objeto.
+  a19_corrida: ["corrida_id", "ts", "version_preguntas", "proveedor", "modelo", "contratos"],
+  a19_resumen: ["prioridad", "regla", "contratos", "objetos", "valor"],
+  a19_priorizada: ["id_contrato", "url", "entidad", "departamento", "fecha_firma", "valor", "objeto", "eleccion", "probabilidad",
+    "probabilidades", "prioridad", "regla", "motivo", "efecto_operativo"],
   embudo_auditoria: ["etapa", "contratos"],
   reglas_auditoria: ["regla", "nombre_regla", "base_legal", "tipo_regla", "aplicacion", "severidad", "contratos", "con_puntos", "exceptuados",
     "puntos_max", "evaluados", "universo"],
