@@ -2,7 +2,7 @@
 // Las cifras vienen de `Datos` y entran aquí directo; el texto de Claude entra escapado y ya verificado.
 // Accesible sin sonido: todo es texto en pantalla, blanco sobre azul noche (contraste > 15:1), cifra en ámbar
 // (> 10:1), nada debajo de 28 px, y todo dentro de la franja que no tapan las apps (168–1330 px de alto).
-import { PILDORA } from "./config.ts";
+import { PILDORA, VOZ } from "./config.ts";
 import type { Datos } from "./hechos.ts";
 import type { TextoClaude } from "./verificar.ts";
 
@@ -17,8 +17,16 @@ const KICKER: Record<Datos["tipo"], string> = {
 // Tamaño de la cifra para que quepa en una línea del ancho útil (90 % del cuadro).
 export const tamCifra = (cifra: string) => Math.min(180, Math.floor((PILDORA.ancho * 0.78) / (Math.max(cifra.length, 1) * 0.6)));
 
-export function htmlPildora(d: Datos, t: TextoClaude): string {
-  const { ancho: W, alto: H, duracion_s: D } = PILDORA;
+// Voz en off (ADR 0009): archivo dentro del proyecto de render y su duración. Sin voz, el video dura PILDORA.duracion_s.
+export type Audio = { src: string; duracion_s: number };
+
+// Con voz, el video dura lo que la voz más un margen, nunca menos que la píldora muda ni más que el tope.
+export const duracionVideo = (audio?: Audio) =>
+  audio ? Math.min(VOZ.duracion_max_s, Math.max(PILDORA.duracion_s, Math.ceil(audio.duracion_s + VOZ.margen_final_s))) : PILDORA.duracion_s;
+
+export function htmlPildora(d: Datos, t: TextoClaude, audio?: Audio): string {
+  const { ancho: W, alto: H } = PILDORA;
+  const D = duracionVideo(audio);
   const clip = (id: string, cuerpo: string) => `<div id="${id}" class="clip" data-start="0" data-duration="${D}"><div class="in">${cuerpo}</div></div>`;
   const lineas = d.lineas.length
     ? clip("b-lineas", `<dl class="lineas">${d.lineas.map((l) => `<div><dt>${esc(l.texto)}</dt><dd>${esc(l.cifra)}</dd></div>`).join("")}</dl>`)
@@ -65,6 +73,7 @@ export function htmlPildora(d: Datos, t: TextoClaude): string {
     ${clip("b-frase", `<p class="frase">${esc(t.frase)}</p>`)}
   </div>
   ${clip("b-sello", `<p class="sello"><span>${esc(PILDORA.sello)}</span><span>${esc(d.emergencia_id)}</span></p>`)}
+  ${audio ? `<audio id="voz" src="${esc(audio.src)}" data-start="0" data-duration="${D}" data-volume="1"></audio>` : ""}
 </div>
 <script>
   const tl = gsap.timeline({ paused: true });

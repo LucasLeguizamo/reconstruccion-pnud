@@ -8,7 +8,36 @@ export const PILDORA = {
   modelo: "claude-sonnet-5-5",
   esfuerzo: "low",
   max_tokens: 1024,
-  max_caracteres: { titular: 60, frase: 140, regla_en_claro: 90 },
+  max_caracteres: { titular: 60, frase: 140, regla_en_claro: 90, hook: 70 }, // hook: ya con la cifra puesta
   sello: "Datos del libro · /api/v1",
   zona_horaria: "America/Bogota", // el «día» del resumen diario
+} as const;
+
+// Voz en off con ElevenLabs (ADR 0009). Copia de docs/PARAMETROS.md §19. Opcional: sin ELEVENLABS_API_KEY la píldora
+// sale muda, como antes. La voz se elige con ELEVENLABS_VOICE_ID (una voz en español de la Voice Library); el valor de
+// aquí es solo el respaldo para que la demo no falle si falta.
+export const VOZ = {
+  proveedor: "elevenlabs",
+  modelo: "eleven_multilingual_v2",
+  voz_respaldo: "JBFqnCBsd6RMkjVDRZzb",
+  formato: "mp3_44100_128",
+  estabilidad: 0.6,
+  similitud: 0.75,
+  velocidad: 1.0,
+  max_caracteres_guion: 450, // ≈ 25-30 s de voz; más largo = sin voz y con aviso
+  margen_final_s: 1, // el video dura lo que la voz + este margen
+  duracion_max_s: 30,
+  tope_ms: 60_000, // espera máxima de la llamada a ElevenLabs
+} as const;
+
+// Plantilla «periódico de papel» (plantilla-papel.ts): cuatro escenas que siguen el guion (hook, cifra, regla, cierre),
+// cabezote fijo y subtítulos palabra por palabra cuando hay voz. Copia de docs/PARAMETROS.md §19.
+export const PAPEL = {
+  duracion_muda_s: 16, // sin voz: duración total…
+  inicios_mudos_s: [0, 3.5, 8, 12], // …y cuándo entra cada escena
+  duracion_min_con_voz_s: 10, // con voz: lo que dure la voz + VOZ.margen_final_s, entre este mínimo y VOZ.duracion_max_s
+  adelanto_escena_s: 0.15, // la escena entra un poco antes de que la voz empiece su parte
+  palabras_por_subtitulo: 4, // palabras por bloque de subtítulo (también corta en puntuación)
+  cabezote: "Boletín del gasto",
+  edicion: "Edición ciudadana",
 } as const;

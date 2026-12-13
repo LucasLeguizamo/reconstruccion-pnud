@@ -1,12 +1,15 @@
 // Generar una píldora: hecho del libro (vía la API pública, ya redactado) → Claude redacta → verificación de cifras y
-// nombres → render MP4 → BORRADOR en `pildoras`. Si la verificación falla, queda RECHAZADA por «verificador» con el
+// nombres → voz en off opcional (ADR 0009) → render MP4 con la plantilla de papel → BORRADOR en `pildoras`. Si la verificación falla, queda RECHAZADA por «verificador» con el
 // motivo y sin MP4 (regla 5: lo que el sistema bloquea también se registra).
 // Todo lo que toca red o disco entra por `Deps`, así los tests usan fuentes, redactor y renderizador falsos.
 import { datosDeEvento, datosDeResumen, numerosDe, type Datos, type DiaLibro, type EntradaClaude, type EventoPublico } from "./hechos.ts";
-import { htmlPildora } from "./plantilla.ts";
+import { htmlPapel, type VozPapel } from "./plantilla-papel.ts";
+import { guionNarrado } from "./guion.ts";
+import { elegirHook } from "./hooks.ts";
+import type { Locutor } from "./voz.ts";
 import { verificarTexto, type TextoClaude } from "./verificar.ts";
 import type { Redactor } from "./claude.ts";
-import type { Renderizador } from "./render.ts";
+import type { Adjunto, Renderizador } from "./render.ts";
 import { filaNueva, type Fila, type Pildora } from "./almacen.ts";
 
 export type Fuente = {
@@ -18,12 +21,16 @@ export type Fuente = {
   existente(e: string, clave: { evento_id?: string; fecha_resumen?: string }): Promise<Pildora | undefined>;
 };
 
-export type Deps = { fuente: Fuente; redactor: Redactor; renderizar: Renderizador; insertar: (f: Fila) => Promise<void>; nuevoId?: () => string };
+// locutor: opcional. Sin él (sin ELEVENLABS_API_KEY) la píldora sale muda, como en ADR 0004.
+export type Deps = {
+  fuente: Fuente; redactor: Redactor; renderizar: Renderizador; insertar: (f: Fila) => Promise<void>; nuevoId?: () => string;
+  locutor?: Locutor;
+};
 
 export type Pedido = { emergencia_id: string; generada_por: string } & ({ evento_id: string } | { fecha: string });
 
 export type Resultado =
-  | { ok: true; id: string; estado: "BORRADOR"; mp4: string; repetida?: boolean }
+  | { ok: true; id: string; estado: "BORRADOR"; mp4: string; repetida?: boolean; voz?: boolean; aviso?: string }
   | { ok: false; id?: string; motivo: string; problemas?: string[] };
 
 const VERIFICADOR = "verificador";
@@ -50,7 +57,12 @@ export async function generar(p: Pedido, d: Deps): Promise<Resultado> {
 
   const texto: TextoClaude = await d.redactor.redactar(entrada);
   const proveedores = await d.fuente.proveedores(e);
-  const problemas = verificarTexto(texto, { numeros: numerosDe(datos), proveedores });
+  const permitido = { numeros: numerosDe(datos), proveedores };
+  const problemas = verificarTexto(texto, permitido);
+  // Hook (ADR 0009): el primero de los tres que pasa la verificación; las tres propuestas quedan en `datos` para auditar.
+  // Si el texto base no pasó, igual se guardan las propuestas con la fila rechazada.
+  const hook = problemas.length ? { hooks: texto.hooks ?? [] } : elegirHook(texto.hooks, datos, permitido);
+  datos = { ...datos, ...hook };
   const id = d.nuevoId?.() ?? crypto.randomUUID();
   const base = { id, emergencia_id: e, origen: ("evento_id" in p ? "EVENTO" : "RESUMEN") as Fila["origen"], ...clave,
     generada_por: p.generada_por, texto, datos, modelo: d.redactor.modelo };
@@ -61,7 +73,23 @@ export async function generar(p: Pedido, d: Deps): Promise<Resultado> {
     await d.insertar(filaNueva({ ...base, estado: "RECHAZADA", usuario: VERIFICADOR, motivo }));
     return { ok: false, id, motivo, problemas };
   }
-  const mp4 = await d.renderizar(htmlPildora(datos, texto), id);
-  await d.insertar(filaNueva({ ...base, estado: "BORRADOR", usuario: p.generada_por, mp4 }));
-  return { ok: true, id, estado: "BORRADOR", mp4 };
+  // Voz en off (ADR 0009): lee el texto ya verificado y la cifra en palabras. Si falla (red, cuota, guion largo), la
+  // píldora sale muda y el aviso lo dice: la voz mejora la píldora, nunca la bloquea.
+  let audio: VozPapel | undefined, adjuntos: Adjunto[] = [];
+  const avisos: string[] = [];
+  if (hook.hooks?.length && (hook as { hook_elegido?: number }).hook_elegido === -1)
+    avisos.push("Ningún hook pasó la verificación: el video abre con el titular");
+  if (d.locutor) {
+    try {
+      const narracion = await d.locutor.narrar(guionNarrado(datos, texto));
+      audio = { src: "./assets/voz.mp3", duracion_s: narracion.duracion_s, tiempos: narracion.tiempos };
+      adjuntos = [{ nombre: "voz.mp3", datos: narracion.mp3 }];
+    } catch (err) {
+      avisos.push(`Sin voz en off: ${(err as Error).message}`);
+    }
+  }
+  const modelo = audio && d.locutor ? `${d.redactor.modelo} + ${d.locutor.modelo}` : d.redactor.modelo;
+  const mp4 = await d.renderizar(htmlPapel(datos, texto, audio), id, adjuntos);
+  await d.insertar(filaNueva({ ...base, modelo, estado: "BORRADOR", usuario: p.generada_por, mp4 }));
+  return { ok: true, id, estado: "BORRADOR", mp4, ...(audio ? { voz: true } : {}), ...(avisos.length ? { aviso: avisos.join(". ") } : {}) };
 }

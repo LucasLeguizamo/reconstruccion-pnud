@@ -549,6 +549,30 @@ Son configuración de la app (no filas de `parametros`: no cambian ninguna regla
 | `pildora_modelo` | `claude-sonnet-5-5` | redacta con salida estructurada (JSON: titular, frase, regla_en_claro); respaldo del servidor ante rechazo de seguridad |
 | `pildora_esfuerzo` | low | `output_config.effort`: textos cortos, no razonamiento |
 | `pildora_max_tokens` | 1024 | tope de la respuesta de Claude |
-| `pildora_max_caracteres` | titular 60 · frase 140 · regla 90 | más largo = la verificación lo rechaza |
+| `pildora_max_caracteres` | titular 60 · frase 140 · regla 90 · hook 70 | más largo = la verificación lo rechaza (el hook, contando la cifra ya puesta; un hook largo solo se descarta) |
 | `pildora_sello` | «Datos del libro · /api/v1» | pie de cada video |
 | `pildora_zona_horaria` | America/Bogota | qué es «el día» del resumen diario |
+
+**Voz en off (ADR 0009, opcional).** Solo si hay `ELEVENLABS_API_KEY`; sin ella la píldora sale muda. La voz lee el texto ya verificado y la cifra **en palabras escritas por el código** (`web/lib/pildoras/numeros.ts`), nunca dígitos. Si falla, la píldora sale muda con aviso. Copia en `VOZ` de `web/lib/pildoras/config.ts`.
+
+| Parámetro | Valor de demo | Uso |
+|---|---|---|
+| `voz_modelo` | `eleven_multilingual_v2` | modelo de ElevenLabs (español; el más estable para narración) |
+| `voz_id` | `ELEVENLABS_VOICE_ID` (respaldo `JBFqnCBsd6RMkjVDRZzb`) | voz de la Voice Library; elegir una en español latinoamericano |
+| `voz_formato` | `mp3_44100_128` | audio que se mezcla en el MP4 |
+| `voz_ajustes` | estabilidad 0,6 · similitud 0,75 · velocidad 1,0 | `voice_settings` de ElevenLabs |
+| `voz_max_caracteres_guion` | 450 | ≈ 25–30 s de voz; más largo = sin voz y con aviso |
+| `voz_margen_final_s` | 1 | el video dura lo que la voz más este margen… |
+| `voz_duracion_max_s` | 30 | …sin pasar de este tope ni bajar de `pildora_duracion_s` |
+| `voz_tope_ms` | 60000 | espera máxima de la llamada a ElevenLabs |
+
+**Plantilla «periódico de papel» (ADR 0009).** Cuatro escenas que siguen el guion de la voz (hook, cifra, regla, cierre), cabezote fijo y subtítulos palabra por palabra cuando hay voz. Copia en `PAPEL` de `web/lib/pildoras/config.ts`.
+
+| Parámetro | Valor de demo | Uso |
+|---|---|---|
+| `papel_duracion_muda_s` | 16 | sin voz: duración total |
+| `papel_inicios_mudos_s` | 0 · 3,5 · 8 · 12 | sin voz: cuándo entra cada escena |
+| `papel_duracion_min_con_voz_s` | 10 | con voz: mínimo (el tope es `voz_duracion_max_s`) |
+| `papel_adelanto_escena_s` | 0,15 | la escena entra un poco antes de que la voz empiece su parte |
+| `papel_palabras_por_subtitulo` | 4 | palabras por bloque de subtítulo (también corta en puntuación) |
+| `papel_cabezote` | «Boletín del gasto» · «Edición ciudadana» | nombre del periódico en el cabezote |

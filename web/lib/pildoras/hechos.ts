@@ -21,6 +21,11 @@ export type Datos = {
   lineas: { texto: string; cifra: string }[]; // desglose opcional (resumen: por regla)
   fecha: string; // AAAA-MM-DD del hecho, hora de Colombia
   fuente: string; // ruta de /api/v1 de donde salieron los datos
+  // Hook (ADR 0009), se agregan después de que Claude redacta: las 3 propuestas tal cual (con «{CIFRA}»), cuál se
+  // usó (-1: ninguna pasó la verificación y se usa el titular) y el texto final en pantalla, con la cifra del código.
+  hooks?: string[];
+  hook_elegido?: number;
+  hook?: string;
 };
 
 export type EntradaClaude = {
@@ -30,6 +35,8 @@ export type EntradaClaude = {
   nombre_regla: string;
   regla_explicada: string; // REGLA_CLARA: punto de partida para regla_en_claro
   rubro: string; // nombre del rubro (agua, albergue...), sin montos
+  // Si la cifra grande es un monto en pesos o un conteo. Sin el número: solo para saber si el hook puede usar {CIFRA}.
+  cifra_es: "monto" | "conteo";
   reglas_del_dia?: string[]; // resumen: nombres de las reglas que actuaron, sin conteos
 };
 
@@ -124,7 +131,8 @@ export function datosDeEvento(e: string, ev: EventoPublico, ctx: Contexto = {}):
   }
   return {
     datos: { ...base, cifra, etiqueta_cifra: etiqueta },
-    entrada: { tipo_hecho: ev.tipo, que_paso: que, nombre_regla: base.nombre_regla, regla_explicada: REGLA_CLARA[regla] ?? "", rubro },
+    entrada: { tipo_hecho: ev.tipo, que_paso: que, nombre_regla: base.nombre_regla, regla_explicada: REGLA_CLARA[regla] ?? "", rubro,
+      cifra_es: cifra.startsWith("$") ? "monto" : "conteo" },
   };
 }
 
@@ -151,6 +159,7 @@ export function datosDeResumen(e: string, fecha: string, dia: DiaLibro): { datos
         ? "Resumen del día: se reservó dinero para compras de la emergencia y el sistema detuvo intentos que no cumplían las reglas."
         : "Resumen del día: se reservó dinero para compras de la emergencia y ninguna solicitud tuvo que ser detenida.",
       nombre_regla: NOMBRE_REGLA[principal] ?? principal, regla_explicada: REGLA_CLARA[principal] ?? "", rubro: "", reglas_del_dia: [...new Set(nombres)],
+      cifra_es: "conteo",
     },
   };
 }

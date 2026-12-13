@@ -47,7 +47,12 @@ Videos verticales de 8 s, solo texto en pantalla, sobre lo que pasó con el dine
 cd web && npm run pildoras:diario -- escena-<fecha-hora> [AAAA-MM-DD]   # resumen del día, como «sistema»
 cd web && npm run pildoras -- evento escena-<fecha-hora> <evento_id>     # un evento
 cd web && npm run pildoras -- muestra escena-<fecha-hora> 3               # solo prueba de la plantilla (sin Claude ni base)
+cd web && npm run pildoras -- voz prueba [mp4]                            # solo prueba de la voz (sin Claude ni base)
+cd web && npm run pildoras -- papel muestra [voz] [mp4]                   # diseño «periódico de papel»: un ejemplo por tipo de hecho
+#   → web/public/pildoras/papel-muestra/*.html (con npm run dev: /pildoras/papel-muestra/rechazo-cupo.html?t=6 muestra el segundo 6; ?play la reproduce)
 ```
+
+**Voz en off (opcional, ADR 0009).** Con `ELEVENLABS_API_KEY` (y `ELEVENLABS_VOICE_ID`, una voz en español de la Voice Library) en el `.env` de la raíz, cada píldora sale narrada: titular, la cifra **dicha en palabras por el código** (nunca dígitos al modelo de voz), la regla y la frase, y el video dura lo que la voz. El video abre con un **hook**: Claude propone tres, con el hueco `{CIFRA}` que llena el código, y se usa el primero que pasa la verificación (ADR 0009). Sin la key, las píldoras salen mudas como antes; si ElevenLabs falla, la píldora sale muda y el aviso lo dice. Config: PARAMETROS §19.
 
 Aprobar: `/pildoras/cola` con `comunica1` (PIN 1234). Publicado: `/pildoras` (ver y descargar) y `/api/v1/pildoras`. Los MP4 quedan en `web/public/pildoras/` (ignorado por git); en producción, Vercel Blob (ver ADR 0004). Formato y modelo: PARAMETROS §19.
 

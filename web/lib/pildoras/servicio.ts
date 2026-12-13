@@ -1,14 +1,18 @@
 // Ensambla las dependencias reales (API pública, Claude, HyperFrames, ClickHouse) y la decisión de aprobar/rechazar.
 // Solo servidor y scripts. Sin ANTHROPIC_API_KEY, depsReales() lanza SinCredencial con el mensaje de qué hacer.
+// Sin ELEVENLABS_API_KEY no hay locutor y las píldoras salen mudas (ADR 0009).
 import { insertarEstado, leerPildora, type Pildora } from "./almacen.ts";
 import { redactorClaude } from "./claude.ts";
 import { transicion, type Decision } from "./estados.ts";
 import { fuentePublica } from "./fuente.ts";
 import type { Deps } from "./generar.ts";
 import { renderizarMp4 } from "./render.ts";
+import { locutorDesdeEntorno } from "./voz.ts";
 import { enCola } from "../libro.ts";
 
-export const depsReales = (): Deps => ({ fuente: fuentePublica, redactor: redactorClaude(), renderizar: renderizarMp4, insertar: insertarEstado });
+export const depsReales = (): Deps => ({
+  fuente: fuentePublica, redactor: redactorClaude(), renderizar: renderizarMp4, insertar: insertarEstado, locutor: locutorDesdeEntorno(),
+});
 
 export type Veredicto = { ok: true; pildora: Pildora } | { ok: false; regla: string; motivo: string; pildora?: Pildora };
 

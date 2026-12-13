@@ -1,6 +1,6 @@
 # ADR-0004: Píldoras de video para la ciudadanía: Claude redacta, el libro pone las cifras, COMUNICACIONES aprueba
 
-**Estado**: Aceptada (demo)
+**Estado**: Aceptada (demo). La alternativa «Voz en off» se reabre en [0009](0009-voz-en-off-de-las-pildoras.md) (propuesta)
 **Fecha**: 2026-12-12
 **Relacionadas**: [0002](0002-roles-y-login.md) (roles; enmendada con `COMUNICACIONES`) · [0003](0003-lectura-publica-y-api-para-agentes.md) (API pública, PII) · [PARAMETROS.md](../PARAMETROS.md) §17, §19
 

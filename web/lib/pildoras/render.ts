@@ -17,13 +17,20 @@ const PREFIJO = process.env.PILDORAS_URL ?? "/pildoras";
 const HYPERFRAMES = "hyperframes@0.10.40";
 const TOPE_MS = 5 * 60_000;
 
-export type Renderizador = (html: string, id: string) => Promise<string>;
+// Adjuntos: archivos que la plantilla referencia en ./assets/ (la voz en off, ADR 0009).
+export type Adjunto = { nombre: string; datos: Uint8Array };
+export type Renderizador = (html: string, id: string, adjuntos?: Adjunto[]) => Promise<string>;
 
-export const renderizarMp4: Renderizador = async (html, id) => {
+export const renderizarMp4: Renderizador = async (html, id, adjuntos = []) => {
   if (!/^[\w-]{1,80}$/.test(id)) throw new Error(`id de píldora inválido: ${id}`);
   const dir = await mkdtemp(join(tmpdir(), "pildora-"));
   try {
     await writeFile(join(dir, "index.html"), html);
+    if (adjuntos.length) await mkdir(join(dir, "assets"), { recursive: true });
+    for (const a of adjuntos) {
+      if (!/^[\w.-]{1,80}$/.test(a.nombre) || a.nombre.startsWith(".")) throw new Error(`nombre de adjunto inválido: ${a.nombre}`);
+      await writeFile(join(dir, "assets", a.nombre), a.datos);
+    }
     await writeFile(join(dir, "hyperframes.json"), JSON.stringify({ paths: { assets: "assets" } }));
     const salida = join(dir, "salida.mp4");
     await ejecutar("npx", ["--yes", HYPERFRAMES, "render", "--quality", "looks", "-o", salida], { cwd: dir, timeout: TOPE_MS, maxBuffer: 16 * 1024 * 1024 });
