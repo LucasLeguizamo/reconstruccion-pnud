@@ -1,7 +1,8 @@
 // Tests de la compuerta pura. Correr: pnpm test (node --test, sin dependencias).
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { aplicar, evaluar, normNumero, pendienteDeResolver, semaforo, sobregiro, tope, PPM, type Actor, type AlertaGuardada, type Estado, type Linea, type Proveedor, type Solicitud } from "../lib/compuerta.ts";
+import { patrimonioDeRues, type Rues } from "../lib/croma/senales.ts";
+import { aplicar, capacidad, evaluar, normNumero, pendienteDeResolver, pideFirma, semaforo, sobregiro, tope, PPM, type Actor, type AlertaGuardada, type Estado, type Linea, type Proveedor, type Solicitud } from "../lib/compuerta.ts";
 
 // Mismos valores que la semilla v1 de `parametros` (PARAMETROS §2, §3, §4, §5 y §8).
 const prm = {
@@ -10,6 +11,8 @@ const prm = {
   sobreprecio_alerta: 1.2, sobreprecio_bloqueo: 1.5, tolerancia_cantidad: 0, monto_max_temprano: 0.1, monto_max_tardio: 0.03, dias_inscripcion_temprana: 30, rubro_reserva: "RES",
   adicion_monto_segunda_firma: 200_000_000, aprobaciones_adicion: 2, dup_tolerancia_total: 0.01, dup_ventana_dias: 7, dup_similitud_items: 0.8,
   dup_tolerancia_cantidad: 0.01, dup_tolerancia_precio: 0.01, fracc_ventana_dias: 7, aprobaciones_fraccionamiento: 2, aprobaciones_resolver_alerta: 2,
+  // S9 capacidad: claves de A17/A27 (PARAMETROS §21), ADR 0014.
+  aud_capacidad_multiplo: 10, aud_capacidad_multiplo_grave: 50, aud_puntos_A17: 20, aud_puntos_A27: 40,
 };
 const PESOS = { AGUA: 200000, ALB: 250000, SAL: 200000, ALI: 200000, LOG: 100000, RES: 50000 };
 // Actores (PARAMETROS §8): «coop» verificado con compromiso holgado para las adiciones de los tests de recálculo.
@@ -841,4 +844,143 @@ test("ataque B: D2 no junta números legítimos distintos (FE-10-01 ≠ FE-100-1
   const otra = evaluar(e, fac({ id: "ev-f2", factura_id: "f2", numero: "FE-100-1", cufe: "cufe-2", sha256: "", lineas: [carpa(3, 980_000)] }));
   assert.ok(otra.aceptado, otra.motivo);
   assert.equal(evaluar(e, fac({ id: "ev-f2", factura_id: "f2", numero: "fe 10 001", cufe: "cufe-2", sha256: "", lineas: [carpa(3, 980_000)] })).regla, "D2");
+});
+
+// ── S9 capacidad (PARAMETROS §5, NORMATIVA §7.6 X4, ADR 0014) ──────────────────────────────────────────────────────
+
+// Respuesta real de RUES (Croma rues/entity-by-nit, NIT 901894980) guardada en croma_cache el 2026-12-13: solo los
+// estados financieros. El año es el de la renovación: 2026 reporta el año fiscal 2025.
+const RUES_FUNDACION: Rues = { found: true, entity: { name: "FUNDACION PROSPERIDAD Y FUTURO DEL PACIFICO", registration_status: "ACTIVA", last_renewed_year: "2026" },
+  financials: [{ year: "2024", equity: 40_000_000, total_assets: 40_000_000 }, { year: "2026", equity: 89_110_704, total_assets: 123_442_004 },
+    { year: "2025", equity: 57_000_000, total_assets: 57_000_000 }] };
+const FUNDACION = "901894980";
+// Emergencia con cupo para el caso real: total 400.000 M; ALB tope 100.000 M (máximo por asignación 10.000 M) y AGUA
+// 80.000 M (máximo 8.000 M). Lo previo está en AGUA para que D5 (por rubro) no se mezcle con S9.
+const conFundacion = (previo = 6_050_000_000) => {
+  const e = base({ AGUA: previo });
+  e.total = 400_000_000_000;
+  e.asignaciones = { "secop-1": { rubro: "AGUA", proveedor_nit: FUNDACION, monto: previo, facturado: 0, causado: 0, pagado: 0, fecha: "2026-08-20" } };
+  return e;
+};
+const provF = (patrimonio = patrimonioDeRues(RUES_FUNDACION, "2026-12-13 02:59:47.539")): Proveedor =>
+  ({ nit: FUNDACION, estado: "VALIDADO", fecha_inscripcion: "2026-08-12", patrimonio });
+
+test("caso real: la Fundación Prosperidad y Futuro del Pacífico (10.100 M con 89 M de patrimonio, 113×) exige dos firmas (S9)", () => {
+  const pat = patrimonioDeRues(RUES_FUNDACION, "2026-12-13 02:59:47.539");
+  assert.deepEqual(pat, { valor: 89_110_704, anio_renovacion: 2026, as_of: "2026-12-13 02:59:47.539" }); // el último balance, no el primero
+
+  const e = conFundacion();
+  const pedido = { tipo: "ASIGNACION" as const, id: "a-fund", rubro: "ALB", monto: 4_050_000_000, proveedor: provF(), usuario: "coord1", motivo: "carrotanques" };
+  const d = evaluar(e, pedido);
+  assert.equal(d.aceptado, false);
+  assert.equal(d.regla, "S9", d.motivo);
+  assert.ok(pideFirma(d.regla), "la UI abre el modal de segunda firma");
+  assert.deepEqual(d.eventos.map((v) => v.tipo), ["RECHAZO"]); // el rechazo queda en el libro (regla 5)
+  assert.match(d.motivo, /\$6\.050\.000\.000 ya asignados en la emergencia \+ \$4\.050\.000\.000 de esta asignación = \$10\.100\.000\.000 = 113,3 veces el patrimonio de \$89\.110\.704 en RUES \(renovación 2026, año fiscal 2025\)/);
+  assert.match(d.motivo, /exige 2 firmas distintas, hay 1/);
+  const [s9] = d.senales ?? [];
+  assert.equal(s9.codigo, "S9");
+  assert.equal(s9.nivel, "ALTA");
+  assert.equal(s9.puntos, 40); // aud_puntos_A27
+  assert.equal(s9.umbral, 50);
+  assert.equal(s9.acumulado, 10_100_000_000);
+  assert.equal(Math.round(s9.razon * 10) / 10, 113.3);
+  assert.equal(d.alertas?.[0].regla, "S9");
+  assert.equal(d.alertas?.[0].entidad_id, "a-fund");
+
+  const ok = evaluar(e, { ...pedido, aprobaciones: ["aprob1"] });
+  assert.ok(ok.aceptado, ok.motivo);
+  assert.deepEqual(ok.eventos[0].aprobaciones, ["aprob1"]);
+  assert.equal(ok.senales?.[0].disparada, true);
+  assert.equal(ok.alertas?.[0].regla, "S9");
+  assert.equal(evaluar(e, { ...pedido, aprobaciones: ["coord1"] }).regla, "S9"); // la firma propia no cuenta
+});
+
+test("S9: ALERTA entre 10× y 50× (20 puntos), sin disparo hasta 10×, y sin patrimonio no dispara: «sin dato»", () => {
+  const pat = { valor: 100_000_000, anio_renovacion: 2026, as_of: null };
+  const e = conFundacion(500_000_000);
+  // 500 M previos + 499 M = 999 M = 9,99× → no dispara; una sola firma basta.
+  const bajo = evaluar(e, { tipo: "ASIGNACION", id: "b", rubro: "ALB", monto: 499_000_000, proveedor: provF(pat), usuario: "u1", motivo: "m" });
+  assert.ok(bajo.aceptado, bajo.motivo);
+  assert.equal(bajo.senales?.[0].disparada, false);
+  assert.equal(bajo.alertas, undefined);
+  // 500 M + 1.000 M = 15× → ALERTA, 20 puntos (aud_puntos_A17), segunda firma.
+  const medio = evaluar(e, { tipo: "ASIGNACION", id: "m", rubro: "ALB", monto: 1_000_000_000, proveedor: provF(pat), usuario: "u1", motivo: "m" });
+  assert.equal(medio.regla, "S9");
+  assert.equal(medio.senales?.[0].nivel, "ALERTA");
+  assert.equal(medio.senales?.[0].puntos, 20);
+  assert.match(medio.motivo, /15 veces .* umbral 10 veces \(aud_capacidad_multiplo\)/);
+  // Lo liberado no cuenta: con la asignación previa liberada a 0, 1.000 M = 10× exacto, no supera el umbral.
+  const lib = conFundacion(500_000_000); lib.asignaciones["secop-1"].monto = 0;
+  assert.ok(evaluar(lib, { tipo: "ASIGNACION", id: "l", rubro: "ALB", monto: 1_000_000_000, proveedor: provF(pat), usuario: "u1", motivo: "m" }).aceptado);
+  // Sin estados financieros, o patrimonio ≤ 0: no dispara, queda registrada como «sin dato» y no se inventa nada.
+  for (const p of [null, undefined, { valor: 0, anio_renovacion: 2026, as_of: null }, { valor: -5_000_000, anio_renovacion: 2025, as_of: null }]) {
+    const d = evaluar(e, { tipo: "ASIGNACION", id: "n", rubro: "ALB", monto: 9_000_000_000, proveedor: { ...provF(), patrimonio: p }, usuario: "u1", motivo: "m" });
+    assert.ok(d.aceptado, d.motivo);
+    assert.equal(d.senales?.[0].evaluada, false);
+    assert.equal(d.senales?.[0].valor, "sin dato");
+    assert.match(d.senales?.[0].detalle ?? "", /^Sin dato: /);
+  }
+  assert.equal(patrimonioDeRues({ found: true, financials: [] }), null);
+  assert.equal(patrimonioDeRues({ found: false }), null);
+  assert.equal(patrimonioDeRues({ found: true, financials: [{ year: "2026", equity: null }] }), null);
+  // Solo suma lo del mismo NIT.
+  const otro = conFundacion(); otro.asignaciones["secop-1"].proveedor_nit = "800";
+  assert.equal(capacidad(otro, FUNDACION, 1, pat).acumulado, 1);
+});
+
+test("S9 junto a otras reglas: si faltan firmas por varias, la regla es FIRMAS y el motivo nombra a todas", () => {
+  const e = conFundacion();
+  const d = evaluar(e, { tipo: "ASIGNACION", id: "x", rubro: "ALB", monto: 4_050_000_000, proveedor: { ...provF(), estado: "VALIDADO_CON_ALERTA" }, usuario: "u1", motivo: "m" });
+  assert.equal(d.regla, "FIRMAS");
+  assert.match(d.motivo, /proveedor validado con alerta; capacidad \(S9\)/);
+  assert.ok(evaluar(e, { tipo: "ASIGNACION", id: "x", rubro: "ALB", monto: 4_050_000_000, proveedor: { ...provF(), estado: "VALIDADO_CON_ALERTA" }, usuario: "u1", motivo: "m", aprobaciones: ["aprob1"] }).aceptado);
+});
+
+test("propiedad S9: 3.000 asignaciones al azar con patrimonios al azar nunca aceptan una S9 disparada con una firma ni rompen I1", () => {
+  let seed = 99;
+  const rnd = () => ((seed = (seed * 1103515245 + 12345) % 2 ** 31) / 2 ** 31);
+  const nits = ["n1", "n2", "n3"];
+  const pats: Record<string, Proveedor["patrimonio"]> = { n1: { valor: 5_000_000, anio_renovacion: 2026, as_of: null }, n2: null, n3: { valor: 400_000_000, anio_renovacion: 2025, as_of: null } };
+  let e = base();
+  let disparadas = 0, sinDato = 0, conDosFirmas = 0;
+  for (let i = 0; i < 3000; i++) {
+    const nit = nits[Math.floor(rnd() * nits.length)];
+    const rubro = ["AGUA", "ALB", "SAL", "ALI", "LOG"][Math.floor(rnd() * 5)];
+    const firmas = rnd() < 0.5 ? ["u2"] : [];
+    const s: Solicitud = { tipo: "ASIGNACION", id: `s${i}`, rubro, monto: 1 + Math.floor(rnd() * 40_000_000), usuario: "u1", motivo: "m", aprobaciones: firmas,
+      proveedor: { nit, estado: "VALIDADO", fecha_inscripcion: "2026-08-12", patrimonio: pats[nit] } };
+    const d = evaluar(e, s);
+    const s9 = d.senales?.[0];
+    if (s9) {
+      assert.equal(s9.nit, nit);
+      assert.equal(s9.disparada, s9.evaluada && s9.razon > prm.aud_capacidad_multiplo, `S9 coherente con su razón en ${s.id}`);
+      assert.equal(s9.puntos, !s9.disparada ? 0 : s9.razon > prm.aud_capacidad_multiplo_grave ? prm.aud_puntos_A27 : prm.aud_puntos_A17);
+      if (!s9.evaluada) sinDato++;
+    }
+    if (!d.aceptado) { assert.deepEqual(d.eventos.map((v) => v.tipo), ["RECHAZO"]); continue; }
+    if (s9?.disparada) { disparadas++; assert.ok(firmas.length > 0, `S9 disparada aceptada con una firma en ${s.id}`); conDosFirmas++; }
+    e = aplicar(e, d.eventos);
+    for (const r of Object.keys(PESOS)) assert.ok((e.comprometido[r] ?? 0) <= tope(e, r), `I1 en ${r} tras ${s.id}`);
+  }
+  assert.ok(disparadas > 10 && sinDato > 10 && conDosFirmas > 10, `cobertura: ${disparadas} disparadas, ${sinDato} sin dato`);
+});
+
+const vivoCH = Boolean(process.env.CLICKHOUSE_URL);
+test("en vivo: el patrimonio de la Fundación sale de croma_cache (89.110.704, renovación 2026) y S9 exige dos firmas", { skip: !vivoCH && "sin credenciales de ClickHouse" }, async () => {
+  const { cliente } = await import("../lib/ch.ts");
+  const c = cliente();
+  try {
+    const rs = await c.query({ query: `SELECT response_json, toString(as_of) AS as_of FROM croma_cache
+      WHERE endpoint = 'rues/entity-by-nit' AND status_code = 200 AND JSONExtractString(request_json, 'document_number') = {d:String}
+      ORDER BY ts DESC LIMIT 1`, query_params: { d: FUNDACION }, format: "JSONEachRow" });
+    const [r] = await rs.json<{ response_json: string; as_of: string }>();
+    assert.ok(r, "croma_cache tiene la respuesta de RUES del NIT 901894980");
+    const pat = patrimonioDeRues(JSON.parse(r.response_json) as Rues, r.as_of);
+    assert.equal(pat?.valor, 89_110_704);
+    assert.equal(pat?.anio_renovacion, 2026);
+    const d = evaluar(conFundacion(), { tipo: "ASIGNACION", id: "a-vivo", rubro: "ALB", monto: 4_050_000_000, proveedor: provF(pat), usuario: "coord1", motivo: "m" });
+    assert.equal(d.regla, "S9");
+    assert.match(d.motivo, /113,3 veces .* exige 2 firmas distintas, hay 1/);
+  } finally { await c.close(); }
 });

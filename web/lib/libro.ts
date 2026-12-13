@@ -5,7 +5,8 @@
 // distribuido (ClickHouse Keeper o un Postgres pequeño como dueño del cupo).
 import type { ClickHouseClient } from "@clickhouse/client";
 import { cliente } from "./ch.ts";
-import { evaluar, montoDe, rubroDe, type Actor, type Alerta, type AlertaGuardada, type Asignacion, type Decision, type Estado, type Evento, type Factura, type Linea, type Prm, type Proveedor, type Solicitud } from "./compuerta.ts";
+import { evaluar, montoDe, rubroDe, type Actor, type Alerta, type AlertaGuardada, type Asignacion, type Decision, type Estado, type Evento, type Factura, type Linea, type Prm, type Proveedor, type SenalCapacidad, type Solicitud } from "./compuerta.ts";
+import { RUES, patrimonioDeRues, type Rues } from "./croma/senales.ts";
 
 const colas = new Map<string, Promise<unknown>>();
 
@@ -23,7 +24,9 @@ const NUM = ["umbral_alerta", "umbral_critico", "umbral_bloqueo", "aprobaciones_
   "monto_max_temprano", "monto_max_tardio", "dias_inscripcion_temprana", "sobreprecio_alerta", "sobreprecio_bloqueo", "tolerancia_cantidad",
   "adicion_monto_segunda_firma", "aprobaciones_adicion", "dup_tolerancia_total", "dup_ventana_dias", "dup_similitud_items",
   "dup_tolerancia_cantidad", "dup_tolerancia_precio",
-  "fracc_ventana_dias", "aprobaciones_fraccionamiento", "aprobaciones_resolver_alerta"] as const;
+  "fracc_ventana_dias", "aprobaciones_fraccionamiento", "aprobaciones_resolver_alerta",
+  // S9 capacidad (PARAMETROS §5): reusa los umbrales y puntos de A17/A27 (§21), ADR 0014.
+  "aud_capacidad_multiplo", "aud_capacidad_multiplo_grave", "aud_puntos_A17", "aud_puntos_A27"] as const;
 
 async function filas<T>(c: ClickHouseClient, query: string, query_params: Record<string, unknown>) {
   const rs = await c.query({ query, query_params, format: "JSONEachRow", clickhouse_settings: FUERTE });
@@ -112,11 +115,25 @@ function base(detalle: string | undefined): Record<string, number> | undefined {
   try { return JSON.parse(detalle).pesos_base; } catch { return undefined; }
 }
 
-async function leerProveedor(c: ClickHouseClient, emergencia_id: string, nit: string): Promise<Proveedor | undefined> {
+async function leerProveedor(c: ClickHouseClient, emergencia_id: string, nit: string, conPatrimonio = false): Promise<Proveedor | undefined> {
   const r = await filas<Proveedor>(c,
     `SELECT nit, toString(estado) AS estado, toString(fecha_inscripcion) AS fecha_inscripcion
      FROM proveedores FINAL WHERE emergencia_id = {e:String} AND nit = {n:String}`, { e: emergencia_id, n: nit });
-  return r[0];
+  if (!r[0] || !conPatrimonio) return r[0];
+  return { ...r[0], patrimonio: await leerPatrimonio(c, nit) };
+}
+
+// Patrimonio para S9: la última respuesta 200 de RUES en croma_cache para el NIT (sin dígito de verificación, como lo
+// pide Croma). Sin TTL: el balance es anual y el detalle dice la renovación y el as_of. No llama a Croma: si no hay
+// respuesta guardada, S9 queda «sin dato» (validar el proveedor en /proveedores la trae).
+async function leerPatrimonio(c: ClickHouseClient, nit: string) {
+  const doc = /^[89]\d{9}$/.test(nit) ? nit.slice(0, 9) : nit;
+  const r = await filas<{ response_json: string; as_of: string }>(c,
+    `SELECT response_json, toString(as_of) AS as_of FROM croma_cache
+     WHERE endpoint = {en:String} AND status_code = 200 AND JSONExtractString(request_json, 'document_number') = {d:String}
+     ORDER BY ts DESC LIMIT 1`, { en: RUES, d: doc });
+  if (!r[0]) return null;
+  try { return patrimonioDeRues(JSON.parse(r[0].response_json) as Rues, r[0].as_of); } catch { return null; }
 }
 
 export type Pedido = Solicitud & { emergencia_id: string; proveedor_nit?: string };
@@ -156,7 +173,7 @@ async function alertasDe(c: ClickHouseClient, emergencia_id: string, filtro: str
 // techo, líneas, alertas de la factura y la alerta a resolver.
 async function completar(c: ClickHouseClient, pedido: Pedido, estado: Estado): Promise<Solicitud> {
   const e = pedido.emergencia_id;
-  if (pedido.tipo === "ASIGNACION" && pedido.proveedor_nit) return { ...pedido, proveedor: await leerProveedor(c, e, pedido.proveedor_nit) };
+  if (pedido.tipo === "ASIGNACION" && pedido.proveedor_nit) return { ...pedido, proveedor: await leerProveedor(c, e, pedido.proveedor_nit, true) };
   if (pedido.tipo === "FACTURA") return { ...pedido, lineas: await conTecho(c, pedido.lineas) };
   if (pedido.tipo === "RECIBIDO") return { ...pedido, lineas: await lineasDe(c, e, pedido.factura_id) };
   if (pedido.tipo === "PAGO") {
@@ -204,6 +221,17 @@ async function guardarAlertas(c: ClickHouseClient, emergencia_id: string, id: st
       estado: a.estado ?? "ABIERTA", resuelta_por: a.resuelta_por ?? "", version: Date.now(), ts })) });
 }
 
+// S9 (y lo que venga evaluado al asignar) a proveedor_senales, append-only, con evaluacion_id = id del pedido: queda
+// aunque la asignación se rechace por falta de firma. No es una evaluación del proveedor: 13_integridad_libro la lee
+// aparte (I5) y no la mezcla con el score de validación.
+async function guardarSenales(c: ClickHouseClient, emergencia_id: string, id: string, senales: SenalCapacidad[] = [], ts: string) {
+  if (!senales.length) return;
+  await c.insert({ table: "proveedor_senales", format: "JSONEachRow", clickhouse_settings: { insert_deduplication_token: `senales:${id}` },
+    values: senales.map((x) => ({ emergencia_id, nit: x.nit, evaluacion_id: id, codigo: x.codigo, disparada: x.disparada ? 1 : 0, puntos: x.puntos,
+      valor: x.valor, umbral: x.umbral_txt, fuente: x.evaluada ? "RUES" : "SIN_DATO", croma_endpoint: x.evaluada ? RUES : "",
+      as_of: x.as_of, fuente_simulada: 0, detalle: x.detalle, ts })) });
+}
+
 const ahora = () => new Date().toISOString().replace("T", " ").replace("Z", "");
 
 // Evalúa y registra un pedido. Una sola operación = un solo INSERT (atómico en ClickHouse) con token = id del pedido:
@@ -227,6 +255,7 @@ export function registrar(pedido: Pedido, c: ClickHouseClient = cliente()): Prom
       clickhouse_settings: { insert_deduplication_token: pedido.id },
     });
     await guardarAlertas(c, pedido.emergencia_id, pedido.id, d.alertas, ts);
+    await guardarSenales(c, pedido.emergencia_id, pedido.id, d.senales, ts);
     return d;
   });
 }

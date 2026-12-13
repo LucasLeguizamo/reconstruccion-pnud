@@ -358,6 +358,9 @@ CREATE TABLE IF NOT EXISTS proveedor_senales
 )
 ENGINE = MergeTree
 ORDER BY (emergencia_id, nit, ts, codigo);
+-- S9 capacidad (PARAMETROS §5, ADR 0014): se evalua al ASIGNAR, con evaluacion_id = id del pedido. Agregar un valor al
+-- final de un Enum8 es un cambio de metadatos (no reescribe partes) y es idempotente.
+ALTER TABLE proveedor_senales MODIFY COLUMN codigo Enum8('S1' = 1, 'S2' = 2, 'S3' = 3, 'S4' = 4, 'S5' = 5, 'S6' = 6, 'S7' = 7, 'S8' = 8, 'S9' = 9);
 
 -- -----------------------------------------------------------------------------
 -- catalogo_items
@@ -527,7 +530,7 @@ CREATE TABLE IF NOT EXISTS alertas
 (
     id              String,
     emergencia_id   LowCardinality(String),
-    regla           LowCardinality(String),             -- D1..D6, SOBREPRECIO, SIN_REFERENCIA, S1..S8, SOBREGIRO, C1..C5, P1 (cambio de parametro rechazado), R1 (rechazo por rol o separacion de funciones)
+    regla           LowCardinality(String),             -- D1..D6, SOBREPRECIO, SIN_REFERENCIA, S1..S9, SOBREGIRO, C1..C5, P1 (cambio de parametro rechazado), R1 (rechazo por rol o separacion de funciones)
     nivel           Enum8('INFO' = 1, 'ALERTA' = 2, 'BLOQUEA' = 3),
     entidad_tipo    LowCardinality(String),             -- FACTURA, PROVEEDOR, ASIGNACION, RUBRO
     entidad_id      String,

@@ -3,6 +3,9 @@
 //   S1 antigüedad y S7 matrícula ← RUES (`rues/entity-by-nit`, 10 cr.)
 //   S3 sin contratos y S8 sanciones SECOP ← SECOP (`secop/profile`, 1 cr.)
 // S2, S4, S5 y S6 quedan «no evaluada» con el motivo (0 puntos, y la pantalla lo dice): no se inventan.
+// S9 capacidad depende de la asignación: la evalúa la compuerta (compuerta.ts, capacidad()); aquí solo patrimonioDeRues().
+
+import type { Patrimonio } from "../compuerta.ts";
 
 // Nombre corto = el de croma_cache.endpoint / croma_llamadas.endpoint / proveedor_senales.croma_endpoint.
 export const RUES = "rues/entity-by-nit";
@@ -20,7 +23,21 @@ export type Rues = {
     primary_activity?: { code?: string | null; description?: string | null } | null;
   } | null;
   related_parties?: { document_type?: string | null; document_number?: string | null; name?: string | null; role?: string | null }[] | null;
+  // Estados financieros reportados al renovar. `year` es el año de RENOVACIÓN: reporta el año fiscal anterior.
+  financials?: { year?: string | null; equity?: number | null; total_assets?: number | null }[] | null;
 };
+
+// Patrimonio del último estado financiero de RUES para S9 (PARAMETROS §5): el del mayor año de renovación con
+// `equity` numérico. null si RUES no trae ninguno (S9 queda «sin dato»). Un patrimonio ≤ 0 se devuelve tal cual: la
+// compuerta lo trata como sin dato, porque la razón no se define, pero el número queda en el detalle.
+export function patrimonioDeRues(rues: Rues | null | undefined, as_of: string | null = null): Patrimonio | null {
+  const fs = (rues?.found ? rues.financials ?? [] : [])
+    .map((f) => ({ anio: Number(f?.year), equity: f?.equity }))
+    .filter((f): f is { anio: number; equity: number } => Number.isInteger(f.anio) && f.anio > 0 && typeof f.equity === "number" && Number.isFinite(f.equity));
+  if (!fs.length) return null;
+  const u = fs.reduce((a, b) => (b.anio > a.anio ? b : a));
+  return { valor: Math.round(u.equity), anio_renovacion: u.anio, as_of };
+}
 export type Perfil = {
   as_of?: string | null; found: boolean;
   supplier?: {
