@@ -28,6 +28,7 @@ Decisiones difíciles de revertir, con su contexto y las alternativas descartada
 | [0022](0022-ciclo-de-auditoria-programado.md) | Ciclo de auditoría programado: ingesta, agentes, Croma con presupuesto por ciclo y delta entre corridas | Aceptada | 2026-12-13 |
 | [0022](0022-actualizaciones-dependencias.md) | Actualizaciones verificadas, parejas compatibles y límites explícitos del toolchain | Aceptada | 2026-12-13 |
 | [0023](0023-reputacion-de-contratistas-con-croma.md) | Reputación de los contratistas de la crisis con Croma: antecedentes, vínculos y capacidad para todos, por valor y con presupuesto propio | Aceptada | 2026-12-13 |
+| [0024](0024-persona-natural-efectiva-ley-1581.md) | Persona natural efectiva: lo público no muestra la cédula ni el nombre de quien SECOP marca como jurídica (Ley 1581) | Aceptada | 2026-12-13 |
 | [0025](0025-evidencia-vencida-y-reglas-ruidosas.md) | Evidencia vencida (A17, A27, A21) y alcance de las reglas ruidosas (A3, A6, A13), con la tasa de acierto de cada regla | Aceptada | 2026-12-13 |
 
 ## Cómo agregar una

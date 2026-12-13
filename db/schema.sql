@@ -980,7 +980,10 @@ FROM values('clave String, valor_num Decimal(18, 6), valor_txt String, unidad St
     ('hist_proceso_convenio_patron', 0, '(?i)aunar esfuerzos|convenio interadministrativo', 'regex', '§20'),
     ('hist_proceso_no_contractual', 0, '(?i)solicitud de informaci|subasta de prueba', 'regex', '§20'),
     ('hist_proceso_estado_excluido', 0, '(?i)^(cancelado|borrador)$', 'regex', '§20'),
-    ('hist_procesos_croma_presupuesto', 300, '', 'creditos', '§20'))
+    ('hist_procesos_croma_presupuesto', 300, '', 'creditos', '§20'),
+    ('pub_pn_documento_patron', 0, '^[0-9]{6,10}$', 'regex', '§18'),
+    ('pub_pn_nit_empresa_patron', 0, '^[89][0-9]{8,9}$', 'regex', '§18'),
+    ('pub_pn_razon_social_patron', 0, '(^| )(s a s|sas|s a|sa|ltda|limitada|sociedad|cia|compania|fundacion|corporacion|corp|asociacion|consorcio|union temporal|ut|e s p|esp|e s e|ese|e u|eu|cooperativa|coop|s en c|s c a|sca|inc|llc)( |$)', 'regex', '§18'))
 WHERE clave NOT IN (SELECT clave FROM parametros WHERE emergencia_id = '*' AND version = 1);
 
 -- Migracion (ADR 0016): hist_otra_emergencia_patron suma «frente frio» y «climatologico» (Decreto 464 de 2026: el FNGRD
@@ -1040,6 +1043,9 @@ WITH
     (SELECT valor_txt FROM parametros_vigentes(emergencia_id = 'historico', a_fecha = now64(3)) WHERE clave = 'hist_fondo_sismo_patron') AS p_fondo_sismo,
     (SELECT valor_txt FROM parametros_vigentes(emergencia_id = 'historico', a_fecha = now64(3)) WHERE clave = 'hist_entidad_territorial_patron') AS p_territorial,
     (SELECT valor_txt FROM parametros_vigentes(emergencia_id = 'historico', a_fecha = now64(3)) WHERE clave = 'hist_regimen_esal_justificacion') AS p_esal,
+    (SELECT valor_txt FROM parametros_vigentes(emergencia_id = 'historico', a_fecha = now64(3)) WHERE clave = 'pub_pn_documento_patron') AS p_pn_doc,
+    (SELECT valor_txt FROM parametros_vigentes(emergencia_id = 'historico', a_fecha = now64(3)) WHERE clave = 'pub_pn_nit_empresa_patron') AS p_pn_nit,
+    (SELECT valor_txt FROM parametros_vigentes(emergencia_id = 'historico', a_fecha = now64(3)) WHERE clave = 'pub_pn_razon_social_patron') AS p_pn_razon,
     (SELECT CAST((groupArray(clave), groupArray(codigo)), 'Map(String, String)')
      FROM (SELECT codigo, arrayJoin(claves) AS clave FROM divipola_departamentos FINAL)) AS m_dep,
     (SELECT CAST((groupArray(codigo), groupArray(nombre)), 'Map(String, String)') FROM divipola_departamentos FINAL) AS m_dep_nombre,
@@ -1078,6 +1084,10 @@ SELECT
     dateDiff('day', coalesce(fecha_inicio, fecha_firma), fecha_fin) AS plazo_bruto,
     if(plazo_bruto >= 0, plazo_bruto, NULL) AS plazo_dias, dias_adicionados,
     persona_natural, proveedor_id, nit_std(proveedor_id) AS proveedor_nit_std, -- sin DV: 37 proveedores aparecian con y sin el (ADR 0013)
+    -- Persona natural efectiva (Ley 1581, ADR 0024): SECOP marca como juridica a quien firma con su cedula como NIT. Unica
+    -- definicion; las vistas publicas ocultan NIT y nombre si es 1. persona_natural no cambia (lo usan las reglas).
+    toUInt8(persona_natural = 1 OR (match(proveedor_id, p_pn_doc) AND NOT match(proveedor_id, p_pn_nit)
+                                    AND NOT match(clave_txt(proveedor), p_pn_razon))) AS persona_natural_efectiva,
     proveedor, valor, valor_facturado, valor_pagado, valor_pendiente_ejecucion,
     orden_entidad, sector, origen_recursos, destino_gasto, es_pyme, url,
     arrayFilter(x -> x != '', [
@@ -1852,10 +1862,16 @@ WITH
     (SELECT valor_num FROM parametros_vigentes(emergencia_id = 'auditoria', a_fecha = now64(3)) WHERE clave = 'aud_score_tope') AS p_tope,
     (SELECT valor_num FROM parametros_vigentes(emergencia_id = 'auditoria', a_fecha = now64(3)) WHERE clave = 'aud_nivel_critico_min') AS p_critico,
     (SELECT valor_num FROM parametros_vigentes(emergencia_id = 'auditoria', a_fecha = now64(3)) WHERE clave = 'aud_nivel_alto_min') AS p_alto,
-    (SELECT valor_num FROM parametros_vigentes(emergencia_id = 'auditoria', a_fecha = now64(3)) WHERE clave = 'aud_nivel_medio_min') AS p_medio
+    (SELECT valor_num FROM parametros_vigentes(emergencia_id = 'auditoria', a_fecha = now64(3)) WHERE clave = 'aud_nivel_medio_min') AS p_medio,
+    -- Ley 1581 (ADR 0024): el documento de una persona natural no sale en el texto del hallazgo.
+    ((t, id) -> replaceRegexpAll(replaceRegexpAll(t, concat('(El p|P)roveedor ', id, '\\b'), 'El contratista'), concat('\\b', id, '\\b'), 'el contratista')) AS sin_documento
 SELECT
     c.id_contrato AS id_contrato, c.url AS url, c.entidad_std AS entidad, c.nit_entidad_std AS nit_entidad,
-    c.departamento_std_nombre AS departamento, c.proveedor_id AS proveedor_id, c.proveedor AS proveedor, c.persona_natural AS persona_natural,
+    c.departamento_std_nombre AS departamento, c.proveedor_id AS proveedor_id, c.persona_natural AS persona_natural,
+    -- Lo publico (Ley 1581, ADR 0024): persona natural efectiva sin NIT ni nombre. proveedor_id queda para uso interno.
+    c.persona_natural_efectiva AS persona_natural_efectiva,
+    if(persona_natural_efectiva = 1, '', c.proveedor_id) AS nit_proveedor,
+    if(persona_natural_efectiva = 1, 'Persona natural', c.proveedor) AS proveedor,
     c.tipo_de_contrato AS tipo_de_contrato, c.rubro_sugerido AS rubro_sugerido, c.unspsc AS unspsc, c.objeto AS objeto,
     c.fecha_firma AS fecha_firma, c.fecha_fin AS fecha_fin, c.valor AS valor, c.valor_facturado AS valor_facturado, c.valor_pagado AS valor_pagado,
     c.periodo AS periodo, c.crisis_estado AS crisis_estado,
@@ -1866,7 +1882,11 @@ SELECT
     multiIf(score >= p_critico, 'CRITICO', score >= p_alto, 'ALTO', score >= p_medio, 'MEDIO', score > 0, 'BAJO', 'SIN_HALLAZGOS') AS nivel,
     toUInt32(least(ifNull(h.puntos_ord_brutos, 0), p_tope)) AS score_ordinario,
     multiIf(score_ordinario >= p_critico, 'CRITICO', score_ordinario >= p_alto, 'ALTO', score_ordinario >= p_medio, 'MEDIO', score_ordinario > 0, 'BAJO', 'SIN_HALLAZGOS') AS nivel_ordinario,
-    ifNull(h.n_hallazgos, 0) AS n_hallazgos, h.reglas AS reglas, h.desglose AS desglose,
+    ifNull(h.n_hallazgos, 0) AS n_hallazgos, h.reglas AS reglas,
+    if(persona_natural_efectiva = 1 AND c.proveedor_id != '',
+       arrayMap(x -> CAST((x.regla, x.tipo_regla, x.aplicacion, x.severidad, x.puntos, x.puntos_ordinario, sin_documento(x.condicion, c.proveedor_id),
+                           x.valor_observado, x.umbral, x.unidad, x.fuente), 'Tuple(regla String, tipo_regla String, aplicacion String, severidad String, puntos UInt8, puntos_ordinario UInt8, condicion String, valor_observado Decimal(18, 4), umbral Decimal(18, 4), unidad String, fuente String)'), h.desglose),
+       h.desglose) AS desglose,
     -- AUDITADO: su contratista se verifico con Croma (web/scripts/auditoria.ts). NO_AUDITADO no significa limpio: las reglas de
     -- contratista (A11, A12, A15-A17, A21, A22, A27, A28) no se evaluaron.
     if(c.proveedor_id IN (SELECT nit FROM proveedores FINAL WHERE emergencia_id = 'auditoria'), 'AUDITADO', 'NO_AUDITADO') AS cobertura_contratista
@@ -2447,7 +2467,9 @@ GROUP BY ciclo_id, orden, paso;
 --   CONTRATISTA_AUDITADO                                 NIT verificado con Croma por primera vez entre las dos corridas
 -- Los dos niveles se cortan con los aud_nivel_*_min VIGENTES (mismo corte para comparar); los puntos son los que dejo cada
 -- corrida con sus parametros (hallazgos_contrato.version_parametros). Sin corrida anterior la vista esta vacia.
--- Sin PII: nit_proveedor vacio si es persona natural (Ley 1581). Sin JOIN a parametros: escalares (query-join-consider-alternatives).
+-- Sin PII (Ley 1581, ADR 0024): si el contratista es persona natural efectiva (v_contratos_std.persona_natural_efectiva, tambien
+-- en CONTRATISTA_AUDITADO) nit_proveedor sale vacio, proveedor 'Persona natural' y su documento no aparece en condicion.
+-- Sin JOIN a parametros: escalares (query-join-consider-alternatives).
 -- -----------------------------------------------------------------------------
 CREATE OR REPLACE VIEW v_auditoria_delta AS
 WITH
@@ -2458,15 +2480,19 @@ WITH
     (SELECT valor_num FROM parametros_vigentes(emergencia_id = 'auditoria', a_fecha = now64(3)) WHERE clave = 'aud_score_tope') AS p_tope,
     (SELECT valor_num FROM parametros_vigentes(emergencia_id = 'auditoria', a_fecha = now64(3)) WHERE clave = 'aud_nivel_critico_min') AS p_critico,
     (SELECT valor_num FROM parametros_vigentes(emergencia_id = 'auditoria', a_fecha = now64(3)) WHERE clave = 'aud_nivel_alto_min') AS p_alto,
-    (SELECT valor_num FROM parametros_vigentes(emergencia_id = 'auditoria', a_fecha = now64(3)) WHERE clave = 'aud_nivel_medio_min') AS p_medio
+    (SELECT valor_num FROM parametros_vigentes(emergencia_id = 'auditoria', a_fecha = now64(3)) WHERE clave = 'aud_nivel_medio_min') AS p_medio,
+    (SELECT groupUniqArray(proveedor_id) FROM v_contratos_std WHERE persona_natural_efectiva = 1 AND persona_natural = 0) AS a_pn,
+    ((t, id) -> replaceRegexpAll(replaceRegexpAll(t, concat('(El p|P)roveedor ', id, '\\b'), 'El contratista'), concat('\\b', id, '\\b'), 'el contratista')) AS sin_documento
 SELECT
     c_act AS corrida_actual, ts_act AS ts_actual, c_ant AS corrida_anterior, ts_ant AS ts_anterior,
     d.tipo AS tipo, d.id_contrato AS id_contrato, d.regla AS regla,
-    if(d.tipo = 'CONTRATISTA_AUDITADO', d.nit, if(c.persona_natural = 1, '', c.proveedor_id)) AS nit_proveedor,
-    if(d.tipo = 'CONTRATISTA_AUDITADO', d.proveedor, c.proveedor) AS proveedor,
+    if(d.tipo = 'CONTRATISTA_AUDITADO', has(a_pn, d.nit), c.persona_natural_efectiva = 1) AS es_pn,
+    if(es_pn, '', if(d.tipo = 'CONTRATISTA_AUDITADO', d.nit, c.proveedor_id)) AS nit_proveedor,
+    if(es_pn, 'Persona natural', if(d.tipo = 'CONTRATISTA_AUDITADO', d.proveedor, c.proveedor)) AS proveedor,
     c.entidad_std AS entidad, c.periodo AS periodo, c.valor AS valor,
     d.nivel_anterior AS nivel_anterior, d.nivel_actual AS nivel_actual, d.score_anterior AS score_anterior, d.score_actual AS score_actual,
-    d.puntos AS puntos, d.nivel_actual = 'CRITICO' AND d.nivel_anterior != 'CRITICO' AS critico_nuevo, d.condicion AS condicion
+    d.puntos AS puntos, d.nivel_actual = 'CRITICO' AND d.nivel_anterior != 'CRITICO' AS critico_nuevo,
+    if(es_pn AND c.proveedor_id != '', sin_documento(d.condicion, c.proveedor_id), d.condicion) AS condicion
 FROM
 (
     SELECT multiIf(ra >= 3 AND rp < 3, 'ENTRA_MEDIO_O_MAS', rp >= 3 AND ra < 3, 'SALE_MEDIO_O_MAS', 'CAMBIO_NIVEL') AS tipo,
@@ -2503,7 +2529,7 @@ FROM
     LEFT JOIN (SELECT nit, razon_social FROM proveedores FINAL WHERE emergencia_id = 'auditoria') AS p ON p.nit = s.nit
     WHERE s.primero > ts_ant AND s.primero <= ts_act
 ) AS d
-LEFT JOIN (SELECT id_contrato, entidad_std, periodo, valor, proveedor_id, proveedor, persona_natural FROM v_contratos_std) AS c
+LEFT JOIN (SELECT id_contrato, entidad_std, periodo, valor, proveedor_id, proveedor, persona_natural_efectiva FROM v_contratos_std) AS c
     ON c.id_contrato = d.id_contrato
 WHERE c_ant != '';
 
@@ -2548,3 +2574,15 @@ FROM t
 UNION ALL
 SELECT h.regla, h.periodo, h.contratos, u.universo, round(100 * h.contratos / u.universo, 2), h.con_puntos, h.evidencia_vencida, t.tasa_pct > p_ruido
 FROM h INNER JOIN u ON u.periodo = h.periodo INNER JOIN t ON t.regla = h.regla;
+
+-- Correccion Ley 1581 (ADR 0024): las alertas C2 escritas antes nombraban a la persona natural efectiva. Se agrega una version
+-- nueva de cada una con el texto sin nombre (ReplacingMergeTree(version), sin UPDATE). Idempotente: corregida no vuelve a entrar.
+INSERT INTO alertas (id, emergencia_id, regla, nivel, entidad_tipo, entidad_id, valor, umbral, unidad, detalle, evidencia,
+                     fuente_simulada, estado, resuelta_por, version, ts)
+SELECT id, emergencia_id, regla, nivel, entidad_tipo, entidad_id, valor, umbral, unidad,
+       concat('Una persona natural', substring(detalle, position(detalle, ' tiene '))), evidencia,
+       fuente_simulada, estado, resuelta_por, version + 1, now64(3)
+FROM alertas FINAL
+WHERE emergencia_id = 'observacion' AND regla = 'C2' AND position(detalle, ' tiene ') > 0
+  AND NOT startsWith(detalle, 'Una persona natural')
+  AND entidad_id IN (SELECT id_contrato FROM v_contratos_std WHERE persona_natural_efectiva = 1);

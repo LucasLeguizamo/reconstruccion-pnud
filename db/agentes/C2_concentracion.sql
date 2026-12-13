@@ -21,7 +21,8 @@ prov AS (
 SELECT
     'C2' AS regla, 'ALERTA' AS nivel, 'CONTRATO' AS entidad_tipo, p.mayor AS entidad_id,
     round(p.suma / e.total, 4) AS valor, (SELECT v FROM prm WHERE clave = 'oc_concentracion') AS umbral, 'participacion' AS unidad,
-    concat(p.proveedor, ' tiene ', toString(round(100 * p.suma / e.total)), ' % de la urgencia manifiesta de ', p.entidad,
+    -- Ley 1581 (ADR 0024): una persona natural efectiva no se nombra en el texto.
+    concat(if(p.proveedor_id IN (SELECT proveedor_id FROM v_contratos_std WHERE persona_natural_efectiva = 1), 'Una persona natural', p.proveedor), ' tiene ', toString(round(100 * p.suma / e.total)), ' % de la urgencia manifiesta de ', p.entidad,
            ' en ', toString(p.anio), ': $', cop(p.suma), ' de $', cop(e.total), ' (', toString(p.n_prov), ' de ', toString(e.n), ' contratos)') AS detalle,
     toJSONString(map('contratos', p.ids)) AS evidencia
 FROM prov AS p
