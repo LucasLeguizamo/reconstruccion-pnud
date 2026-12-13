@@ -296,6 +296,42 @@ export async function auditoriaGate() {
   return proyectar("gate_historial", await leer(sql("45_gate_historial.sql"), { emergencia_id: "*" }))[0] ?? null;
 }
 
+// Destilado de la última corrida (v_auditoria_destilado, AUDITORIA_CRISIS §9): de lo ingestado a lo que la compuerta frena,
+// con contratos y valor en COP por periodo, y lo que no se revisó (NO_AUDITADO, EVIDENCIA_VENCIDA) como cubetas aparte.
+export async function auditoriaDestilado() {
+  return proyectar("destilado_auditoria", await leer(`SELECT * FROM v_auditoria_destilado ORDER BY orden`));
+}
+
+// Cobertura por tipo de irregularidad (tipos_irregularidad, AUDITORIA_CRISIS §9): estado declarado (COBERTURA, PARCIAL o
+// SIN_COBERTURA, con el motivo) y lo que deja hoy cada regla. A23, A29 y A30 no son de grano contrato ni se guardan por corrida:
+// v_cobertura_regla los deja en NULL y aquí se cuentan con db/queries/36 y 37, las mismas consultas de AUDITORIA_CRISIS §3.
+type Entidades = { q36: Fila | undefined; q37: Fila | undefined };
+export function completarReglasEntidad(reglas: Fila[], { q36, q37 }: Entidades): Fila[] {
+  const tasa = (h: unknown, u: unknown) => (Number(u) > 0 ? Math.round((10000 * Number(h)) / Number(u)) / 100 : null);
+  const cuenta: Record<string, [unknown, unknown] | undefined> = {
+    A23: q36 && [q36.procesos_sin_contrato, q36.procesos],
+    A29: q36 && [q36.entidades_sin_publicar, q36.entidades],
+    A30: q37 && [q37.entidades_nomina, q37.entidades],
+  };
+  return reglas.map((r) => {
+    const c = cuenta[String(r.regla)];
+    if (!c || r.hallazgos !== null) return r;
+    return { ...r, hallazgos: Number(c[0]), universo: Number(c[1]), tasa_pct: tasa(c[0], c[1]) };
+  });
+}
+
+export async function auditoriaCobertura() {
+  const [tipos, reglas, [q36], [q37]] = await Promise.all([
+    leer(`SELECT * FROM v_cobertura_irregularidad ORDER BY orden`),
+    leer(`SELECT * FROM v_cobertura_regla`),
+    leer(`SELECT count() AS entidades, countIf(cumple = 0) AS entidades_sin_publicar, sum(vencidos) AS procesos,
+                 sum(n_sin_contrato) AS procesos_sin_contrato FROM (\n${sql("36_publicidad_entidades.sql")}\n)`),
+    leer(`SELECT count() AS entidades, countIf(cumple = 0) AS entidades_nomina FROM (\n${sql("37_urgencia_nomina_entidades.sql")}\n)`),
+  ]);
+  const porRegla = new Map(proyectar("cobertura_regla", completarReglasEntidad(reglas, { q36, q37 })).map((r) => [String(r.regla), r]));
+  return proyectar("cobertura_tipo", tipos).map((t): Fila & { detalle: Fila[] } => ({ ...t, detalle: (t.reglas as string[]).map((r) => porRegla.get(r) ?? { regla: r }) }));
+}
+
 // Resumen por regla de la última corrida: cuántos contratos incumplen, cuántos suman puntos y cuántos quedaron en 0
 // porque el régimen exceptúa el procedimiento (el contraste ingenuo vs correcto, regla por regla).
 export async function auditoriaReglas(sp: URLSearchParams) {

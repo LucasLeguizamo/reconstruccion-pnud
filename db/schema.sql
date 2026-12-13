@@ -2589,3 +2589,240 @@ FROM alertas FINAL
 WHERE emergencia_id = 'observacion' AND regla = 'C2' AND position(detalle, ' tiene ') > 0
   AND NOT startsWith(detalle, 'Una persona natural')
   AND entidad_id IN (SELECT id_contrato FROM v_contratos_std WHERE persona_natural_efectiva = 1);
+
+-- =============================================================================
+-- Destilado de la auditoria y cobertura por tipo de irregularidad (AUDITORIA_CRISIS.md §9). Solo agrega al final.
+-- =============================================================================
+
+-- -----------------------------------------------------------------------------
+-- tipos_irregularidad: catalogo de los tipos de irregularidad que la auditoria deberia encontrar, con las reglas que los
+-- cubren (A*, C*, D*, S*, R1, SOBREPRECIO, CONSTANCIA), la fuente de datos y el estado de cobertura declarado:
+-- COBERTURA, PARCIAL (motivo = por que) o SIN_COBERTURA (motivo = que dato falta). Sin numeros: las cifras salen de
+-- v_cobertura_regla y v_cobertura_irregularidad. La tabla y su justificacion estan en AUDITORIA_CRISIS.md §9: cambiar un
+-- estado es una fila nueva con version mayor (ReplacingMergeTree(version), insert-mutation-avoid-update), nunca un UPDATE.
+-- ORDER BY codigo: la vista lee el catalogo entero (pocas filas).
+-- -----------------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS tipos_irregularidad
+(
+    codigo   LowCardinality(String),
+    orden    UInt8,
+    nombre   String,
+    reglas   Array(LowCardinality(String)),
+    fuente   String,
+    estado   Enum8('COBERTURA' = 1, 'PARCIAL' = 2, 'SIN_COBERTURA' = 3),
+    motivo   String,
+    version  UInt64
+)
+ENGINE = ReplacingMergeTree(version)
+ORDER BY codigo;
+
+INSERT INTO tipos_irregularidad (codigo, orden, nombre, reglas, fuente, estado, motivo, version)
+SELECT codigo, orden, nombre, reglas, fuente, estado, motivo, 1
+FROM values('codigo String, orden UInt8, nombre String, reglas Array(String), fuente String, estado String, motivo String',
+    ('FRACCIONAMIENTO', 1, 'Fraccionamiento', ['A7', 'C1', 'D5'], 'SECOP II datos abiertos (jbjy-vk9h); facturas y asignaciones de la compuerta', 'COBERTURA',
+     'Se mide en todos los contratos de urgencia y en todas las facturas de la compuerta. En contratación directa por urgencia no hay cuantía que evadir: es un indicador, no un incumplimiento (NORMATIVA §7.7).'),
+    ('SOBREPRECIO', 2, 'Sobreprecio: precio unitario frente al precio de referencia del Gobierno', ['A14', 'SOBREPRECIO'], 'Acuerdo Marco de Ayudas Humanitarias 2026 (CCE); órdenes de la TVEC; facturas y precio techo de la compuerta', 'PARCIAL',
+     'Los contratos de SECOP no traen ítems ni precios unitarios: A14 solo evalúa las líneas de la TVEC y de facturas que nombran un producto del Acuerdo Marco. No hay lista oficial de precios ni APU de la UNGRD, MinVivienda o INVÍAS para la obra del sismo (NORMATIVA §7.6, X5).'),
+    ('MONTO_ATIPICO', 3, 'Monto atípico para lo que se compra', ['A9', 'A10', 'C4'], 'SECOP II datos abiertos; línea base pre-crisis por UNSPSC (v_linea_base_unspsc)', 'COBERTURA',
+     'Compara el total del contrato con los de su mismo UNSPSC antes de la crisis, no precios unitarios. Solo contratos de urgencia, la población con que se calibró (ADR 0009).'),
+    ('EXPERIENCIA', 4, 'Falta de experiencia', ['A15', 'A22', 'S3', 'S4'], 'Croma secop_profile; SECOP Integrado de datos abiertos (rpmr-utcd, proveedor_historial)', 'PARCIAL',
+     'Compara el monto con su mayor contrato previo, no el objeto (UNSPSC) de esos contratos. Solo contratos de la crisis con persona jurídica: la persona natural no tiene NIT consultable (Ley 1581).'),
+    ('CAPACIDAD', 5, 'Capacidad frente al patrimonio del registro mercantil', ['A17', 'A27', 'S9'], 'RUES por Croma (estados financieros de la renovación); compuerta al asignar (S9)', 'PARCIAL',
+     'Solo contratistas verificados con Croma. El patrimonio es el del año fiscal anterior a la renovación: si el balance es viejo, el hallazgo queda como EVIDENCIA_VENCIDA y no suma (ADR 0025). Consorcios y uniones temporales no tienen matrícula.'),
+    ('ANTECEDENTES', 6, 'Sanciones, antecedentes e investigaciones por incumplimiento', ['A11', 'A20', 'S8'], 'Croma: secop_sanctions_search, contraloria_fiscal_records y procuraduria_disciplinary_records (NIT y cédula del representante legal)', 'PARCIAL',
+     'Solo contratistas verificados con Croma. Las investigaciones abiertas (A20) no tienen fuente. La inhabilidad por incumplimiento reiterado (Ley 1474 art. 90: multas e incumplimientos en tres años) no se cuenta: solo se ve la sanción en firme.'),
+    ('VINCULOS', 7, 'Cartelización, vínculos y principales accionistas', ['A16', 'S5'], 'RUES (representantes); Supersociedades (socios de las vigiladas); SECOP (teléfono y domicilio)', 'PARCIAL',
+     'Socios solo de sociedades vigiladas por Supersociedades; el registro de beneficiario final (RUB) no es consultable (Ley 2195 art. 13). No se comparan los oferentes de un mismo proceso: compartir representante no prueba colusión (NORMATIVA §7.6, X3).'),
+    ('MATRICULA', 8, 'Matrícula mercantil y existencia', ['A12', 'A21', 'S1', 'S7'], 'RUES por Croma', 'PARCIAL',
+     'Solo contratistas verificados con Croma. Organismos internacionales y entidades especiales no tienen matrícula mercantil: S7 los marca y es un falso positivo conocido.'),
+    ('INSOLVENCIA', 9, 'Insolvencia', ['A28'], 'Supersociedades (procesos de la Ley 1116 de 2006)', 'PARCIAL',
+     'Solo contratistas verificados con Croma. La reorganización no inhabilita para contratar: es un indicador.'),
+    ('CONCENTRACION', 10, 'Concentración en un proveedor', ['A8', 'C2', 'S6'], 'SECOP II datos abiertos; asignaciones de la compuerta', 'COBERTURA',
+     'Contratar directo con un mismo proveedor es legal: es un indicador de riesgo, no una falta.'),
+    ('REGIMEN', 11, 'Régimen de contratación o urgencia mal usados', ['A18', 'A30', 'A24'], 'SECOP II datos abiertos (modalidad y justificación); v_contratos_std.regimen', 'PARCIAL',
+     'A24 (art. 66 invocado sin recursos del FNGRD) no tiene fuente: SECOP no dice de qué fondo sale la plata. A30 se mide por entidad, no por contrato.'),
+    ('CONEXIDAD', 12, 'Objeto sin conexidad con el sismo', ['A19', 'A6', 'A5'], 'Objeto del contrato en SECOP II; prioridad de A19 por Jev (OBSERVACION)', 'PARCIAL',
+     'Solo lee el texto del objeto. La conexidad puede estar en los estudios previos, que no se ingestan.'),
+    ('PLAZO', 13, 'Plazo o vigencia fuera del desastre', ['A3', 'A4'], 'SECOP II datos abiertos (fechas de firma y de fin)', 'COBERTURA',
+     'Se mide en todos los contratos de urgencia de la crisis. El decreto de retorno a la normalidad puede mantener las normas especiales: A4 es un indicador.'),
+    ('ADICIONES', 14, 'Adiciones y modificaciones', ['A1', 'A2', 'A25', 'C5'], 'Croma secop_modifications_search; SECOP II datos abiertos (facturado y pagado)', 'PARCIAL',
+     'Las modificaciones se leyeron para una parte de los contratos (búsquedas por texto y por contrato) y el monto adicionado es una cota inferior. A25 (adición sin justificación publicada) no tiene fuente: los documentos del proceso no se leen.'),
+    ('PAGOS_SIN_CONTRATO', 15, 'Pagos y procesos sin contrato publicado (FNGRD)', ['A23', 'A29'], 'Procesos de SECOP II (p6dx-8zbt) contra contratos (jbjy-vk9h); resoluciones de transferencia del FNGRD (ADR 0018)', 'PARCIAL',
+     'No encontrar el contrato electrónico no prueba que no exista: puede estar como documento del proceso. La plata del sismo del FNGRD sale por transferencias a fondos territoriales, que se cuadran aparte (consultas 22 y 23); el gasto final de esos fondos no está en SECOP.'),
+    ('CALIDAD_DATO', 16, 'Contrato publicado sin fecha o sin valor', ['A13'], 'SECOP II datos abiertos', 'COBERTURA',
+     'Se mide en todos los contratos de la crisis. La calidad del histórico la mide la consulta 17.'),
+    ('FACTURA_DUPLICADA', 17, 'Factura duplicada o contrato duplicado', ['D1', 'D2', 'D3', 'D4', 'C3'], 'Facturas de la compuerta (CUFE DIAN, NIT y número, hash del PDF); SECOP II (C3)', 'PARCIAL',
+     'Cubre las facturas que pasan por la compuerta. Las facturas de los contratos de SECOP no son públicas: ahí solo se busca el contrato duplicado (C3).'),
+    ('DOBLE_FINANCIACION', 18, 'Gasto duplicado entre actores', ['D6'], 'Asignaciones de la compuerta por actor', 'PARCIAL',
+     'Solo entre los actores que registran en la compuerta; lo que cooperantes y privados gastan por fuera no se ve.'),
+    ('ENTREGA', 19, 'Pago sin entrega comprobada', ['CONSTANCIA'], 'Constancias de recibido de la compuerta', 'PARCIAL',
+     'En la compuerta no hay pago sin constancia de recibido. Para los contratos de SECOP no hay una fuente pública de la entrega.'),
+    ('OBJETO_SOCIAL', 20, 'Objeto social (CIIU) ajeno a lo contratado', ['S2'], 'RUES por Croma (CIIU) contra el rubro sugerido por UNSPSC', 'PARCIAL',
+     'Solo contratistas verificados con Croma.'),
+    ('SEPARACION_FUNCIONES', 21, 'Misma persona solicita y aprueba, o recibe y paga', ['R1'], 'Libro de la compuerta (roles y firmas)', 'COBERTURA',
+     'Dentro de la compuerta, siempre. Fuera de ella no hay fuente de quién firmó qué.'),
+    ('CONTROL_FISCAL', 22, 'Urgencia sin envío a la Contraloría', ['A26'], 'Ninguna', 'SIN_COBERTURA',
+     'No hay fuente pública que diga si el contrato de urgencia ordinaria se envió a la Contraloría (Ley 80 art. 43). Haría falta el registro de la Contraloría o el acto de urgencia publicado.'),
+    ('ANTICIPO', 23, 'Anticipo mayor al 50 % o sin fiducia', [], 'Ninguna', 'SIN_COBERTURA',
+     'Los datos abiertos de SECOP que se ingestan no traen el anticipo ni la fiducia (NORMATIVA §3.3).'),
+    ('CONFLICTO_INTERES', 24, 'Conflicto de interés con funcionarios de la entidad', [], 'Ninguna', 'SIN_COBERTURA',
+     'No se cruzan los funcionarios de la entidad (SIGEP, declaraciones de PEP) con los socios y representantes del contratista.'))
+WHERE codigo NOT IN (SELECT codigo FROM tipos_irregularidad);
+
+-- -----------------------------------------------------------------------------
+-- v_cobertura_regla: cuantos hallazgos deja hoy cada regla del catalogo y sobre que universo, con el grano de la regla.
+--   CONTRATO (A de contrato)  v_tasa_regla de la ultima corrida (periodo TODO), sobre todo el universo puntuado
+--   LINEA_DE_COMPRA (A14)     hallazgos_precio de la ultima corrida, sobre las lineas del Acuerdo Marco evaluables
+--   CONTRATO (C1-C5)          alertas de la pseudo-emergencia observacion, sobre los contratos de urgencia
+--   CONTRATISTA (S1-S8)       proveedor_senales de la reputacion (emergencia auditoria), sobre los contratistas evaluados
+--   ASIGNACION (S9, S10)      proveedor_senales de la compuerta, sobre las evaluaciones al asignar
+--   FACTURA, EVENTO_LIBRO     alertas y rechazos de la compuerta (hoy son emergencias de demostracion)
+--   PROCESO / ENTIDAD (A23, A29, A30): hallazgos NULL. Su grano no es un contrato y no se guardan por corrida: la API los
+--   cuenta con db/queries/36 y 37 (web/lib/publico/datos.ts auditoriaCobertura).
+-- tasa_pct = 100 x hallazgos / universo. aplicacion = aud_aplicacion_<regla>: una regla PENDIENTE (reservada, sin fuente) sale
+-- con hallazgos y universo NULL, no con 0: no se evaluo, no es que nadie la incumpla.
+-- Sin JOIN a parametros: escalares (query-join-consider-alternatives).
+-- -----------------------------------------------------------------------------
+CREATE OR REPLACE VIEW v_cobertura_regla AS
+WITH
+    (SELECT argMax(corrida_id, ts) FROM auditoria_corridas) AS ultima,
+    (SELECT CAST((groupArray(clave), groupArray(valor_txt)), 'Map(String, String)')
+     FROM parametros_vigentes(emergencia_id = 'auditoria', a_fecha = now64(3))) AS pt,
+    (SELECT count() FROM v_score_contrato) AS u_contratos,
+    (SELECT countIf(es_urgencia) FROM v_contratos_std) AS u_urgencia,
+    (SELECT count() FROM facturas) AS u_facturas,
+    (SELECT toDate(valor_txt) FROM parametros_vigentes(emergencia_id = 'auditoria', a_fecha = now64(3)) WHERE clave = 'hist_crisis_desde') AS desde,
+    (SELECT count() FROM hallazgos_precio WHERE corrida_id = ultima) AS a14,
+    (SELECT count() FROM v_lineas_amp
+     WHERE medida_ok AND (origen = 'FACTURA' OR fecha >= desde)
+       AND (producto, region) IN (SELECT item_catalogo, region FROM precios_referencia FINAL WHERE fuente = 'CCE_AMP_2026')
+       AND region IN (SELECT departamento FROM amp_region_departamento FINAL WHERE acuerdo = 'CCE_AMP_2026')) AS u_a14,
+    r AS (SELECT DISTINCT toString(arrayJoin(reglas)) AS regla FROM tipos_irregularidad FINAL),
+    tasa AS (SELECT regla, contratos, con_puntos, evidencia_vencida FROM v_tasa_regla WHERE periodo = 'TODO'),
+    obs AS (SELECT regla, uniqExact(entidad_id) AS n FROM alertas FINAL WHERE emergencia_id = 'observacion' GROUP BY regla),
+    lib AS (SELECT regla, uniqExact((emergencia_id, entidad_id)) AS n FROM alertas FINAL
+            WHERE emergencia_id NOT IN ('observacion', 'auditoria') GROUP BY regla),
+    rech AS (SELECT regla, count() AS n FROM eventos_libro WHERE tipo = 'RECHAZO' GROUP BY regla),
+    sa AS (SELECT toString(codigo) AS regla, uniqExactIf(nit, disparada = 1) AS n, uniqExact(nit) AS u FROM proveedor_senales
+           WHERE emergencia_id = 'auditoria' GROUP BY regla),
+    sc AS (SELECT toString(codigo) AS regla, uniqExactIf(evaluacion_id, disparada = 1) AS n, uniqExact(evaluacion_id) AS u FROM proveedor_senales
+           WHERE emergencia_id != 'auditoria' GROUP BY regla)
+SELECT
+    r.regla AS regla,
+    multiIf(r.regla = 'A14', 'LINEA_DE_COMPRA', r.regla = 'A23', 'PROCESO', r.regla IN ('A29', 'A30'), 'ENTIDAD',
+            match(r.regla, '^[AC][0-9]+$'), 'CONTRATO', r.regla IN ('S9', 'S10'), 'ASIGNACION', match(r.regla, '^S[0-9]+$'), 'CONTRATISTA',
+            match(r.regla, '^D[0-9]+$') OR r.regla = 'SOBREPRECIO', 'FACTURA', 'EVENTO_LIBRO') AS grano,
+    if(startsWith(r.regla, 'A'), pt[concat('aud_aplicacion_', r.regla)], '') AS aplicacion,
+    CAST(multiIf(grano IN ('PROCESO', 'ENTIDAD') OR aplicacion = 'PENDIENTE', NULL, r.regla = 'A14', a14, startsWith(r.regla, 'A'), tasa.contratos,
+                 match(r.regla, '^C[0-9]+$'), obs.n, grano = 'CONTRATISTA', sa.n, grano = 'ASIGNACION', sc.n,
+                 r.regla = 'CONSTANCIA', rech.n, lib.n), 'Nullable(UInt64)') AS hallazgos,
+    CAST(multiIf(grano IN ('PROCESO', 'ENTIDAD', 'EVENTO_LIBRO') OR aplicacion = 'PENDIENTE', NULL, r.regla = 'A14', u_a14,
+                 startsWith(r.regla, 'A'), u_contratos, match(r.regla, '^C[0-9]+$'), u_urgencia, grano = 'CONTRATISTA', sa.u, grano = 'ASIGNACION', sc.u, u_facturas), 'Nullable(UInt64)') AS universo,
+    if(universo > 0, round(100 * hallazgos / universo, 2), NULL) AS tasa_pct,
+    CAST(if(grano = 'CONTRATO' AND startsWith(r.regla, 'A') AND aplicacion != 'PENDIENTE', tasa.con_puntos, NULL), 'Nullable(UInt64)') AS con_puntos,
+    CAST(if(grano = 'CONTRATO' AND startsWith(r.regla, 'A') AND aplicacion != 'PENDIENTE', tasa.evidencia_vencida, NULL), 'Nullable(UInt64)') AS evidencia_vencida,
+    multiIf(r.regla = 'A14', 'hallazgos_precio', r.regla IN ('A23', 'A29'), 'db/queries/36_publicidad_entidades.sql',
+            r.regla = 'A30', 'db/queries/37_urgencia_nomina_entidades.sql', aplicacion = 'PENDIENTE', 'ninguna: regla reservada sin fuente',
+            startsWith(r.regla, 'A'), 'hallazgos_contrato (v_tasa_regla)', match(r.regla, '^C[0-9]+$'), 'alertas (observacion)', grano = 'CONTRATISTA', 'proveedor_senales (auditoria, Croma)',
+            grano = 'ASIGNACION', 'proveedor_senales (compuerta)', r.regla = 'CONSTANCIA', 'eventos_libro (RECHAZO)',
+            'alertas (compuerta)') AS fuente_conteo,
+    ultima AS corrida_id
+FROM r
+LEFT JOIN tasa ON tasa.regla = r.regla
+LEFT JOIN obs ON obs.regla = r.regla
+LEFT JOIN lib ON lib.regla = r.regla
+LEFT JOIN rech ON rech.regla = r.regla
+LEFT JOIN sa ON sa.regla = r.regla
+LEFT JOIN sc ON sc.regla = r.regla;
+
+-- -----------------------------------------------------------------------------
+-- v_cobertura_irregularidad: una fila por tipo de irregularidad (tipos_irregularidad) con su estado de cobertura y, si
+-- alguna de sus reglas es de grano contrato (A de contrato en la ultima corrida, C1-C5), cuantos contratos distintos marca
+-- al menos una de ellas, cuantos suman puntos, su valor en COP y la tasa sobre todo el universo puntuado. contratos = NULL
+-- si ninguna regla del tipo es de grano contrato o todas estan PENDIENTE (el detalle por regla esta en v_cobertura_regla).
+-- Sin PII: solo conteos.
+-- -----------------------------------------------------------------------------
+CREATE OR REPLACE VIEW v_cobertura_irregularidad AS
+WITH
+    (SELECT argMax(corrida_id, ts) FROM auditoria_corridas) AS ultima,
+    (SELECT count() FROM v_score_contrato) AS u_contratos,
+    (SELECT groupArray(regla) FROM v_cobertura_regla WHERE grano = 'CONTRATO' AND aplicacion != 'PENDIENTE') AS de_contrato,
+    t AS (SELECT codigo, orden, nombre, arrayMap(x -> toString(x), reglas) AS reglas, fuente, toString(estado) AS estado, motivo
+          FROM tipos_irregularidad FINAL),
+    m AS (SELECT regla, id_contrato, puntos > 0 AS suma FROM hallazgos_contrato WHERE corrida_id = ultima
+          UNION ALL
+          SELECT regla, entidad_id, 0 FROM alertas FINAL WHERE emergencia_id = 'observacion' AND entidad_tipo = 'CONTRATO'),
+    k AS (SELECT x.codigo AS codigo, count() AS contratos, countIf(x.suma) AS con_puntos, sum(c.valor) AS valor
+          FROM (SELECT t.codigo AS codigo, m.id_contrato AS id_contrato, max(m.suma) AS suma
+                FROM t ARRAY JOIN t.reglas AS regla INNER JOIN m ON m.regla = regla GROUP BY codigo, id_contrato) AS x
+          INNER JOIN (SELECT id_contrato, valor FROM v_score_contrato) AS c ON c.id_contrato = x.id_contrato
+          GROUP BY x.codigo)
+SELECT
+    t.orden AS orden, t.codigo AS codigo, t.nombre AS nombre, t.reglas AS reglas, t.fuente AS fuente, t.estado AS estado, t.motivo AS motivo,
+    hasAny(t.reglas, de_contrato) AS mide_contratos,
+    CAST(if(mide_contratos, ifNull(k.contratos, 0), NULL), 'Nullable(UInt64)') AS contratos,
+    CAST(if(mide_contratos, ifNull(k.con_puntos, 0), NULL), 'Nullable(UInt64)') AS con_puntos,
+    CAST(if(mide_contratos, toInt64(ifNull(k.valor, 0)), NULL), 'Nullable(Int64)') AS valor_cop,
+    CAST(if(mide_contratos, u_contratos, NULL), 'Nullable(UInt64)') AS universo,
+    if(mide_contratos AND u_contratos > 0, round(100 * contratos / u_contratos, 2), NULL) AS tasa_pct,
+    ultima AS corrida_id
+FROM t
+LEFT JOIN k ON k.codigo = t.codigo
+SETTINGS join_use_nulls = 1;
+
+-- -----------------------------------------------------------------------------
+-- v_auditoria_destilado: el embudo de la ultima corrida, de lo ingestado a lo que la compuerta frena, con contratos y valor en
+-- COP en total y por periodo (CRISIS, PRE_CRISIS). grupo EMBUDO: cada etapa es un filtro sobre la anterior, salvo la ultima
+-- (S10), que no depende de CRITICO: son los contratos con nivel >= gate_historial_nivel_min que la compuerta citaria al
+-- asignarle a ese contratista (ADR 0026). grupo SIN_REVISAR: lo que no es limpio ni sucio porque no se reviso (no evaluado,
+-- contratista sin verificar con Croma, persona natural sin NIT consultable) o porque la evidencia vencio (ADR 0025).
+-- La etapa 1 lee contratos_observados (antes de estandarizar no hay periodo: sus columnas por periodo son NULL).
+-- Mismas reglas de nivel que v_score_contrato; un gate_historial_nivel_min desconocido cuenta como BAJO (falla cerrado, igual
+-- que db/queries/45). Sin PII: solo conteos y sumas.
+-- -----------------------------------------------------------------------------
+CREATE OR REPLACE VIEW v_auditoria_destilado AS
+WITH
+    (SELECT argMax(corrida_id, ts) FROM auditoria_corridas) AS ultima,
+    (SELECT valor_txt FROM parametros_vigentes(emergencia_id = '*', a_fecha = now64(3)) WHERE clave = 'gate_historial_nivel_min') AS p_gate,
+    ['SIN_HALLAZGOS', 'BAJO', 'MEDIO', 'ALTO', 'CRITICO'] AS orden_nivel,
+    if(indexOf(orden_nivel, p_gate) = 0, 2, indexOf(orden_nivel, p_gate)) AS p_rango,
+    (SELECT groupUniqArray(id_contrato) FROM hallazgos_contrato WHERE corrida_id = ultima AND aplicacion = 'EVIDENCIA_VENCIDA') AS vencidos
+SELECT orden, clave, etapa, grupo, contratos, valor_cop, contratos_crisis, valor_crisis_cop, contratos_pre, valor_pre_cop, ultima AS corrida_id
+FROM
+(
+    SELECT toUInt8(1) AS orden, 'INGESTADO' AS clave, 'Contratos de SECOP II ingestados' AS etapa, 'EMBUDO' AS grupo,
+           count() AS contratos, toInt64(sum(valor)) AS valor_cop,
+           CAST(NULL, 'Nullable(UInt64)') AS contratos_crisis, CAST(NULL, 'Nullable(Int64)') AS valor_crisis_cop,
+           CAST(NULL, 'Nullable(UInt64)') AS contratos_pre, CAST(NULL, 'Nullable(Int64)') AS valor_pre_cop
+    FROM contratos_observados FINAL
+    UNION ALL
+    SELECT 2, 'ESTANDARIZADO', 'Estandarizados (v_contratos_std: entidad, NIT, régimen y periodo)', 'EMBUDO',
+           count(), toInt64(sum(valor)), countIf(periodo = 'CRISIS'), toInt64(sumIf(valor, periodo = 'CRISIS')),
+           countIf(periodo = 'PRE_CRISIS'), toInt64(sumIf(valor, periodo = 'PRE_CRISIS'))
+    FROM v_contratos_std
+    UNION ALL
+    SELECT e.1, e.2, e.3, e.4,
+           countIf(e.5), toInt64(sumIf(valor, e.5)), countIf(e.5 AND periodo = 'CRISIS'), toInt64(sumIf(valor, e.5 AND periodo = 'CRISIS')),
+           countIf(e.5 AND periodo = 'PRE_CRISIS'), toInt64(sumIf(valor, e.5 AND periodo = 'PRE_CRISIS'))
+    FROM
+    (
+        SELECT periodo, valor, arrayJoin([
+            (toUInt8(3), 'EVALUADO', 'Evaluados en la última corrida', 'EMBUDO', evaluado = 1),
+            (4, 'CON_HALLAZGOS', 'Con al menos un hallazgo que suma puntos', 'EMBUDO', evaluado = 1 AND score > 0),
+            (5, 'MEDIO_O_MAS', 'Nivel MEDIO o más', 'EMBUDO', evaluado = 1 AND indexOf(orden_nivel, nivel) >= 3),
+            (6, 'ALTO_O_MAS', 'Nivel ALTO o más', 'EMBUDO', evaluado = 1 AND indexOf(orden_nivel, nivel) >= 4),
+            (7, 'CRITICO', 'Nivel CRÍTICO: prioridad de revisión alta', 'EMBUDO', evaluado = 1 AND nivel = 'CRITICO'),
+            (8, 'COMPUERTA_S10', concat('En la compuerta: nivel ', p_gate, ' o más, S10 pide segunda firma al asignar'), 'EMBUDO',
+                evaluado = 1 AND proveedor_id != '' AND indexOf(orden_nivel, nivel) >= p_rango),
+            (10, 'NO_EVALUADO', 'Ingestados después de la corrida: sin evaluar', 'SIN_REVISAR', evaluado = 0),
+            (11, 'NO_AUDITADO', 'Contratista sin verificar con Croma (NO_AUDITADO): sus reglas de contratista no se corrieron', 'SIN_REVISAR',
+                cobertura_contratista = 'NO_AUDITADO'),
+            (12, 'NO_AUDITADO_PN', 'De ellos, persona natural: sin NIT consultable (Ley 1581)', 'SIN_REVISAR',
+                cobertura_contratista = 'NO_AUDITADO' AND persona_natural_efectiva = 1),
+            (13, 'EVIDENCIA_VENCIDA', 'Con evidencia vencida (EVIDENCIA_VENCIDA): hallazgo visible que no suma', 'SIN_REVISAR', has(vencidos, id_contrato))
+        ]) AS e
+        FROM v_score_contrato
+    )
+    GROUP BY e.1, e.2, e.3, e.4
+)
+ORDER BY orden;

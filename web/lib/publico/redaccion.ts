@@ -44,6 +44,13 @@ export const SALIDA = {
     "valor_sin_auditar"],
   // S10 historial en la compuerta (db/queries/45, ADR 0026): conteos y ejemplos «historial: <contrato> <nivel> <score> (reglas)»,
   // sin NIT, cédula ni nombre (ADR 0024).
+  // Destilado de la última corrida (v_auditoria_destilado) y cobertura por tipo de irregularidad (v_cobertura_irregularidad,
+  // v_cobertura_regla): solo conteos y sumas en COP, nunca un contratista (AUDITORIA_CRISIS §9).
+  destilado_auditoria: ["orden", "clave", "etapa", "grupo", "contratos", "valor_cop", "contratos_crisis", "valor_crisis_cop", "contratos_pre",
+    "valor_pre_cop", "corrida_id"],
+  cobertura_tipo: ["orden", "codigo", "nombre", "reglas", "fuente", "estado", "motivo", "mide_contratos", "contratos", "con_puntos", "valor_cop",
+    "universo", "tasa_pct", "corrida_id"],
+  cobertura_regla: ["regla", "grano", "aplicacion", "hallazgos", "universo", "tasa_pct", "con_puntos", "evidencia_vencida", "fuente_conteo"],
   gate_historial: ["nivel_min", "corte", "corrida_id", "contratistas_crisis", "contratistas_s10", "personas_naturales_s10", "contratos_s10", "ejemplos"],
   reglas_auditoria: ["regla", "nombre_regla", "base_legal", "tipo_regla", "aplicacion", "severidad", "contratos", "con_puntos", "exceptuados",
     "puntos_max", "evaluados", "universo"],
@@ -57,7 +64,7 @@ export const SALIDA = {
 export type Recurso = keyof typeof SALIDA;
 
 // Columnas que nunca salen, en ningún recurso (docs/SCHEMA.md, tabla PII; más secretos y enlaces a soportes).
-// `nombre` solo se permite donde nombra una emergencia o un rubro (NOMBRE_PERMITIDO), nunca a una persona.
+// `nombre` solo se permite donde nombra una emergencia, un rubro o un tipo de irregularidad (NOMBRE_PERMITIDO), nunca a una persona.
 export const PII_PROHIBIDA = [
   "documento", "tipo_documento", "telefono", "email", "correo", "direccion", "domicilio",
   "representante_legal", "rep_legal", "rep_legal_pii_id", "contacto_pii_id", "recibido_por_pii_id", "persona_id",
@@ -65,7 +72,7 @@ export const PII_PROHIBIDA = [
   "otorgado_por", "resuelta_por", "proveedor_id", "detalle_json",
   "request_json", "response_json", // croma_cache: copia cruda de la fuente, con PII (rep. legal, contacto, dirección)
 ] as const;
-export const NOMBRE_PERMITIDO: readonly Recurso[] = ["emergencias", "cuadre"];
+export const NOMBRE_PERMITIDO: readonly Recurso[] = ["emergencias", "cuadre", "cobertura_tipo"];
 
 export function proyectar<R extends Recurso>(recurso: R, filas: Record<string, unknown>[]): Record<string, unknown>[] {
   const permitidas: readonly string[] = SALIDA[recurso];
