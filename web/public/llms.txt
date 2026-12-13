@@ -26,6 +26,7 @@
 - `/api/v1/emergencias/{id}/auditoria` — línea de tiempo; `desde`, `hasta`; paginado.
 - `/api/v1/emergencias/{id}/integridad` — invariantes, `ok` por chequeo.
 - `/api/v1/pildoras` — píldoras de video APROBADAS para la ciudadanía: titular, frase y regla en claro (redactados por Claude, revisados por una persona de comunicaciones), `datos` con las cifras tal como salen del libro, y `mp4` (ruta del video vertical); filtro `emergencia`; paginado.
+- `/api/v1/pqr` — PQR (peticiones, quejas y denuncias) a la Contraloría preparadas desde una anomalía, ya FIRMADAS por un supervisor o RADICADAS en el canal oficial, con el número de radicado; filtros `emergencia` e `id`; paginado.
 - `/api/v1/openapi.json` — descripción OpenAPI 3.1 de todo lo anterior.
 
 Paginación: `?pagina=1&limite=100` (máximo 500); la respuesta trae `hay_mas`. Fechas en ISO 8601, en UTC (`YYYY-MM-DD` = fin de ese día). Montos en pesos colombianos (COP) enteros.
@@ -35,6 +36,10 @@ Límites: 60 consultas por minuto por IP (responde 429 con `Retry-After`), cada 
 ## Píldoras
 
 Videos verticales cortos que cuentan un hecho del libro (un rechazo, un sobregiro, un rubro reabierto, una adición o reducción) o el resumen de un día. Las cifras del video y de `datos.cifra` salen del libro; el texto lo redacta Claude sin ver ninguna cifra y una verificación rechaza el texto si contiene números o nombres de proveedor. Nunca nombran empresas ni personas. Solo salen por la API las que aprobó una persona con rol `COMUNICACIONES`. Se ven y descargan en `/pildoras`.
+
+## PQR a la Contraloría
+
+Desde una alerta que retiene un pago o un rechazo de la compuerta, el sistema arma el borrador de una denuncia a la Contraloría General de la República con los datos del libro: la regla, el número observado, el umbral y los parámetros vigentes a la fecha del hecho, los ids de los eventos como evidencia, enlaces a esta API y el fundamento legal. **El sistema nunca la envía**: un supervisor que no originó la anomalía la revisa y firma, una persona la radica en el canal oficial de la Contraloría (SIPAR) y registra el número de radicado. Por la API salen solo las firmadas y las radicadas; el texto no lleva datos personales (el denunciante se identifica en el formulario oficial, no aquí). Que exista una PQR no prueba una irregularidad: dice que el hecho se puso en conocimiento del órgano de control.
 
 ## Solo lectura
 

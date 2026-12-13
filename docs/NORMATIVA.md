@@ -259,3 +259,16 @@ Ninguna bloquea por sí sola, salvo la inhabilidad en firme (X2). Los umbrales v
 ### 7.9 Créditos de Croma usados en esta revisión
 
 49 créditos: Función Pública ×5 (1 c/u), Corte Constitucional ×3 (1 c/u), Consejo de Estado ×1 (1), CCE búsqueda ×1 y concepto ×1 (10 c/u), `web_search` ×2 (10 c/u). Los textos largos de las leyes y el concepto C-1624 se leyeron directo de las páginas oficiales, sin créditos.
+## 8. Fundamento de la PQR a la Contraloría (ADR 0012)
+
+Lo que cita el borrador de una PQR (`web/lib/pqr/borrador.ts`, `BASE_COMUN` y `BASE_REGLA`). Textos leídos el 12-dic-2026 en el Gestor Normativo de Función Pública.
+
+| Norma | Qué dice y por qué la citamos |
+|---|---|
+| **Constitución Política, art. 23** | Derecho de petición ante las autoridades [NORMA]. Es la base de toda PQR; la Ley 1755 lo desarrolla. |
+| **Constitución Política, art. 267** | «La vigilancia y el control fiscal son una función pública que ejercerá la Contraloría General de la República, la cual vigila la gestión fiscal de la administración y de los particulares o entidades que manejen fondos o bienes públicos» [NORMA]. Por eso el destinatario es la CGR (recursos nacionales; los territoriales, a la contraloría territorial: override de `pqr_destinatario`). [Función Pública](https://www.funcionpublica.gov.co/eva/gestornormativo/norma.php?i=4125) |
+| **Ley 1755 de 2015, art. 13** | Mediante el derecho de petición se pueden «formular consultas, quejas, denuncias y reclamos» [NORMA]. [Función Pública](https://www.funcionpublica.gov.co/eva/gestornormativo/norma.php?i=65334) |
+| **Ley 1755 de 2015, art. 16** | Contenido mínimo: autoridad a la que se dirige, identificación del solicitante, objeto, razones, documentos que se anexan [NORMA]. El borrador sigue ese orden y deja la identificación del peticionario a quien radica (el sistema no guarda datos personales). |
+| **Ley 1755 de 2015, art. 14** | Término general de 15 días para resolver [NORMA]. Contexto para el seguimiento del radicado; el sistema no lo vigila todavía. |
+| Ley 80 de 1993, art. 43 · Res. CGR 0075 de 2026 | Ya en §3.5 y §1: los contratos de urgencia van al control fiscal y la CGR tiene un plan especial de vigilancia del sismo. |
+| Norma de la regla | D1 → DIAN Res. 000165 de 2023 (§2); D6 → Decreto 1422 de 2026, art. 7 (§2); recibido y cantidades → Ley 1474, arts. 83-84 (§2). Las demás reglas son **[DISEÑO]** y el borrador cita su parámetro, no una norma. |

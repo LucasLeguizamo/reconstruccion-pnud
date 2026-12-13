@@ -512,6 +512,8 @@ Decisión en [ADR 0002](adr/0002-roles-y-login.md). **Leer es público**; el log
 | Cambiar parámetros (§16) | `SUPERVISOR` | cuando el cambio afloja un control (§16 «Qué afloja un control») |
 | Aprobar excepciones de política | `SUPERVISOR` | — |
 | Aprobar o rechazar una píldora para la ciudadanía (§19) | `COMUNICACIONES` | — (no puede ser quien la generó) |
+| Preparar el borrador de una PQR a la Contraloría desde una anomalía (§22) | cualquier rol en la emergencia | — |
+| Firmar, registrar el radicado o descartar una PQR (§22) | `SUPERVISOR` | — (no puede ser un usuario cuya acción originó la anomalía) |
 | Otorgar o revocar roles | demo: solo semilla/migración · producción: `SUPERVISOR` | producción: otorgar `SUPERVISOR` exige dos firmas |
 
 ### Separación de funciones
@@ -526,6 +528,7 @@ Se rechaza en el servidor y cada rechazo queda como alerta regla `R1` (nivel `BL
 | Quien cargó una factura no solicita ni firma la resolución de su alerta | `compras1` cargó `fac-1` y pide (o firma) la resolución de su `SOBREPRECIO` |
 | Solo firma un `APROBADOR` vigente; la compuerta lo verifica en cada evento, no solo la pantalla | un pedido armado fuera de la app trae `aprobaciones: ["compras2"]` |
 | Quien generó una píldora no la aprueba ni la rechaza (§19) | `comunica1` genera una píldora y luego intenta aprobarla |
+| Quien originó una anomalía no firma, radica ni descarta la PQR que la reporta (§22) | `compras1` cargó la factura con `SOBREPRECIO` y, con rol `SUPERVISOR`, intenta firmar su PQR |
 | Producción: nadie se otorga un rol a sí mismo | `super1` se otorga `PAGADOR` |
 
 ### Sesión de demo
@@ -674,3 +677,18 @@ Puntaje de auditoría de **cada** contrato de `contratos_observados` (no solo la
 | `aud_objeto_palabras_sismo` | `sism,sísm,terremot,10 de agosto` (conexidad con el sismo en el texto de A1) |
 | `aud_score_tope` | 100 |
 | `aud_nivel_critico_min` / `aud_nivel_alto_min` / `aud_nivel_medio_min` | 60 / 40 / 20 |
+## 22. PQR a la Contraloría desde una anomalía
+
+Decisión en [ADR 0012](adr/0012-pqr-a-la-contraloria.md). Desde una alerta o un `RECHAZO` del libro, el sistema arma el **borrador** de una petición, queja o denuncia (PQR) a la Contraloría: determinístico, con los datos del libro (emergencia, rubro, asignación, factura, proveedor por NIT y razón social, regla con su número y umbral de `parametros_vigentes` a la fecha del hecho, ids de los eventos como evidencia, enlace a la API pública y fundamento de [NORMATIVA.md](NORMATIVA.md) §7). **El sistema nunca radica nada**: un `SUPERVISOR` lo revisa y firma, una persona lo radica en el canal oficial ([FUENTES.md](FUENTES.md) §7) y registra el número de radicado. Estados `BORRADOR` → `FIRMADA` → `RADICADA`, o `DESCARTADA` con justificación (tabla `pqr` append-only, vista `pqr_vigentes`).
+
+**Elegible**: una alerta con nivel ≥ `pqr_nivel_minimo` o un `RECHAZO` del libro (cuenta como `BLOQUEA`: la compuerta lo detuvo), cuya regla no esté en `pqr_reglas_excluidas`. Una sola PQR viva (no `DESCARTADA`) por anomalía.
+
+| Parámetro | Valor |
+|---|---|
+| `pqr_nivel_minimo` | `BLOQUEA` (solo lo que retuvo o detuvo un movimiento; `ALERTA` e `INFO` no se reportan) |
+| `pqr_reglas_excluidas` | `R1,P1` (control interno de roles y de parámetros: lo atiende la entidad, no es uso de recursos públicos) |
+| `pqr_destinatario` | `Contraloría General de la República` (override por emergencia si los recursos son territoriales y van a una contraloría territorial) |
+| `pqr_canal_url` | `https://denuncie.contraloria.gov.co:8443/sipar/` (SIPAR, canal oficial de denuncias de la CGR, verificado el 12-dic-2026, FUENTES §7) |
+
+Son claves de texto: se cambian por emergencia con semilla o migración revisada, no desde `/parametros` (§16).
+

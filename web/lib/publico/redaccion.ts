@@ -31,6 +31,10 @@ export const SALIDA = {
   embudo_auditoria: ["etapa", "contratos"],
   reglas_auditoria: ["regla", "tipo_regla", "aplicacion", "severidad", "contratos", "con_puntos", "exceptuados", "puntos_max"],
   pildora_datos: ["tipo", "regla", "nombre_regla", "rubro", "cifra", "etiqueta_cifra", "lineas", "fecha", "fuente"],
+  // PQR a la Contraloría FIRMADAS o RADICADAS (ADR 0012). El texto se arma sin PII; personas = rol + id.
+  // Sin `causantes` ni `motivo`: quién originó la anomalía no es el objeto de la lectura pública.
+  pqr: ["id", "emergencia_id", "estado", "origen", "origen_id", "regla", "nivel", "asunto", "texto", "destinatario", "canal",
+    "eventos_ids", "preparada_ts", "firmada_ts", "firmada_por", "radicado", "radicado_fecha", "ts"],
 } as const satisfies Record<string, readonly string[]>;
 
 export type Recurso = keyof typeof SALIDA;

@@ -36,6 +36,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
           <Link href="/observacion" className="underline-offset-4 hover:underline">Observación SECOP</Link>
           <Link href="/auditoria" className="underline-offset-4 hover:underline">Auditoría</Link>
           <Link href="/pildoras" className="underline-offset-4 hover:underline">Píldoras</Link>
+          <Link href="/pqr" className="underline-offset-4 hover:underline">PQR Contraloría</Link>
           <span className="ml-auto flex gap-4 text-zinc-500">
             <a href="/api/v1/openapi.json" className="underline-offset-4 hover:underline">API pública (OpenAPI)</a>
             <a href="/llms.txt" className="underline-offset-4 hover:underline">llms.txt</a>

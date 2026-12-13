@@ -861,8 +861,8 @@ FROM
 )
 GROUP BY id;
 
--- =============================================================================
--- HISTORICO DE CONTRATACION Y PRECIOS (docs/HISTORICO.md, PARAMETROS §20)
+-- ======================================================================
+-- HISTORICO DE CONTRATACION Y PRECIOS (docs/HISTORICO.md, PARAMETROS §22)
 -- Todo lo que sigue es aditivo: columnas nuevas con ADD COLUMN IF NOT EXISTS, tablas nuevas y vistas.
 -- Ninguna fila de contratos_observados se corrige con UPDATE o DELETE: la estandarizacion vive en v_contratos_std.
 -- =============================================================================
@@ -946,7 +946,7 @@ FROM values('departamento String, incluido UInt8, norma String',
 WHERE (SELECT count() FROM emergencia_ambito WHERE ambito_id = 'sismo-2026-08-10') = 0;
 
 -- -----------------------------------------------------------------------------
--- Parametros del historico (PARAMETROS §20). Mismo patron que la semilla de arriba: version 1, global '*', solo si
+-- Parametros del historico (PARAMETROS §22). Mismo patron que la semilla de arriba: version 1, global '*', solo si
 -- la clave no existe. Las claves de texto (fecha y patrones) no se editan desde /parametros.
 -- -----------------------------------------------------------------------------
 INSERT INTO parametros (emergencia_id, clave, valor_num, valor_txt, unidad, version, vigente_desde, usuario, motivo, fuente)
@@ -1096,7 +1096,7 @@ FROM contratos_observados FINAL;
 -- (es_urgencia; los del SNGRD por otro regimen quedan fuera) aptos para linea base (v_contratos_std.apto_linea_base), por periodo (PRE_CRISIS, CRISIS), nivel de categoria
 -- (UNSPSC de 8 digitos, CLASE de 6, RUBRO sugerido, TIPO de contrato) y region (codigo DANE de departamento o NAL).
 -- Contrato publico para las reglas de monto atipico (C4 y criterios de auditoria): p50/p90/p99, n y n de proveedores.
--- suficiente = n >= hist_ref_min_obs y proveedores >= hist_ref_min_proveedores (PARAMETROS §20). Solo lectura.
+-- suficiente = n >= hist_ref_min_obs y proveedores >= hist_ref_min_proveedores (PARAMETROS §22). Solo lectura.
 -- -----------------------------------------------------------------------------
 CREATE OR REPLACE VIEW v_linea_base_unspsc AS
 WITH
@@ -1216,7 +1216,7 @@ WHERE length(extractGroups(replaceRegexpOne(splitByString(' COP; ', o.items_inic
 -- v_precio_referencia_item: precio UNITARIO por item del catalogo, region (DANE o NAL) y periodo (PRE_CRISIS antes de
 -- hist_crisis_desde, CRISIS desde esa fecha), sobre las lineas de la TVEC reconocidas por precio_item_regla.
 -- Percentiles, MAD, proveedores distintos, participacion del proveedor mas frecuente y razon mediana / precio techo del
--- catalogo. suficiente = n >= hist_ref_min_obs y proveedores >= hist_ref_min_proveedores (PARAMETROS §20).
+-- catalogo. suficiente = n >= hist_ref_min_obs y proveedores >= hist_ref_min_proveedores (PARAMETROS §22).
 -- Contrato publico para la regla de sobreprecio (junto con precios_referencia, que guarda cada observacion).
 -- -----------------------------------------------------------------------------
 CREATE OR REPLACE VIEW v_precio_referencia_item AS
@@ -1251,13 +1251,13 @@ FROM
 )
 GROUP BY item_catalogo, periodo, region;
 
--- Migracion (ADR 0009): C2 y C4 calibrados con el historico pre-crisis (docs/HISTORICO.md §7). Una base sembrada antes
+-- Migracion (ADR 0012): C2 y C4 calibrados con el historico pre-crisis (docs/HISTORICO.md §7). Una base sembrada antes
 -- tiene la version 1 en 0.30 y 5; la semilla de arriba no la toca: se agrega la version 2 global. Idempotente.
 INSERT INTO parametros (emergencia_id, clave, valor_num, valor_txt, unidad, version, vigente_desde, usuario, motivo, fuente)
 SELECT '*', clave, v, '', unidad, 2, now64(3), 'sistema', motivo, 'PARAMETROS.md §14'
 FROM values('clave String, v Decimal(18, 6), unidad String, motivo String',
-    ('oc_concentracion', 0.70, 'ratio', 'ADR 0009: con 0.30 alertaba el 76,6 por ciento de las entidades-ano pre-crisis'),
-    ('oc_monto_multiplo', 15, 'veces', 'ADR 0009: con 5 alertaba el 12,9 por ciento de los contratos pre-crisis'))
+    ('oc_concentracion', 0.70, 'ratio', 'ADR 0012: con 0.30 alertaba el 76,6 por ciento de las entidades-ano pre-crisis'),
+    ('oc_monto_multiplo', 15, 'veces', 'ADR 0012: con 5 alertaba el 12,9 por ciento de los contratos pre-crisis'))
 WHERE (clave, v) NOT IN (SELECT clave, valor_num FROM parametros WHERE emergencia_id = '*');
 
 -- =============================================================================
@@ -1549,3 +1549,97 @@ LEFT JOIN
                'Tuple(regla String, tipo_regla String, aplicacion String, severidad String, puntos UInt8, puntos_ordinario UInt8, condicion String, valor_observado Decimal(18, 4), umbral Decimal(18, 4), unidad String, fuente String)'))) AS desglose
     FROM hallazgos_contrato WHERE corrida_id = ultima GROUP BY id_contrato
 ) AS h ON h.id_contrato = c.id_contrato;
+
+-- -----------------------------------------------------------------------------
+-- pqr: peticion/queja/denuncia a la Contraloria General de la Republica preparada desde una
+-- anomalia (alerta o RECHAZO del libro). ADR 0012, PARAMETROS §22.
+-- El sistema NUNCA radica nada: arma el borrador (deterministico, sin LLM), un SUPERVISOR lo
+-- firma y una persona lo radica en el canal oficial y registra el numero de radicado.
+-- Append-only como el libro: cada estado (BORRADOR -> FIRMADA -> RADICADA, o DESCARTADA) es una
+-- fila nueva con quien, cuando y por que; nunca UPDATE/DELETE (insert-mutation-avoid-update).
+-- Cada fila repite el contenido para que cualquier version se lea sola.
+-- causantes: usuarios cuya accion origino la anomalia; ninguno puede firmar, radicar ni descartar (R1).
+-- eventos_ids: eventos del libro citados como evidencia. Sin PII: personas solo por id.
+-- ORDER BY (emergencia_id, id, ts): la pagina y la API leen por emergencia y por pqr
+-- (schema-pk-filter-on-orderby).
+-- -----------------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS pqr
+(
+    id              String,
+    emergencia_id   LowCardinality(String),
+    estado          Enum8('BORRADOR' = 1, 'FIRMADA' = 2, 'RADICADA' = 3, 'DESCARTADA' = 4),
+    ts              DateTime64(3, 'UTC') DEFAULT now64(3),
+    usuario         String,                                  -- quien registra este estado (id, no nombre)
+    motivo          String DEFAULT '',                       -- justificacion; obligatoria al descartar
+    origen          Enum8('ALERTA' = 1, 'RECHAZO' = 2),
+    origen_id       String,                                  -- alertas.id o eventos_libro.id del RECHAZO
+    regla           LowCardinality(String),
+    nivel           LowCardinality(String),
+    causantes       Array(String),
+    eventos_ids     Array(String),
+    preparada_por   String,
+    firmada_por     String DEFAULT '',
+    firmada_ts      Nullable(DateTime64(3, 'UTC')),
+    radicado        String DEFAULT '',                       -- numero que devuelve el canal oficial
+    radicado_fecha  Nullable(Date),
+    destinatario    String,
+    canal           String,                                  -- URL del canal oficial (parametro pqr_canal_url)
+    asunto          String,
+    texto           String,                                  -- borrador completo, generado de los datos
+    datos           String DEFAULT '',                       -- JSON: hechos usados para el borrador
+    CONSTRAINT c_pqr_quien CHECK usuario != '' AND preparada_por != '',
+    CONSTRAINT c_pqr_descarte_motivo CHECK estado != 'DESCARTADA' OR motivo != '',
+    CONSTRAINT c_pqr_firma CHECK estado NOT IN ('FIRMADA', 'RADICADA') OR (firmada_por != '' AND isNotNull(firmada_ts)),
+    CONSTRAINT c_pqr_radicado CHECK estado != 'RADICADA' OR (radicado != '' AND isNotNull(radicado_fecha))
+)
+ENGINE = MergeTree
+ORDER BY (emergencia_id, id, ts);
+
+-- pqr_vigentes: el ultimo estado de cada pqr. Empate en el mismo instante: gana el Enum mayor
+-- (DESCARTADA sobre RADICADA sobre FIRMADA sobre BORRADOR).
+CREATE OR REPLACE VIEW pqr_vigentes AS
+SELECT
+    id,
+    argMax(p_emergencia_id, (p_ts, p_estado)) AS emergencia_id,
+    argMax(p_estado, (p_ts, p_estado)) AS estado,
+    argMax(p_usuario, (p_ts, p_estado)) AS usuario,
+    argMax(p_motivo, (p_ts, p_estado)) AS motivo,
+    argMax(p_origen, (p_ts, p_estado)) AS origen,
+    argMax(p_origen_id, (p_ts, p_estado)) AS origen_id,
+    argMax(p_regla, (p_ts, p_estado)) AS regla,
+    argMax(p_nivel, (p_ts, p_estado)) AS nivel,
+    argMax(p_causantes, (p_ts, p_estado)) AS causantes,
+    argMax(p_eventos_ids, (p_ts, p_estado)) AS eventos_ids,
+    argMax(p_preparada_por, (p_ts, p_estado)) AS preparada_por,
+    argMax(p_firmada_por, (p_ts, p_estado)) AS firmada_por,
+    argMax(p_firmada_ts, (p_ts, p_estado)) AS firmada_ts,
+    argMax(p_radicado, (p_ts, p_estado)) AS radicado,
+    argMax(p_radicado_fecha, (p_ts, p_estado)) AS radicado_fecha,
+    argMax(p_destinatario, (p_ts, p_estado)) AS destinatario,
+    argMax(p_canal, (p_ts, p_estado)) AS canal,
+    argMax(p_asunto, (p_ts, p_estado)) AS asunto,
+    argMax(p_texto, (p_ts, p_estado)) AS texto,
+    argMax(p_datos, (p_ts, p_estado)) AS datos,
+    max(p_ts) AS ts,
+    min(p_ts) AS preparada_ts
+FROM
+(
+    SELECT id, ts AS p_ts, estado AS p_estado, emergencia_id AS p_emergencia_id, usuario AS p_usuario, motivo AS p_motivo,
+           origen AS p_origen, origen_id AS p_origen_id, regla AS p_regla, nivel AS p_nivel, causantes AS p_causantes,
+           eventos_ids AS p_eventos_ids, preparada_por AS p_preparada_por, firmada_por AS p_firmada_por, firmada_ts AS p_firmada_ts,
+           radicado AS p_radicado, radicado_fecha AS p_radicado_fecha, destinatario AS p_destinatario, canal AS p_canal,
+           asunto AS p_asunto, texto AS p_texto, datos AS p_datos
+    FROM pqr
+)
+GROUP BY id;
+
+-- Parametros de la PQR (PARAMETROS §22). Bloque propio para no tocar la semilla de arriba; idempotente.
+INSERT INTO parametros (emergencia_id, clave, valor_num, valor_txt, unidad, version, vigente_desde, usuario, motivo, fuente)
+SELECT '*', clave, 0, valor_txt, unidad, 1, toDateTime64('1970-01-01 00:00:01', 3, 'UTC'), 'sistema',
+       'Valor por defecto de docs/PARAMETROS.md', 'PARAMETROS.md §22'
+FROM values('clave String, valor_txt String, unidad String',
+    ('pqr_nivel_minimo', 'BLOQUEA', 'nivel'),
+    ('pqr_reglas_excluidas', 'R1,P1', 'reglas'),
+    ('pqr_destinatario', 'Contraloría General de la República', 'texto'),
+    ('pqr_canal_url', 'https://denuncie.contraloria.gov.co:8443/sipar/', 'url'))
+WHERE clave NOT IN (SELECT clave FROM parametros WHERE emergencia_id = '*' AND version = 1);

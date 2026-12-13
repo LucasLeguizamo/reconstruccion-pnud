@@ -56,3 +56,17 @@ Herramientas del conector MCP de Croma **confirmadas el 12-dic-2026** (listado d
 - Que TerriData devuelva la categoría municipal vigente.
 - Cómo registra SECOP II los contratos del FNGRD por el art. 66 de la Ley 1523 (modalidad o justificación), para ampliar la ingesta.
 - Lista oficial de precios o APU para el sismo (UNGRD, MinVivienda, INVÍAS o los catálogos de emergencia de CCE).
+
+## 7. Canal oficial de la Contraloría para la PQR (ADR 0012)
+
+Verificado el 12-dic-2026 en el sitio de la Contraloría General de la República. **El sistema no se conecta a ninguno**: una persona radica.
+
+| Canal | Dato | Fuente |
+|---|---|---|
+| SIPAR (formulario en línea de denuncias y PQRD; sin cuenta: «usuario no registrado» → «registrar solicitud» → «denuncia»; también desde el celular; sin costo) | `https://denuncie.contraloria.gov.co:8443/sipar/` (respondió HTTP 200). Es `pqr_canal_url` (PARAMETROS §20). | [Denuncias y otras solicitudes PQRD](https://www.contraloria.gov.co/web/guest/denuncias-y-otras-solicitudes-pqrd) |
+| Consulta del radicado | página «Consulte su radicado» | [contraloria.gov.co](https://www.contraloria.gov.co/atencion-al-ciudadano/consulte-su-radicado) |
+| Correo y teléfonos | `cgr@contraloria.gov.co`; líneas gratuitas 199 y 01 8000 910060; PBX 601 518 7000 | idem |
+| Presencial | Carrera 69 No. 44-35, Bogotá; lunes a viernes, 8:00 a 17:00 | idem |
+
+La misma página dice que la CGR «atiende denuncias fiscales relacionadas con recursos nacionales y con entidades del mismo orden» y cita la Ley 1712 de 2014 y la Res. OGZ-0665-2018 como normas del procedimiento. [POR VERIFICAR: una compilación normativa de la JEP indica que la Res. OGZ-0665-2018 fue derogada por la Res. REG-OGZ-0893-2026; no se leyó el texto nuevo. El borrador no cita ninguna de las dos.]
+

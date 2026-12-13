@@ -12,6 +12,8 @@ import { usuarioActual, usuariosDemo } from "@/lib/sesion.ts";
 import { ACCION_ROL, rolesEn, type Rol } from "@/lib/permisos.ts";
 import { esEventoPildora } from "@/lib/pildoras/hechos.ts";
 import { GenerarPildora } from "../pildoras/formularios";
+import { PrepararPqr } from "../pqr/formularios";
+import { estadoPorOrigen } from "@/lib/pqr/almacen.ts";
 
 // El cálculo del cuadre es el de db/queries/01_cuadre_actual.sql: una sola fuente, la misma que prueba verificar.sh.
 const CUADRE = readFileSync(join(process.cwd(), "../db/queries/01_cuadre_actual.sql"), "utf8");
@@ -49,7 +51,7 @@ async function Cuadre({ searchParams }: { searchParams: Promise<SP> }) {
   const sp = await searchParams;
   const e = (Array.isArray(sp.e) ? sp.e[0] : sp.e) || "sismo-demo";
   await io(); // sesión y libro se leen en cada petición (Cache Components)
-  const [usuario, usuarios, rubros, proveedores, libro, detenido, ultimos, aceptados, liberables, actores] = await Promise.all([
+  const [usuario, usuarios, rubros, proveedores, libro, detenido, ultimos, aceptados, liberables, actores, pqrs] = await Promise.all([
     usuarioActual(), usuariosDemo(),
     q<{ rubro: string; nombre: string; total_vigente: string; tope: string; comprometido: string; causado: string; pagado: string; disponible: string; sobregiro: string; uso_pct: number; estado: string }>(CUADRE, { emergencia_id: e }),
     q<{ nit: string; razon_social: string; estado: string }>(
@@ -81,6 +83,7 @@ async function Cuadre({ searchParams }: { searchParams: Promise<SP> }) {
        LEFT JOIN (SELECT actor_id, sumIf(monto, tipo = 'ADICION') - sumIf(monto, tipo = 'REDUCCION') AS ap FROM eventos_libro
                   WHERE emergencia_id = {e:String} AND actor_id != '' AND tipo IN ('ADICION', 'REDUCCION') GROUP BY actor_id) AS l ON l.actor_id = a.id
        ORDER BY a.estado, a.id`, { e }),
+    estadoPorOrigen(e), // anomalías que ya tienen PQR viva (ADR 0012)
   ]);
   const nDetenidos = detenido.reduce((a, r) => a + Number(r.n), 0);
   const montoDetenido = detenido.reduce((a, r) => a + Number(r.bloqueado), 0);
@@ -181,7 +184,11 @@ async function Cuadre({ searchParams }: { searchParams: Promise<SP> }) {
                         <span className="font-medium">{u.ts.slice(11, 19)} · {u.intentado || "solicitud"} {u.rubro !== "GLOBAL" ? `en ${u.rubro}` : ""} {Number(u.monto) ? `por ${cop(u.monto)}` : ""}</span>
                         <span className="text-muted-foreground"> · {u.usuario}</span>
                         <div>{u.motivo}</div>
-                        <div className="mt-2"><GenerarPildora e={e} evento_id={u.id} falta={faltaPildora} /></div>
+                        <div className="mt-2 flex flex-wrap gap-2">
+                          <GenerarPildora e={e} evento_id={u.id} falta={faltaPildora} />
+                          <PrepararPqr e={e} origen="RECHAZO" origen_id={u.id} existente={pqrs.get(u.id)}
+                            falta={!usuario ? "Ingresá para preparar PQR" : !mis.length ? `sin rol en ${e}` : null} />
+                        </div>
                       </li>
                     ))}
                   </ul>

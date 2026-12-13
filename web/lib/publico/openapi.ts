@@ -74,6 +74,9 @@ export const OPENAPI = {
       [q("emergencia", "Filtrar por id de emergencia"), ...paginacion],
       ok("Página de píldoras", { type: "object", properties: { pagina: { type: "integer" }, limite: { type: "integer" }, hay_mas: { type: "boolean" },
         datos: { type: "array", items: { ...fila(SALIDA.pildoras), properties: { ...fila(SALIDA.pildoras).properties, datos: fila(SALIDA.pildora_datos) } } } } })),
+    "/api/v1/pqr": get("PQR a la Contraloría FIRMADAS o RADICADAS: anomalía de origen, regla, texto del borrador (sin datos personales), canal oficial y número de radicado. El sistema no radica: lo hace una persona",
+      [q("emergencia", "Filtrar por id de emergencia"), q("id", "Una PQR por id (p. ej. pqr-1a2b3c4d)"), ...paginacion],
+      ok("Página de PQR", { type: "object", properties: { pagina: { type: "integer" }, limite: { type: "integer" }, hay_mas: { type: "boolean" }, datos: { type: "array", items: fila(SALIDA.pqr) } } })),
   },
   components: {
     responses: {

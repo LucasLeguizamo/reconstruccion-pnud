@@ -51,6 +51,10 @@ cd web && npm run pildoras -- muestra escena-<fecha-hora> 3               # solo
 
 Aprobar: `/pildoras/cola` con `comunica1` (PIN 1234). Publicado: `/pildoras` (ver y descargar) y `/api/v1/pildoras`. Los MP4 quedan en `web/public/pildoras/` (ignorado por git); en producción, Vercel Blob (ver ADR 0004). Formato y modelo: PARAMETROS §19.
 
+## PQR a la Contraloría
+
+Desde una anomalía (un `RECHAZO` en «Lo que el sistema detuvo» de `/cuadre`, o una alerta que retiene un pago en `/factura`), el botón «Preparar PQR a la Contraloría» arma el borrador de la denuncia con los datos del libro: regla, número, umbral y parámetros vigentes, eventos como evidencia, enlace a la API y fundamento legal (NORMATIVA §8). **El sistema no envía nada**: en `/pqr` un `SUPERVISOR` (`super1`, PIN 1234) que no originó la anomalía firma, se copia el texto y una persona lo radica en SIPAR (FUENTES §7) y registra el radicado. Público: `/api/v1/pqr` (firmadas y radicadas). ADR 0012, PARAMETROS §22.
+
 ## Tesis en una línea
 
 Un **libro de compromisos** donde ningún peso sale sin pasar por una compuerta: proveedor validado → cupo del rubro disponible → reserva. Factura y pago solo existen colgados de una reserva previa. ClickHouse guarda cada movimiento y calcula el cuadre de cada rubro en tiempo real.
