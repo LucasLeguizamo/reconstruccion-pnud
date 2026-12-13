@@ -558,8 +558,9 @@ test("ataque 4: nueve asignaciones de 50 M al mismo NIT en ALB → desde la segu
   }
   assert.deepEqual(r, ["OK", "D5", "D5", "D5", "D5", "D5", "D5", "D5", "D5"]);
   const d = evaluar(e, asig("ALB", 50_000_000, { id: "g" }));
-  assert.match(d.motivo, /posible fraccionamiento \(D5\): 1 asignación\(es\) a 900 en ALB en los últimos 7 días suman \$50\.000\.000; con esta, \$100\.000\.000 > máximo por asignación \$50\.000\.000: exige 2 firmas distintas, hay 1/);
+  assert.match(d.motivo, /posible fraccionamiento \(D5\): 1 asignación\(es\) al mismo proveedor en ALB en los últimos 7 días suman \$50\.000\.000; con esta, \$100\.000\.000 > máximo por asignación \$50\.000\.000: exige 2 firmas distintas, hay 1/);
   assert.equal(d.eventos[0].tipo, "RECHAZO");
+  assert.ok(!/(^|\D)900(\D|$)/.test(d.motivo), "el motivo de D5 no lleva el NIT (puede ser una cédula, Ley 1581)");
   assert.ok(evaluar(e, asig("ALB", 50_000_000, { id: "g", aprobaciones: ["aprob1"] })).aceptado, "con segunda firma pasa");
   assert.ok(evaluar(e, asig("ALB", 50_000_000, { id: "g", proveedor: { ...prov(), nit: "901" } })).aceptado, "otro NIT no suma");
   assert.ok(evaluar(e, asig("ALI", 40_000_000, { id: "g" })).aceptado, "otro rubro no suma");

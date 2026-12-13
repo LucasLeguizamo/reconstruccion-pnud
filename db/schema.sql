@@ -1000,6 +1000,16 @@ FROM values('clave String, t String, motivo String',
 WHERE (clave, t) NOT IN (SELECT clave, valor_txt FROM parametros WHERE emergencia_id = '*');
 
 -- -----------------------------------------------------------------------------
+-- pn_efectiva: persona natural efectiva (Ley 1581, ADR 0024, PARAMETROS §18). Unica definicion: la usan v_contratos_std
+-- (contratos SECOP) y v_proveedores_publico (proveedores de la compuerta en vivo). pn = la fuente ya dice persona natural;
+-- doc = documento; nombre = nombre o razon social, normalizado como clave_txt (sin tildes, minuscula, signos como espacio).
+-- Los tres patrones (pub_pn_*) se pasan desde parametros_vigentes(emergencia_id = 'historico').
+-- -----------------------------------------------------------------------------
+CREATE OR REPLACE FUNCTION pn_efectiva AS (pn, doc, nombre, p_doc, p_nit, p_razon) ->
+    toUInt8(pn = 1 OR (match(doc, p_doc) AND NOT match(doc, p_nit)
+                       AND NOT match(trimBoth(replaceRegexpAll(lower(replaceRegexpAll(normalizeUTF8NFD(nombre), '\\p{Mn}', '')), '[^a-z]+', ' ')), p_razon)));
+
+-- -----------------------------------------------------------------------------
 -- v_contratos_std: contratos_observados estandarizado, sin tocar la tabla (reglas en docs/HISTORICO.md §2).
 --   nit_entidad_std   NIT de 10 digitos cuyo ultimo digito es el digito de verificacion DIAN de los 9 primeros -> 9 digitos.
 --   entidad_std       nombre mas frecuente del NIT estandarizado, sin signos sueltos al principio o al final.
@@ -1089,8 +1099,7 @@ SELECT
     persona_natural, proveedor_id, nit_std(proveedor_id) AS proveedor_nit_std, -- sin DV: 37 proveedores aparecian con y sin el (ADR 0013)
     -- Persona natural efectiva (Ley 1581, ADR 0024): SECOP marca como juridica a quien firma con su cedula como NIT. Unica
     -- definicion; las vistas publicas ocultan NIT y nombre si es 1. persona_natural no cambia (lo usan las reglas).
-    toUInt8(persona_natural = 1 OR (match(proveedor_id, p_pn_doc) AND NOT match(proveedor_id, p_pn_nit)
-                                    AND NOT match(clave_txt(proveedor), p_pn_razon))) AS persona_natural_efectiva,
+    pn_efectiva(persona_natural, proveedor_id, proveedor, p_pn_doc, p_pn_nit, p_pn_razon) AS persona_natural_efectiva,
     proveedor, valor, valor_facturado, valor_pagado, valor_pendiente_ejecucion,
     orden_entidad, sector, origen_recursos, destino_gasto, es_pyme, url,
     arrayFilter(x -> x != '', [
@@ -2826,3 +2835,54 @@ FROM
     GROUP BY e.1, e.2, e.3, e.4
 )
 ORDER BY orden;
+
+-- =============================================================================
+-- Ley 1581 en la compuerta en vivo (ADR 0024, PARAMETROS §18). Misma definicion que v_contratos_std (pn_efectiva) aplicada a
+-- la tabla de proveedores: /api/v1/emergencias/{id}/proveedores, /proveedores, el libro y las alertas publicas no muestran el
+-- documento ni el nombre de una persona natural efectiva. La tabla proveedores guarda el dato crudo (uso interno: compuerta,
+-- PQR, validacion).
+-- =============================================================================
+
+-- -----------------------------------------------------------------------------
+-- v_proveedores_publico: proveedores FINAL con nit y razon_social ocultos si es persona natural efectiva. nit_interno solo
+-- sirve para cruzar con proveedor_senales en el servidor; la API no lo proyecta (web/lib/publico/redaccion.ts).
+-- -----------------------------------------------------------------------------
+CREATE OR REPLACE VIEW v_proveedores_publico AS
+WITH
+    (SELECT valor_txt FROM parametros_vigentes(emergencia_id = 'historico', a_fecha = now64(3)) WHERE clave = 'pub_pn_documento_patron') AS p_pn_doc,
+    (SELECT valor_txt FROM parametros_vigentes(emergencia_id = 'historico', a_fecha = now64(3)) WHERE clave = 'pub_pn_nit_empresa_patron') AS p_pn_nit,
+    (SELECT valor_txt FROM parametros_vigentes(emergencia_id = 'historico', a_fecha = now64(3)) WHERE clave = 'pub_pn_razon_social_patron') AS p_pn_razon
+SELECT
+    p.emergencia_id AS emergencia_id, p.nit AS nit_interno,
+    pn_efectiva(toUInt8(startsWith(p.nit, 'PN-')), p.nit, p.razon_social, p_pn_doc, p_pn_nit, p_pn_razon) AS persona_natural_efectiva,
+    if(persona_natural_efectiva = 1, '', p.nit) AS nit,
+    if(persona_natural_efectiva = 1, 'Persona natural', p.razon_social) AS razon_social,
+    toString(p.estado) AS estado, p.score AS score, p.fecha_matricula AS fecha_matricula, p.ciiu AS ciiu, p.municipio_dane AS municipio_dane,
+    p.estado_rues AS estado_rues, p.ultimo_anio_renovado AS ultimo_anio_renovado, p.fecha_inscripcion AS fecha_inscripcion,
+    p.inscripcion_tardia AS inscripcion_tardia
+FROM proveedores AS p FINAL;
+
+-- -----------------------------------------------------------------------------
+-- v_pn_efectiva_documentos: documentos (y nombre, si se conoce) de personas naturales efectivas que pueden aparecer en un texto
+-- publico de la compuerta (motivo del libro, detalle de alerta, S5). Fuentes: proveedores y los proveedor_nit del libro que
+-- no estan en proveedores (sin nombre: con forma de cedula y sin NIT de empresa, se oculta). Sin los PN-<hash>: ya son
+-- seudonimos (pn_efectiva con pn = 0 no los toma). web/lib/publico/redaccion.ts (ocultarPN) cambia cada documento y nombre por «el contratista».
+-- -----------------------------------------------------------------------------
+CREATE OR REPLACE VIEW v_pn_efectiva_documentos AS
+WITH
+    (SELECT valor_txt FROM parametros_vigentes(emergencia_id = 'historico', a_fecha = now64(3)) WHERE clave = 'pub_pn_documento_patron') AS p_pn_doc,
+    (SELECT valor_txt FROM parametros_vigentes(emergencia_id = 'historico', a_fecha = now64(3)) WHERE clave = 'pub_pn_nit_empresa_patron') AS p_pn_nit,
+    (SELECT valor_txt FROM parametros_vigentes(emergencia_id = 'historico', a_fecha = now64(3)) WHERE clave = 'pub_pn_razon_social_patron') AS p_pn_razon
+SELECT documento, max(nombre) AS nombre
+FROM
+(
+    SELECT nit AS documento, razon_social AS nombre
+    FROM proveedores FINAL
+    WHERE pn_efectiva(0, nit, razon_social, p_pn_doc, p_pn_nit, p_pn_razon) = 1
+    UNION ALL
+    SELECT DISTINCT proveedor_nit AS documento, '' AS nombre
+    FROM eventos_libro
+    WHERE proveedor_nit != '' AND proveedor_nit NOT IN (SELECT nit FROM proveedores FINAL)
+      AND pn_efectiva(0, proveedor_nit, '', p_pn_doc, p_pn_nit, p_pn_razon) = 1
+)
+GROUP BY documento;

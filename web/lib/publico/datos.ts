@@ -1,7 +1,7 @@
 // Lecturas de la API pública. Cada función devuelve filas ya proyectadas por la allowlist de redaccion.ts.
 // Reutiliza las consultas de db/queries (con parámetros de ClickHouse {x:Tipo}, nunca concatenando valores).
 import { leer, paginada, sql } from "./ch.ts";
-import { persona, proyectar, textoS5 } from "./redaccion.ts";
+import { ocultarPN, persona, proyectar, textoS5, type DocumentoPN } from "./redaccion.ts";
 import { ORDEN_PRIORIDAD, REGLA_PRIORIDAD } from "../jev/vinculacion.ts";
 
 export class ErrorApi extends Error {
@@ -59,6 +59,15 @@ async function roles(e: string) {
   return new Map(r.map((x) => [x.usuario_id, x.roles]));
 }
 
+// Ley 1581 (ADR 0024): documentos y nombres de personas naturales efectivas que pueden aparecer en un texto de la compuerta.
+// La definición es pn_efectiva (db/schema.sql), la misma de v_contratos_std; aquí solo se lee la lista.
+export async function documentosPN(): Promise<DocumentoPN[]> {
+  return leer<DocumentoPN>(`SELECT documento, nombre FROM v_pn_efectiva_documentos`);
+}
+const textoPN = (f: Fila, pares: DocumentoPN[], ...claves: string[]) =>
+  Object.fromEntries(claves.filter((k) => typeof f[k] === "string").map((k) => [k, ocultarPN(String(f[k]), pares)]));
+const nitPN = (nit: unknown, pares: DocumentoPN[]) => (pares.some((p) => p.documento === nit) ? "" : nit);
+
 export async function emergencias() {
   const filas = await leer(
     `SELECT e.id AS id, e.nombre AS nombre, e.declaratoria_ts AS declaratoria_ts, e.moneda AS moneda,
@@ -101,8 +110,9 @@ export async function libro(e: string, sp: URLSearchParams) {
           ORDER BY ts, id LIMIT {limite:UInt32} OFFSET {offset:UInt32}`, p),
     roles(e),
   ]);
+  const pn = await documentosPN();
   const datos = proyectar("libro", filas.slice(0, pg.limite)).map((f) => ({
-    ...f,
+    ...f, ...textoPN(f, pn, "motivo"), proveedor_nit: nitPN(f.proveedor_nit, pn),
     usuario: persona(String(f.usuario ?? ""), r),
     aprobaciones: ((f.aprobaciones as string[]) ?? []).map((u) => persona(u, r)),
   }));
@@ -130,6 +140,12 @@ const CALCULADAS = ["04_d1_cufe.sql", "05_d2_nit_numero.sql", "06_d3_sha256.sql"
 
 export async function alertas(e: string, sp: URLSearchParams) {
   await existe(e);
+  return leerAlertas(e, sp);
+}
+
+// Sin chequear que la emergencia exista: el test de Ley 1581 barre también 'auditoria' (contratistas verificados con Croma,
+// donde están las personas naturales reales). La API pública entra solo por alertas().
+export async function leerAlertas(e: string, sp: URLSearchParams) {
   const pg = pagina(sp);
   const f = { e, regla: texto(sp, "regla"), nivel: texto(sp, "nivel"), estado: texto(sp, "estado"), limite: pg.limite + 1, offset: pg.offset };
   const registradas = await leer(
@@ -148,7 +164,13 @@ export async function alertas(e: string, sp: URLSearchParams) {
       ...(a.regla === "S5" ? { detalle: s5Publico(String(a.detalle ?? "")) } : {}) }))
       .filter((a) => (!f.regla || a.regla === f.regla) && (!f.nivel || a.nivel === f.nivel));
   }
-  const conTexto = (xs: Fila[]) => proyectar("alertas", xs.map((a) => ({ ...a, nombre_regla: REGLAS[String(a.regla)] ?? "", explicacion: explicar(a) })));
+  // Ley 1581: el detalle de S3/S7 escrito antes llevaba «NIT <cédula> (<nombre>)»; entidad_id de un PROVEEDOR es su documento
+  // y el id de la alerta de la auditoría lo repite («auditoria:S7:<documento>»).
+  const pn = await documentosPN();
+  const conTexto = (xs: Fila[]) => proyectar("alertas", xs.map((a0) => {
+    const a: Fila = { ...a0, ...textoPN(a0, pn, "id", "detalle"), entidad_id: nitPN(a0.entidad_id, pn) };
+    return { ...a, nombre_regla: REGLAS[String(a.regla)] ?? "", explicacion: explicar(a) };
+  }));
   return {
     emergencia_id: e, pagina: pg.pagina, limite: pg.limite, hay_mas: registradas.length > pg.limite,
     registradas: conTexto(registradas.slice(0, pg.limite)),
@@ -191,22 +213,33 @@ export async function parametrosHistorial(e: string, sp: URLSearchParams) {
   return { emergencia_id: e, pagina: pg.pagina, limite: pg.limite, hay_mas: filas.length > pg.limite, datos };
 }
 
+// Ley 1581 (ADR 0024): v_proveedores_publico deja nit vacío y razon_social «Persona natural» si es persona natural efectiva
+// (pn_efectiva, la misma definición de v_contratos_std). nit_interno solo cruza con las señales; no se proyecta. Buscar por
+// la cédula de una persona natural da 404, igual que un NIT que no existe.
 export async function proveedores(e: string, nit = "") {
   await existe(e);
-  const [base, senales, s5] = await Promise.all([
-    leer(`SELECT nit, razon_social, toString(estado) AS estado, score, fecha_matricula, ciiu, municipio_dane, estado_rues,
+  return leerProveedores(e, nit);
+}
+
+// Ídem leerAlertas: sin chequear la emergencia, para barrer 'auditoria' en el test.
+export async function leerProveedores(e: string, nit = "") {
+  const [base, senales, s5, pn] = await Promise.all([
+    leer(`SELECT nit_interno, nit, razon_social, estado, score, fecha_matricula, ciiu, municipio_dane, estado_rues,
                  ultimo_anio_renovado, fecha_inscripcion, inscripcion_tardia
-          FROM proveedores FINAL WHERE emergencia_id = {e:String} AND ({nit:String} = '' OR nit = {nit:String}) ORDER BY nit`,
+          FROM v_proveedores_publico
+          WHERE emergencia_id = {e:String} AND ({nit:String} = '' OR (nit_interno = {nit:String} AND persona_natural_efectiva = 0))
+          ORDER BY persona_natural_efectiva, nit_interno`,
       { e, nit }),
     leer(sql("14_score_proveedor.sql"), { emergencia_id: e, nit }),
     leer<{ entidad_id: string; detalle: string }>(sql("09_s5_vinculos.sql"), { emergencia_id: e, nit }),
+    documentosPN(),
   ]);
   if (nit && !base.length) throw new ErrorApi(404, `proveedor NIT ${nit} no existe en ${e}`);
-  const s5Por = new Map(s5.map((x) => [x.entidad_id, s5Publico(x.detalle)]));
+  const s5Por = new Map(s5.map((x) => [x.entidad_id, ocultarPN(s5Publico(x.detalle), pn)]));
   const datos = base.map((p) => {
-    const mias = senales.filter((s) => s.nit === p.nit).map((s) =>
+    const mias = senales.filter((s) => s.nit === p.nit_interno).map((s): Fila =>
       // S5: el valor guardado puede ser un dato de contacto; sale solo el texto con tipo de vínculo y NIT.
-      s.senal === "S5" ? { ...s, valor: "", detalle: s5Por.get(String(p.nit)) ?? textoS5([]) } : s);
+      s.senal === "S5" ? { ...s, valor: "", detalle: s5Por.get(String(p.nit_interno)) ?? textoS5([]) } : { ...s, ...textoPN(s, pn, "detalle") });
     return { ...p, score_total: mias[0]?.score_total ?? null, decision_calculada: mias[0]?.decision_calculada ?? null,
       senales: proyectar("senales", mias) };
   });
@@ -221,7 +254,9 @@ export async function auditoria(e: string, sp: URLSearchParams) {
       hasta: fecha(sp.get("hasta"), "hasta", new Date("2999-01-01")), limite: pg.limite + 1, offset: pg.offset }),
     roles(e),
   ]);
-  const datos = proyectar("auditoria", filas.slice(0, pg.limite)).map((f) => ({ ...f, usuario: persona(String(f.usuario ?? ""), r) }));
+  const pn = await documentosPN();
+  const datos = proyectar("auditoria", filas.slice(0, pg.limite))
+    .map((f) => ({ ...f, ...textoPN(f, pn, "motivo", "detalle"), usuario: persona(String(f.usuario ?? ""), r) }));
   return { emergencia_id: e, pagina: pg.pagina, limite: pg.limite, hay_mas: filas.length > pg.limite, datos };
 }
 
