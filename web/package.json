@@ -8,8 +8,9 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
-    "test": "node --test test/compuerta.test.ts test/publico.test.ts test/permisos.test.ts test/parametros.test.ts test/rechazos.test.ts test/croma.test.ts test/pildoras.test.ts",
+    "test": "node --test test/compuerta.test.ts test/publico.test.ts test/permisos.test.ts test/parametros.test.ts test/rechazos.test.ts test/croma.test.ts test/pildoras.test.ts test/plataforma.test.ts",
     "escena": "node scripts/escena.ts",
+    "escena:r08": "node scripts/escena_r08.ts",
     "test:cola": "node --test test/cola.test.ts",
     "pildoras:diario": "node scripts/pildoras.ts diario",
     "pildoras": "node scripts/pildoras.ts"

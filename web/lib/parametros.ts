@@ -21,7 +21,7 @@ const POR_UNIDAD: Record<string, Rango> = {
   firmas: { tipo: "entero", min: 2, texto: "entero ≥ 2 (una segunda firma exige al menos dos personas)" },
   veces: { tipo: "decimal", min: 1, minAbierto: true, texto: "decimal > 1" },
   z: { tipo: "decimal", min: 0, minAbierto: true, texto: "decimal > 0" },
-  ...Object.fromEntries(["dias", "meses", "horas", "facturas", "contratos", "obs", "registros", "creditos"]
+  ...Object.fromEntries(["dias", "meses", "horas", "facturas", "contratos", "obs", "registros", "creditos", "compras", "reportes", "intentos", "minutos"]
     .map((u) => [u, { tipo: "entero", min: 1, texto: "entero ≥ 1" } satisfies Rango])),
 };
 
@@ -185,6 +185,18 @@ export const AFLOJA: Afloja[] = [
   { patron: "oc_monto_multiplo", afloja: "sube", porque: "más monto antes de alertar C4" },
   { patron: "oc_monto_min_n", afloja: "sube", porque: "menos categorías con mediana para comparar" },
   { patron: "oc_monto_severidad_alta", afloja: "sube", porque: "menos alertas C4 se muestran primero" },
+  { patron: "sim_ventana_dias", afloja: "baja", porque: "menos compras anteriores entran en la comparación de compra similar" },
+  { patron: "sim_alerta_*", afloja: "sube", porque: "compras más parecidas antes de alertar" },
+  { patron: "sim_fracc_ventana_dias", afloja: "baja", porque: "menos compras similares cuentan como fraccionamiento" },
+  { patron: "sim_fracc_min_compras", afloja: "sube", porque: "hacen falta más compras similares para alertar fraccionamiento" },
+  { patron: "otp_ttl_minutos", afloja: "sube", porque: "el código del SMS sirve por más tiempo" },
+  { patron: "otp_intentos_max", afloja: "sube", porque: "más intentos para adivinar el código del SMS" },
+  { patron: "reporte_campana_ventana_horas", afloja: "baja", porque: "menos reportes coordinados detectados" },
+  { patron: "reporte_campana_min_reportes", afloja: "sube", porque: "hacen falta más reportes para sospechar una campaña" },
+  { patron: "reporte_campana_cuentas_nuevas_dias", afloja: "baja", porque: "menos cuentas cuentan como recién creadas" },
+  { patron: "reporte_campana_similitud_texto", afloja: "sube", porque: "los textos tienen que ser más parecidos para sospechar una campaña" },
+  { patron: "evidencia_exif_max_horas", afloja: "sube", porque: "fotos más viejas pasan como evidencia reciente" },
+  { patron: "sync_tolerancia_valor", afloja: "sube", porque: "más diferencia de valor con SECOP sin alertar" },
 ];
 // Claves editables que no aflojan ningún control en una dirección: cambiarlas no pide segunda firma. Misma tabla en §16.
 export const SIN_DIRECCION: { clave: string; porque: string }[] = [
@@ -193,6 +205,10 @@ export const SIN_DIRECCION: { clave: string; porque: string }[] = [
   { clave: "ventana_referencia_meses", porque: "más ancha suma precios viejos, más angosta deja más ítems sin referencia" },
   { clave: "croma_creditos_tope_demo", porque: "límite de gasto en Croma, no un control" },
   { clave: "croma_per_page", porque: "paginación" },
+  { clave: "sim_peso_unspsc", porque: "reparte el puntaje de compra similar entre criterios; el umbral decide cuánto control hay" },
+  { clave: "sim_peso_objeto", porque: "reparte el puntaje de compra similar entre criterios; el umbral decide cuánto control hay" },
+  { clave: "sim_peso_items", porque: "reparte el puntaje de compra similar entre criterios; el umbral decide cuánto control hay" },
+  { clave: "proyeccion_ventana_dias", porque: "ventana del ritmo de gasto para proyectar el agotamiento; no decide ningún bloqueo" },
 ];
 // Y además, sin importar la dirección: un cambio que deja umbral_critico = umbral_bloqueo (desaparece el tramo CRITICO).
 export const IGUALDAD_AFLOJA = { a: "umbral_critico", b: "umbral_bloqueo" } as const;

@@ -11,7 +11,11 @@ const nextConfig: NextConfig = {
   partialPrefetching: true,
   // La API pública lee las consultas de ../db/queries del disco: entran en el trazado del despliegue.
   outputFileTracingRoot: join(import.meta.dirname, ".."),
-  outputFileTracingIncludes: { "/api/v1/**": ["../db/queries/*.sql"] },
+  // Los paneles por actor (ADR 0009) leen el mismo 01_cuadre_actual.sql.
+  outputFileTracingIncludes: Object.fromEntries(["/api/v1/**", "/api/sync", "/transparencia/**", "/tenant/**", "/contractors", "/pildoras/guion"]
+    .map((r) => [r, ["../db/queries/*.sql"]])),
+  // Evidencias de reportes ciudadanos, facturas y soportes viajan en server actions (fotos y PDF de varios MB).
+  experimental: { serverActions: { bodySizeLimit: "20mb" } },
   // Lectura pública: CORS abierto solo para GET (también cubre el OPTIONS automático de Next).
   async headers() {
     const cors = [

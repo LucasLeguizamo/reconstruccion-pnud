@@ -399,6 +399,7 @@ Efecto: las alertas ya emitidas conservan su `umbral`; el semáforo actual se re
 | `firmas` | entero ≥ 2 (una segunda firma exige al menos dos personas) | `aprobaciones_*` |
 | `dias`, `meses`, `horas` | entero ≥ 1 | ventanas y plazos |
 | `facturas`, `contratos`, `obs`, `registros`, `creditos` | entero ≥ 1 | mínimos de conteo, paginación y tope de créditos |
+| `compras`, `reportes`, `intentos`, `minutos` | entero ≥ 1 | conteos y plazos de §20 |
 | `veces` | decimal > 1 | `s4_multiplo`, `oc_monto_multiplo` |
 | `z` | decimal > 0 | `z_alerta`, `z_bloqueo` |
 
@@ -459,6 +460,18 @@ Dirección en que cada clave afloja (`*` = cualquier texto; misma tabla en `web/
 | `oc_monto_multiplo` | sube | más monto antes de alertar C4 |
 | `oc_monto_min_n` | sube | menos categorías con mediana para comparar |
 | `oc_monto_severidad_alta` | sube | menos alertas C4 se muestran primero |
+| `sim_ventana_dias` | baja | menos compras anteriores entran en la comparación de compra similar |
+| `sim_alerta_*` | sube | compras más parecidas antes de alertar |
+| `sim_fracc_ventana_dias` | baja | menos compras similares cuentan como fraccionamiento |
+| `sim_fracc_min_compras` | sube | hacen falta más compras similares para alertar fraccionamiento |
+| `otp_ttl_minutos` | sube | el código del SMS sirve por más tiempo |
+| `otp_intentos_max` | sube | más intentos para adivinar el código del SMS |
+| `reporte_campana_ventana_horas` | baja | menos reportes coordinados detectados |
+| `reporte_campana_min_reportes` | sube | hacen falta más reportes para sospechar una campaña |
+| `reporte_campana_cuentas_nuevas_dias` | baja | menos cuentas cuentan como recién creadas |
+| `reporte_campana_similitud_texto` | sube | los textos tienen que ser más parecidos para sospechar una campaña |
+| `evidencia_exif_max_horas` | sube | fotos más viejas pasan como evidencia reciente |
+| `sync_tolerancia_valor` | sube | más diferencia de valor con SECOP sin alertar |
 
 **Sin dirección.** Cambiarlas no afloja un control en ningún sentido y no pide firma (misma lista en `SIN_DIRECCION`):
 
@@ -469,6 +482,10 @@ Dirección en que cada clave afloja (`*` = cualquier texto; misma tabla en `web/
 | `ventana_referencia_meses` | más ancha suma precios viejos, más angosta deja más ítems sin referencia |
 | `croma_creditos_tope_demo` | límite de gasto en Croma, no un control |
 | `croma_per_page` | paginación |
+| `sim_peso_unspsc` | reparte el puntaje de compra similar entre criterios; el umbral decide cuánto control hay |
+| `sim_peso_objeto` | reparte el puntaje de compra similar entre criterios; el umbral decide cuánto control hay |
+| `sim_peso_items` | reparte el puntaje de compra similar entre criterios; el umbral decide cuánto control hay |
+| `proyeccion_ventana_dias` | ventana del ritmo de gasto para proyectar el agotamiento; no decide ningún bloqueo |
 
 Además, cualquier cambio de `umbral_critico` o `umbral_bloqueo` que los deje **iguales** afloja: desaparece el tramo `CRITICO` y el rubro pasa de `ALERTA` a `BLOQUEADO` sin segunda aprobación.
 
@@ -494,6 +511,18 @@ Decisión en [ADR 0002](adr/0002-roles-y-login.md). **Leer es público**; el log
 | Cambiar parámetros (§16) | `SUPERVISOR` | cuando el cambio afloja un control (§16 «Qué afloja un control») |
 | Aprobar excepciones de política | `SUPERVISOR` | — |
 | Aprobar o rechazar una píldora para la ciudadanía (§19) | `COMUNICACIONES` | — (no puede ser quien la generó) |
+| Crear una solicitud de gasto (§20) | `CONTRATISTA` | — |
+| Aprobar o bloquear una solicitud de gasto, con justificación y evidencia (§20) | `COORDINADOR` (validador) | — ; quien decide no es quien la creó |
+| Convertir una solicitud aprobada en `ASIGNACION` | `CONTRATISTA` | las de la compuerta (fila «Asignar») |
+| Cargar factura (CUFE validado en la DIAN) y constancia de recibido de **su** asignación (`FACTURA`, `RECIBIDO`) | `CONTRATISTA` | — ; el pago lo registra un `PAGADOR`, nunca quien recibió |
+| Postularse a una convocatoria con cotización (§20) | `PROVEEDOR` (atado a su NIT) | — |
+| Abrir una convocatoria por rubro | `COORDINADOR` | — |
+| Registrar, recibir o conciliar una donación (§20) | `COORDINADOR` | conciliar suma al total: `ADICION` por la compuerta (fila «Registrar adición») |
+| Cambio de presupuesto desde `/tenant/presupuesto` (§20) | `COORDINADOR` | siempre (`aprobaciones_cambio_presupuesto`), de un `APROBADOR` de **otra entidad** |
+| Revisar un reporte ciudadano o publicar su hallazgo (§20) | `REVISOR_COMPRAS` | — |
+| Responder un reporte (derecho de respuesta) | `CONTRATISTA` o `PROVEEDOR` señalado | — |
+| Correr la sincronización con SECOP ahora | `SUPERVISOR` | — |
+| Leer el panel de validadores sin escribir | `CONTROL` (Contraloría) | — |
 | Otorgar o revocar roles | demo: solo semilla/migración · producción: `SUPERVISOR` | producción: otorgar `SUPERVISOR` exige dos firmas |
 
 ### Separación de funciones
@@ -552,3 +581,93 @@ Son configuración de la app (no filas de `parametros`: no cambian ninguna regla
 | `pildora_max_caracteres` | titular 60 · frase 140 · regla 90 | más largo = la verificación lo rechaza |
 | `pildora_sello` | «Datos del libro · /api/v1» | pie de cada video |
 | `pildora_zona_horaria` | America/Bogota | qué es «el día» del resumen diario |
+
+## 20. Paneles por actor (spec PNUD v2)
+
+Decisión en [ADR 0009](adr/0009-plataforma-por-actor.md). Todo gasto sigue pasando por la compuerta: estos números deciden alertas, pruebas de identidad y sincronización, nunca abren cupo.
+
+### Plantilla de rubros R01–R08
+
+Pesos de cada escena `r08-*` que crea `db/escena_r08.sh` (copia en `web/scripts/escena_r08.ts`), no los globales de §1. Sin reserva: `rubro_reserva` vacío como override de esa emergencia.
+
+| Código | Rubro | Peso de la emergencia |
+|---|---|---|
+| `R01` | Protección | 31 % |
+| `R02` | Alimentación | 18 % |
+| `R03` | Salud | 17 % |
+| `R04` | Agua y saneamiento (WASH) | 13 % |
+| `R05` | Educación | 9 % |
+| `R06` | Albergues | 6 % |
+| `R07` | Coordinación | 4 % |
+| `R08` | Asistencia monetaria | 2 % |
+
+### Compra similar (Caso 2, alerta sin bloqueo)
+
+Compara una solicitud de gasto con las compras de la misma entidad y la misma zona (municipio DANE) dentro de `sim_ventana_dias`. Puntaje 0–100 = 100 × (`sim_peso_unspsc` × UNSPSC + `sim_peso_objeto` × similitud del objeto + `sim_peso_items` × ítems iguales). UNSPSC: 1 si coincide la clase (6 dígitos), 0,5 si solo la familia (4), 0 si no. Objeto: coseno del embedding del catálogo si ambos lo tienen; si no, coseno de trigramas de caracteres. Ítems: Jaccard de los códigos de catálogo. Desde `sim_alerta_media`, alerta `SIMILAR` nivel `ALERTA`; desde `sim_alerta_alta`, nivel `ALERTA` con prioridad alta. El validador ve las dos compras lado a lado.
+
+Fraccionamiento: ≥ `sim_fracc_min_compras` compras similares (puntaje ≥ `sim_alerta_media`) del mismo proveedor en `sim_fracc_ventana_dias`, cada una en la banda `fracc_banda_debajo` bajo `fracc_umbral_cop` y con suma mayor que `fracc_umbral_cop` (§3) → alerta `SIMILAR_FRACC`.
+
+| Parámetro | Valor |
+|---|---|
+| `sim_ventana_dias` | 90 |
+| `sim_alerta_media` | 70 |
+| `sim_alerta_alta` | 90 |
+| `sim_peso_unspsc` | 0.30 |
+| `sim_peso_objeto` | 0.40 |
+| `sim_peso_items` | 0.30 |
+| `sim_fracc_ventana_dias` | 30 |
+| `sim_fracc_min_compras` | 3 |
+
+### Factura: DIAN y posible duplicado con otro CUFE
+
+| Regla | Nivel | Criterio |
+|---|---|---|
+| `DIAN` | 🔴 bloquea | el CUFE no existe en la DIAN (`dian/electronic-document` vía Croma; mock rotulado si `CROMA_MOCK=1`) |
+| `D7` | 🟡 alerta | mismo NIT + mismo total + misma fecha que una factura aceptada, con otro CUFE |
+
+### Antecedentes del proveedor y del donante
+
+| Resultado (Croma) | Efecto |
+|---|---|
+| RUT suspendido o cancelado, sanción disciplinaria (Procuraduría), responsable fiscal (Contraloría), inhabilidad o sanción SECOP, coincidencia OFAC | 🔴 `NO_VALIDADO`: no se le asigna ni se concilia su donación |
+| Antecedentes judiciales del representante legal (Policía) | 🟡 alerta; el validador decide con justificación |
+
+### Ciudadanos y reportes
+
+Una cuenta por cédula y una por celular (HMAC con sal del servidor). OTP de `otp_digitos` dígitos, vence en `otp_ttl_minutos` y acepta `otp_intentos_max` intentos. Una evidencia con fecha EXIF más vieja que `evidencia_exif_max_horas` antes del reporte, sin EXIF o con un SHA-256 ya usado queda marcada para revisión. Campaña coordinada: ≥ `reporte_campana_min_reportes` reportes sobre el mismo contrato en `reporte_campana_ventana_horas`, de cuentas con menos de `reporte_campana_cuentas_nuevas_dias` días **o** con textos de similitud ≥ `reporte_campana_similitud_texto` → alerta `CAMPANA` y los reportes quedan en revisión.
+
+| Parámetro | Valor |
+|---|---|
+| `otp_ttl_minutos` | 10 |
+| `otp_intentos_max` | 3 |
+| `evidencia_exif_max_horas` | 72 |
+| `reporte_campana_ventana_horas` | 24 |
+| `reporte_campana_min_reportes` | 5 |
+| `reporte_campana_cuentas_nuevas_dias` | 7 |
+| `reporte_campana_similitud_texto` | 0.80 |
+
+### Presupuesto, sincronización y proyección
+
+| Parámetro | Valor |
+|---|---|
+| `aprobaciones_cambio_presupuesto` | 2 |
+| `sync_tolerancia_valor` | 1 % |
+| `proyeccion_ventana_dias` | 7 |
+
+Proyección de agotamiento: ritmo = Σ asignaciones del rubro en los últimos `proyeccion_ventana_dias` / días; días para agotar = disponible / ritmo. Es un aviso, no un bloqueo.
+
+Sincronización con SECOP (`/api/sync`): cruza contratos observados de las entidades de la emergencia con las asignaciones del libro por número de contrato (`id_secop`) y NIT. Resultados: `OK`, `NO_REGISTRADO` (el proveedor queda en revisión), `FUERA_DE_RUBRO`, `RUBRO_MAL_ASIGNADO`, `SOBRECUPO` y `DIFERENCIA_VALOR` (|SECOP − libro| / libro > `sync_tolerancia_valor`). Cada corrida queda en `sincronizaciones`.
+
+### Configuración de la app (no son filas de `parametros`)
+
+| Parámetro | Valor de demo | Uso |
+|---|---|---|
+| `otp_digitos` | 6 | longitud del código del SMS |
+| `sync_intervalo_horas` | 6 | cada cuánto un cron externo llama `POST /api/sync` |
+| `derecho_respuesta_plazo_horas` | 48 | después de este plazo la píldora y el reporte dicen «no respondió» |
+| `pildora45_duracion_s` | 45 | duración del guion vertical de la spec v2 |
+| `pildora45_cortes_s` | 3 · 15 · 30 · 38 | gancho → contexto → qué detectó → respuesta → estado y llamado |
+| `tablero_refresco_s` | 15 | cada cuánto `/transparencia` vuelve a leer el libro |
+| `escrituras_publicas_ip_por_minuto` | 10 | registros de proveedores y ciudadanos, pedidos de OTP y reportes sin sesión de rol, por IP (`web/lib/publico/limites.ts`) |
+| `captcha_ttl_minutos` | 10 | vida del desafío CAPTCHA firmado |
+

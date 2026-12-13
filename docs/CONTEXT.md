@@ -94,3 +94,23 @@ Si un término de este archivo choca con cómo lo usa el código o un documento,
 | **PII** | Dato personal protegido por la Ley 1581 de 2012: documento, nombre de persona natural, teléfono, email, dirección, representante legal. | `personas_pii`; columnas `-- PII` en `db/schema.sql`; SCHEMA.md | datos sensibles (en Ley 1581 es otra categoría) |
 | **Lectura pública** | Acceso sin login al cuadre, libro, alertas y parámetros, sin PII. | `/api/v1/*`, `/llms.txt` (ADR 0003) | datos abiertos (esos son SECOP) |
 | **Píldora** | Video vertical corto (solo texto en pantalla) que cuenta un hecho del libro o el resumen de un día a la ciudadanía. Claude redacta el texto; las cifras las pone la plantilla desde el libro; `COMUNICACIONES` la aprueba antes de publicarla. Estados `BORRADOR` → `APROBADA` \| `RECHAZADA`. | `pildoras`, `pildoras_vigentes`; `/pildoras`, `/api/v1/pildoras`; ADR 0004; PARAMETROS §19 | clip, reel, post |
+
+## Paneles por actor (ADR 0009)
+
+| Término | Definición | Dónde vive | Evitar |
+|---|---|---|---|
+| **Entidad** | Organización a la que pertenece un usuario (PNUD, UNGRD, Contraloría, un contratista). Decide la doble aprobación de otra entidad. | `usuarios_entidad` (append-only) | organización, tenant (tenant es la ruta) |
+| **Validador** | Persona de una entidad con roles de control (`COORDINADOR`, `APROBADOR`, `REVISOR_COMPRAS`); `CONTROL` solo lee. Es un conjunto de roles, no un rol. | `/tenant/panel` | auditor (el auditor es `CONTROL`) |
+| **Contratista** | Ejecutor que pide gasto para un rubro y, con la solicitud aprobada, la convierte en asignación por la compuerta. | rol `CONTRATISTA`; `/contractors` | proveedor (el proveedor vende) |
+| **Solicitud de gasto** | Pedido de un contratista: rubro, objeto, monto, municipio y cotizaciones. No toca el cupo hasta que es una asignación. Estados `PENDIENTE` → `APROBADA` \| `BLOQUEADA` → `ASIGNADA`. | `solicitudes_gasto` (versiones) | orden, requisición |
+| **Convocatoria** | Llamado abierto por rubro para que los proveedores coticen. | `convocatorias` | licitación (en prosa sí) |
+| **Postulación** | Respuesta de un proveedor a una convocatoria: objeto del contrato y cotización. | `postulaciones` | oferta, propuesta |
+| **Donación** | Compromiso de un actor de tipo donante. `ANUNCIADA` → `RECIBIDA` → `CONCILIADA`; solo la conciliada suma, con una `ADICION` por la compuerta. | `actores` (versión nueva por estado) + `detalle` | aporte (aporte es lo ya sumado) |
+| **Compra similar** | Alerta del Caso 2: puntaje 0–100 entre una solicitud y compras anteriores de la misma entidad y zona. Alerta, nunca bloquea. | regla `SIMILAR`; `web/lib/similitud.ts`; PARAMETROS §20 | duplicado (duplicado es D1–D4) |
+| **Huella diaria** | Último hash del libro encadenado de un día (UTC), publicado. Detecta cualquier reescritura posterior. | `huellas_diarias`; `web/lib/huella.ts` | checksum, firma |
+| **Ciudadano** | Persona verificada (cédula + celular + OTP) que reporta hallazgos. No es un usuario de `roles_asignados` y nunca escribe en el libro. | `ciudadanos` | usuario, veedor (veeduría es la actividad) |
+| **Reporte ciudadano** | Hallazgo con evidencia, radicado y hash encadenado. Entra `SIN_VERIFICAR`; el público solo ve los `CONFIRMADO`. | `reportes_ciudadanos` | denuncia, queja (PQRS es otro canal) |
+| **Radicado** | Número del reporte que recibe el ciudadano como comprobante, junto con el hash. | `reportes_ciudadanos.radicado` | ticket |
+| **Derecho de respuesta** | Respuesta del contratista o proveedor señalado, sin saber quién reportó. Sin respuesta en plazo: «no respondió». | `respuestas_reporte` | descargo |
+| **Sincronización** | Corrida que cruza contratos observados de SECOP con las asignaciones del libro y deja un resultado por contrato. | `sincronizaciones`; `/api/sync` | importación |
+

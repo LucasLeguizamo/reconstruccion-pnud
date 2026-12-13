@@ -19,7 +19,7 @@ export default function Page({ searchParams }: { searchParams: Promise<SP> }) {
             Claude redacta el texto; las cifras salen del libro sin pasar por Claude. Una persona de comunicaciones aprueba cada uno antes de publicarlo.
           </p>
           <p className="mt-3 text-sm text-white/80">
-            <Link href="/pildoras/cola" className="underline">Cola de aprobación</Link> · <a href="/api/v1/pildoras" className="underline">/api/v1/pildoras</a>
+            <Link href="/pildoras/cola" className="underline">Cola de aprobación</Link> · <Link href="/pildoras/guion" className="underline">Guiones de 45 s</Link> · <a href="/api/v1/pildoras" className="underline">/api/v1/pildoras</a>
           </p>
         </div>
       </section>

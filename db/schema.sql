@@ -209,7 +209,7 @@ CREATE TABLE IF NOT EXISTS roles_asignados
     usuario_id      String,
     nombre          String,                                  -- PII (nombre de persona)
     emergencia_id   LowCardinality(String) DEFAULT '*',
-    rol             Enum8('COORDINADOR' = 1, 'APROBADOR' = 2, 'REVISOR_COMPRAS' = 3, 'RECEPTOR' = 4, 'PAGADOR' = 5, 'SUPERVISOR' = 6, 'COMUNICACIONES' = 7),
+    rol             Enum8('COORDINADOR' = 1, 'APROBADOR' = 2, 'REVISOR_COMPRAS' = 3, 'RECEPTOR' = 4, 'PAGADOR' = 5, 'SUPERVISOR' = 6, 'COMUNICACIONES' = 7, 'CONTRATISTA' = 8, 'PROVEEDOR' = 9, 'CONTROL' = 10),
     accion          Enum8('OTORGA' = 1, 'REVOCA' = 2),
     vigente_desde   DateTime64(3, 'UTC'),
     otorgado_por    String,
@@ -222,7 +222,7 @@ ORDER BY (usuario_id, emergencia_id, rol, vigente_desde);
 
 -- Migracion compatible para bases ya creadas: agregar un valor al final de un Enum8 solo cambia metadatos
 -- (no reescribe partes) y repetirla es un no-op. Los valores existentes conservan su numero.
-ALTER TABLE roles_asignados MODIFY COLUMN rol Enum8('COORDINADOR' = 1, 'APROBADOR' = 2, 'REVISOR_COMPRAS' = 3, 'RECEPTOR' = 4, 'PAGADOR' = 5, 'SUPERVISOR' = 6, 'COMUNICACIONES' = 7);
+ALTER TABLE roles_asignados MODIFY COLUMN rol Enum8('COORDINADOR' = 1, 'APROBADOR' = 2, 'REVISOR_COMPRAS' = 3, 'RECEPTOR' = 4, 'PAGADOR' = 5, 'SUPERVISOR' = 6, 'COMUNICACIONES' = 7, 'CONTRATISTA' = 8, 'PROVEEDOR' = 9, 'CONTROL' = 10);
 
 -- roles_vigentes(a_fecha): por (usuario, emergencia, rol) la ultima accion con
 -- vigente_desde <= a_fecha; solo si es OTORGA. Las filas con emergencia_id '*' valen
@@ -695,7 +695,25 @@ FROM values('clave String, valor_num Decimal(18, 6), valor_txt String, unidad St
     ('oc_dup_distancia_objeto', 0.15, '', 'ratio', '§14'),
     ('oc_monto_multiplo', 5, '', 'veces', '§14'),
     ('oc_monto_min_n', 10, '', 'contratos', '§14'),
-    ('oc_monto_severidad_alta', 100, '', 'veces', '§14'))
+    ('oc_monto_severidad_alta', 100, '', 'veces', '§14'),
+    ('sim_ventana_dias', 90, '', 'dias', '§20'),
+    ('sim_alerta_media', 70, '', 'puntos', '§20'),
+    ('sim_alerta_alta', 90, '', 'puntos', '§20'),
+    ('sim_peso_unspsc', 0.30, '', 'ratio', '§20'),
+    ('sim_peso_objeto', 0.40, '', 'ratio', '§20'),
+    ('sim_peso_items', 0.30, '', 'ratio', '§20'),
+    ('sim_fracc_ventana_dias', 30, '', 'dias', '§20'),
+    ('sim_fracc_min_compras', 3, '', 'compras', '§20'),
+    ('otp_ttl_minutos', 10, '', 'minutos', '§20'),
+    ('otp_intentos_max', 3, '', 'intentos', '§20'),
+    ('evidencia_exif_max_horas', 72, '', 'horas', '§20'),
+    ('reporte_campana_ventana_horas', 24, '', 'horas', '§20'),
+    ('reporte_campana_min_reportes', 5, '', 'reportes', '§20'),
+    ('reporte_campana_cuentas_nuevas_dias', 7, '', 'dias', '§20'),
+    ('reporte_campana_similitud_texto', 0.80, '', 'ratio', '§20'),
+    ('aprobaciones_cambio_presupuesto', 2, '', 'firmas', '§20'),
+    ('sync_tolerancia_valor', 0.01, '', 'ratio', '§20'),
+    ('proyeccion_ventana_dias', 7, '', 'dias', '§20'))
 WHERE clave NOT IN (SELECT clave FROM parametros WHERE emergencia_id = '*' AND version = 1);
 
 -- Migracion (ADR 0008): dup_ventana_dias pasa de 3 a 7 dias. Una base sembrada antes tiene la version 1 en 3 y la
@@ -727,7 +745,12 @@ FROM values('usuario_id String, nombre String, emergencia_id String, rol String,
     ('receptor1', 'Diego Receptor', '*', 'RECEPTOR', 'scrypt$16384$8$1$ce672abd737fff2e4cebb18aea87bc32$0d32c75434017fc2bb35010e7b9dfaab50fd911947a3c35e4d777cd176d63d0d'),
     ('pagador1', 'Elena Pagadora', '*', 'PAGADOR', 'scrypt$16384$8$1$d7b0741e4d6dbc2fc025a8e9887ab19e$d6f700e625e6be646ce0924b422249a8ffd0cde19cdd8f973cb516f2be7df8ce'),
     ('super1', 'Sofia Supervisora', '*', 'SUPERVISOR', 'scrypt$16384$8$1$dfa0b38e0fbb6848c2cbde87a6a691da$bd5959328f570abc3a22ea1a39a62af9cf8e9a689de1f8ecd9e167e1368e72b0'),
-    ('comunica1', 'Camila Comunicaciones', '*', 'COMUNICACIONES', 'scrypt$16384$8$1$8104b368cf94a773a13dff8ad11d9071$f717065baf336a03a5d77a76375367e4fbb78bb0adbe8f275d95371fc683863e'))
+    ('comunica1', 'Camila Comunicaciones', '*', 'COMUNICACIONES', 'scrypt$16384$8$1$8104b368cf94a773a13dff8ad11d9071$f717065baf336a03a5d77a76375367e4fbb78bb0adbe8f275d95371fc683863e'),
+    ('contratista1', 'Operador Mojana (contratista sintetico)', '*', 'CONTRATISTA', 'scrypt$16384$8$1$158a9ac94219430076767638358bdde9$c26456c7f9a30d1a03364e922174a5328bcc3ed38d428d79f8a2cc9f899f6648'),
+    ('contratista2', 'Operador Sucre (contratista sintetico)', '*', 'CONTRATISTA', 'scrypt$16384$8$1$516fa2f18419abef85a40e7f1fc791cd$6cae3c8d03fe825085081d504322734961f217f9a437be72488c2c310a3960dd'),
+    ('proveedor1', 'Agua Vital SAS (proveedor sintetico)', '*', 'PROVEEDOR', 'scrypt$16384$8$1$504c26a518374eb26eac634f0a581418$021d9cf982220a332f2bd27c74783af2c7b94bc731ca0e7b3f1f571ec2293936'),
+    ('proveedor2', 'Suministros Express SAS (proveedor sintetico)', '*', 'PROVEEDOR', 'scrypt$16384$8$1$26c996e006cbfa25c6d6a8a4a35a5fdb$c81f3e32146972da02c0a8b22471e4d0fa5ad72208f44c8d398c75f796e30d46'),
+    ('control1', 'Clara Contraloria', '*', 'CONTROL', 'scrypt$16384$8$1$3747463318a59dfd6f6c554c2fcbc6a7$da32c94f2568480f9032e389d205e5d653d21ba3c4f40aa9ba9bd849363962d3'))
 WHERE usuario_id NOT IN (SELECT usuario_id FROM roles_asignados);
 
 -- Catalogo minimo de rubros de la demo se carga por emergencia desde la app o la
@@ -860,3 +883,250 @@ FROM
     FROM pildoras
 )
 GROUP BY id;
+
+-- =============================================================================
+-- Paneles por actor (ADR 0009, PARAMETROS §20)
+-- Todo append-only: MergeTree con version, la ultima version por id se lee con
+-- LIMIT 1 BY en las vistas *_vigentes. Nunca UPDATE ni DELETE: la historia queda.
+-- =============================================================================
+
+-- usuarios_entidad: a que entidad pertenece cada usuario (doble aprobacion de OTRA
+-- entidad) y, para el rol PROVEEDOR, a que NIT esta atado. Append-only por vigencia.
+CREATE TABLE IF NOT EXISTS usuarios_entidad
+(
+    usuario_id      String,
+    entidad         LowCardinality(String),
+    nit             String DEFAULT '',
+    vigente_desde   DateTime64(3, 'UTC'),
+    otorgado_por    String,
+    motivo          String,
+    ts              DateTime64(3, 'UTC') DEFAULT now64(3)
+)
+ENGINE = MergeTree
+ORDER BY (usuario_id, vigente_desde);
+
+CREATE OR REPLACE VIEW usuarios_entidad_vigente AS
+SELECT usuario_id, argMax(entidad, vigente_desde) AS entidad, argMax(nit, vigente_desde) AS nit
+FROM usuarios_entidad WHERE vigente_desde <= now64(3) GROUP BY usuario_id;
+
+INSERT INTO usuarios_entidad (usuario_id, entidad, nit, vigente_desde, otorgado_por, motivo)
+SELECT usuario_id, entidad, nit, toDateTime64('1970-01-01 00:00:01', 3, 'UTC'), 'sistema', 'Semilla de demo (ADR 0009)'
+FROM values('usuario_id String, entidad String, nit String',
+    ('coord1', 'PNUD', ''), ('aprob1', 'PNUD', ''), ('compras1', 'PNUD', ''), ('pagador1', 'PNUD', ''), ('super1', 'PNUD', ''),
+    ('comunica1', 'PNUD', ''), ('coord2', 'UNGRD', ''), ('aprob2', 'UNGRD', ''), ('compras2', 'UNGRD', ''), ('receptor1', 'UNGRD', ''),
+    ('control1', 'CONTRALORIA', ''), ('contratista1', 'OPERADOR_MOJANA', ''), ('contratista2', 'OPERADOR_SUCRE', ''),
+    ('proveedor1', 'PROVEEDOR', '900123456'), ('proveedor2', 'PROVEEDOR', '901234567'))
+WHERE usuario_id NOT IN (SELECT usuario_id FROM usuarios_entidad);
+
+-- solicitudes_gasto: pedido de un contratista. No toca el cupo: la decision del
+-- validador y la asignacion por la compuerta son versiones nuevas.
+CREATE TABLE IF NOT EXISTS solicitudes_gasto
+(
+    id                String,
+    emergencia_id     LowCardinality(String),
+    version           UInt32,
+    estado            Enum8('PENDIENTE' = 1, 'APROBADA' = 2, 'BLOQUEADA' = 3, 'ASIGNADA' = 4),
+    rubro             LowCardinality(String),
+    objeto            String,
+    unspsc            String DEFAULT '',
+    items             Array(String),
+    municipio_dane    LowCardinality(String) DEFAULT '',
+    monto             Int64,
+    proveedor_nit     String DEFAULT '',
+    convocatoria_id   String DEFAULT '',
+    postulacion_id    String DEFAULT '',
+    id_secop          String DEFAULT '',
+    solicitante       String,
+    entidad           LowCardinality(String) DEFAULT '',
+    decisor           String DEFAULT '',
+    justificacion     String DEFAULT '',
+    evidencia         String DEFAULT '',
+    asignacion_id     String DEFAULT '',
+    motivo            String,
+    usuario           String,
+    ts                DateTime64(3, 'UTC') DEFAULT now64(3),
+    CONSTRAINT c_sol_monto CHECK monto > 0,
+    CONSTRAINT c_sol_decision CHECK estado NOT IN ('APROBADA', 'BLOQUEADA') OR (justificacion != '' AND evidencia != '' AND decisor != solicitante)
+)
+ENGINE = MergeTree
+ORDER BY (emergencia_id, id, version);
+
+CREATE OR REPLACE VIEW solicitudes_vigentes AS
+SELECT * FROM (SELECT * FROM solicitudes_gasto ORDER BY id, version DESC) LIMIT 1 BY id;
+
+-- convocatorias: llamado abierto por rubro para que los proveedores coticen.
+CREATE TABLE IF NOT EXISTS convocatorias
+(
+    id                String,
+    emergencia_id     LowCardinality(String),
+    version           UInt32,
+    estado            Enum8('ABIERTA' = 1, 'CERRADA' = 2),
+    rubro             LowCardinality(String),
+    objeto            String,
+    unspsc            String DEFAULT '',
+    items             Array(String),
+    municipio_dane    LowCardinality(String) DEFAULT '',
+    presupuesto_ref   Int64 DEFAULT 0,
+    cierra            Date,
+    usuario           String,
+    ts                DateTime64(3, 'UTC') DEFAULT now64(3)
+)
+ENGINE = MergeTree
+ORDER BY (emergencia_id, id, version);
+
+CREATE OR REPLACE VIEW convocatorias_vigentes AS
+SELECT * FROM (SELECT * FROM convocatorias ORDER BY id, version DESC) LIMIT 1 BY id;
+
+-- postulaciones: cotizacion de un proveedor a una convocatoria. Volver a postular es
+-- una fila nueva, vale la ultima por (convocatoria, NIT).
+CREATE TABLE IF NOT EXISTS postulaciones
+(
+    id                String,
+    emergencia_id     LowCardinality(String),
+    convocatoria_id   String,
+    proveedor_nit     String,
+    objeto            String,
+    monto             Int64,
+    soporte_nombre    String DEFAULT '',
+    soporte_sha256    String DEFAULT '',
+    usuario           String,
+    ts                DateTime64(3, 'UTC') DEFAULT now64(3),
+    CONSTRAINT c_post_monto CHECK monto > 0
+)
+ENGINE = MergeTree
+ORDER BY (emergencia_id, convocatoria_id, proveedor_nit, ts);
+
+-- donaciones: compromiso de un actor donante. Solo la CONCILIADA suma, y lo hace con
+-- una ADICION por la compuerta (actor VERIFICADO). El destino queda registrado.
+CREATE TABLE IF NOT EXISTS donaciones
+(
+    id                String,
+    emergencia_id     LowCardinality(String),
+    version           UInt32,
+    estado            Enum8('ANUNCIADA' = 1, 'RECIBIDA' = 2, 'CONCILIADA' = 3),
+    actor_id          String,
+    donante           String,                        -- razon social; PII si fuera persona natural
+    donante_nit       String DEFAULT '',
+    monto             Int64,
+    moneda            LowCardinality(String) DEFAULT 'COP',
+    tasa_cop          Decimal(18, 4) DEFAULT 1,
+    monto_cop         Int64,
+    destino_rubro     LowCardinality(String) DEFAULT '',
+    evidencia_nombre  String DEFAULT '',
+    evidencia_sha256  String DEFAULT '',
+    antecedentes      String DEFAULT '',             -- JSON de decidirAntecedentes (fuentes, simulada)
+    usuario           String,
+    motivo            String,
+    ts                DateTime64(3, 'UTC') DEFAULT now64(3),
+    CONSTRAINT c_don_monto CHECK monto > 0 AND monto_cop > 0
+)
+ENGINE = MergeTree
+ORDER BY (emergencia_id, id, version);
+
+CREATE OR REPLACE VIEW donaciones_vigentes AS
+SELECT * FROM (SELECT * FROM donaciones ORDER BY id, version DESC) LIMIT 1 BY id;
+
+-- ciudadanos: cuenta de veeduria. Unicidad por HMAC de cedula y celular (Ley 1581:
+-- el dato en claro solo vive en personas_pii, relacion CIUDADANO).
+CREATE TABLE IF NOT EXISTS ciudadanos
+(
+    id                String,
+    version           UInt32,
+    clave_cc          String,
+    clave_cel         String,
+    pii_id            String,
+    celular_mascara   String,
+    estado            Enum8('PENDIENTE_OTP' = 1, 'ACTIVO' = 2, 'SUSPENDIDO' = 3),
+    acepta_ley1581_ts DateTime64(3, 'UTC'),
+    creado_ts         DateTime64(3, 'UTC'),
+    motivo            String DEFAULT '',
+    ts                DateTime64(3, 'UTC') DEFAULT now64(3)
+)
+ENGINE = MergeTree
+ORDER BY (id, version);
+
+CREATE OR REPLACE VIEW ciudadanos_vigentes AS
+SELECT * FROM (SELECT * FROM ciudadanos ORDER BY id, version DESC) LIMIT 1 BY id;
+
+-- reportes_ciudadanos: hallazgo con evidencia. Entra SIN_VERIFICAR, el publico solo
+-- ve los CONFIRMADO. hash encadena con el reporte anterior de la emergencia (version 1).
+CREATE TABLE IF NOT EXISTS reportes_ciudadanos
+(
+    id                String,
+    emergencia_id     LowCardinality(String),
+    version           UInt32,
+    radicado          String,
+    ciudadano_id      String,
+    objetivo          String,                        -- asignacion, solicitud o contrato SECOP
+    rubro             LowCardinality(String) DEFAULT '',
+    tipo              Enum8('HALLAZGO' = 1, 'EVIDENCIA' = 2, 'OTRO' = 3),
+    descripcion       String,
+    evidencia_nombre  String DEFAULT '',
+    evidencia_tipo    LowCardinality(String) DEFAULT '',
+    evidencia_sha256  String DEFAULT '',
+    exif_fecha        Nullable(DateTime64(3, 'UTC')),
+    exif_lat          Nullable(Float64),
+    exif_lon          Nullable(Float64),
+    geo_lat           Nullable(Float64),             -- del dispositivo al enviar
+    geo_lon           Nullable(Float64),
+    marcas            Array(String),
+    estado            Enum8('SIN_VERIFICAR' = 1, 'EN_REVISION' = 2, 'CONFIRMADO' = 3, 'DESCARTADO' = 4),
+    revisado_por      String DEFAULT '',
+    motivo            String DEFAULT '',
+    hash              String,
+    hash_anterior     String,
+    ts_servidor       DateTime64(3, 'UTC'),
+    ts                DateTime64(3, 'UTC') DEFAULT now64(3)
+)
+ENGINE = MergeTree
+ORDER BY (emergencia_id, id, version);
+
+CREATE OR REPLACE VIEW reportes_vigentes AS
+SELECT * FROM (SELECT * FROM reportes_ciudadanos ORDER BY id, version DESC) LIMIT 1 BY id;
+
+-- respuestas_reporte: derecho de respuesta del contratista o proveedor senalado,
+-- sin saber quien reporto.
+CREATE TABLE IF NOT EXISTS respuestas_reporte
+(
+    id                String,
+    emergencia_id     LowCardinality(String),
+    reporte_id        String,
+    respondido_por    String,
+    texto             String,
+    ts                DateTime64(3, 'UTC') DEFAULT now64(3)
+)
+ENGINE = MergeTree
+ORDER BY (emergencia_id, reporte_id, ts);
+
+-- sincronizaciones: una fila por contrato cruzado en cada corrida, y una fila CORRIDA
+-- con el resumen (aunque no haya contratos nuevos).
+CREATE TABLE IF NOT EXISTS sincronizaciones
+(
+    corrida_id        String,
+    emergencia_id     LowCardinality(String),
+    origen            Enum8('CRON' = 1, 'MANUAL' = 2),
+    resultado         Enum8('CORRIDA' = 0, 'OK' = 1, 'NO_REGISTRADO' = 2, 'FUERA_DE_RUBRO' = 3, 'RUBRO_MAL_ASIGNADO' = 4, 'SOBRECUPO' = 5, 'DIFERENCIA_VALOR' = 6),
+    id_contrato       String DEFAULT '',
+    proveedor_nit     String DEFAULT '',
+    asignacion_id     String DEFAULT '',
+    rubro             LowCardinality(String) DEFAULT '',
+    detalle           String,
+    usuario           String,
+    ts                DateTime64(3, 'UTC') DEFAULT now64(3)
+)
+ENGINE = MergeTree
+ORDER BY (emergencia_id, ts, corrida_id, id_contrato);
+
+-- huellas_diarias: ultimo hash encadenado del libro de cada dia, publicado una vez.
+CREATE TABLE IF NOT EXISTS huellas_diarias
+(
+    emergencia_id     LowCardinality(String),
+    dia               Date,
+    eventos           UInt32,
+    ultimo_id         String,
+    hash              String,
+    usuario           String,
+    publicada_ts      DateTime64(3, 'UTC') DEFAULT now64(3)
+)
+ENGINE = MergeTree
+ORDER BY (emergencia_id, dia, publicada_ts);

@@ -17,7 +17,7 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "Control previo · urgencia manifiesta",
+  title: "Control previo del gasto de emergencias",
   description: "Índice de contratos de urgencia manifiesta y alertas de los agentes de control",
 };
 
@@ -28,14 +28,20 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}
     >
       <body className="min-h-full flex flex-col">
-        <nav className="mx-auto flex w-full max-w-7xl items-center gap-4 px-6 pt-4 text-sm">
+        <nav className="mx-auto flex w-full max-w-7xl flex-wrap items-center gap-x-4 gap-y-2 px-4 pt-4 text-sm sm:px-6">
+          <Link href="/" className="font-semibold underline-offset-4 hover:underline">Inicio</Link>
+          <Link href="/transparencia" className="underline-offset-4 hover:underline">Transparencia</Link>
+          <Link href="/tenant/panel" className="underline-offset-4 hover:underline">Validadores</Link>
+          <Link href="/contractors" className="underline-offset-4 hover:underline">Contratistas</Link>
+          <Link href="/providers" className="underline-offset-4 hover:underline">Proveedores</Link>
+          <Link href="/ciudadano/reportes" className="underline-offset-4 hover:underline">Ciudadanía</Link>
           <Link href="/cuadre" className="underline-offset-4 hover:underline">Cuadre y compuerta</Link>
           <Link href="/factura" className="underline-offset-4 hover:underline">Factura y pago</Link>
           <Link href="/proveedores" className="underline-offset-4 hover:underline">Proveedores</Link>
           <Link href="/parametros" className="underline-offset-4 hover:underline">Parámetros</Link>
           <Link href="/observacion" className="underline-offset-4 hover:underline">Observación SECOP</Link>
           <Link href="/pildoras" className="underline-offset-4 hover:underline">Píldoras</Link>
-          <span className="ml-auto flex gap-4 text-zinc-500">
+          <span className="ml-auto hidden gap-4 text-zinc-500 lg:flex">
             <a href="/api/v1/openapi.json" className="underline-offset-4 hover:underline">API pública (OpenAPI)</a>
             <a href="/llms.txt" className="underline-offset-4 hover:underline">llms.txt</a>
           </span>

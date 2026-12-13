@@ -17,6 +17,10 @@ export default function Page({ searchParams }: { searchParams: Promise<SP> }) {
             Usuarios de la demo con su rol vigente. Elegí uno y escribí el PIN de demo <strong className="font-mono">1234</strong>.
             Cada acción revisa el rol en el servidor y queda en el libro con este usuario.
           </p>
+          <p className="mt-2 text-white/80">
+            ¿Proveedor nuevo? <a href="/login/registro" className="underline">Registrá tu empresa con RUT y Cámara de Comercio</a>.
+            ¿Validador? <a href="/tenant" className="underline">Ingreso de validadores</a>.
+          </p>
           <Suspense fallback={<p className="mt-6 text-white/80">Leyendo roles vigentes…</p>}>
             <Lista searchParams={searchParams} />
           </Suspense>

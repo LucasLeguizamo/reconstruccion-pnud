@@ -80,7 +80,7 @@ export type Estado = {
 type Base = { id: string; usuario: string; motivo: string; actor_id?: string };
 export type Solicitud =
   | (Base & { tipo: "ASIGNACION"; rubro: string; monto: number; proveedor?: Proveedor; aprobaciones?: string[];
-      municipio_dane?: string; item_catalogo?: string; cantidad?: number })
+      municipio_dane?: string; item_catalogo?: string; cantidad?: number; id_secop?: string })
   | (Base & { tipo: "ADICION" | "REDUCCION"; monto: number; aprobaciones?: string[] })
   // Salida 1 del sobregiro: pesos nuevos completos (Σ = 100 %). `marcar_sobregiro` = rubros que se aceptan por debajo
   // de lo comprometido a sabiendas (quedan SOBREGIRADO en la cola); sin marca, eso se rechaza.
@@ -110,7 +110,7 @@ export type Evento = {
   id: string; tipo: string; rubro: string; monto: number; usuario: string; motivo: string;
   regla?: string; tipo_intentado?: string; actor_id?: string; proveedor_nit?: string; asignacion_id?: string; factura_id?: string;
   municipio_dane?: string; item_catalogo?: string; cantidad?: number; pesos?: Record<string, number>; aprobaciones?: string[];
-  detalle?: string;
+  detalle?: string; id_secop?: string; // id_secop: contrato SECOP de la asignación, para la sincronización (ADR 0009)
 };
 
 // Alerta explicable que acompaña la decisión (tabla `alertas`): regla, nivel, el número y el umbral.
@@ -235,7 +235,7 @@ function asignar(e: Estado, s: Extract<Solicitud, { tipo: "ASIGNACION" }>): Deci
     aceptado: true, regla: "", motivo: s.motivo,
     eventos: [{ id: s.id, tipo: "ASIGNACION", rubro: s.rubro, monto: s.monto, usuario: s.usuario, motivo: s.motivo,
       actor_id: s.actor_id, proveedor_nit: p.nit, asignacion_id: s.id, municipio_dane: s.municipio_dane,
-      item_catalogo: s.item_catalogo, cantidad: s.cantidad, aprobaciones: s.aprobaciones ?? [] }],
+      item_catalogo: s.item_catalogo, cantidad: s.cantidad, aprobaciones: s.aprobaciones ?? [], id_secop: s.id_secop }],
   };
 }
 
