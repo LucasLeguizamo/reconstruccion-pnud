@@ -34,7 +34,7 @@
 - Los representantes, socios, patrimonio e insolvencia de estas empresas quedan en `croma_cache`, internos, para A16 o A17 cuando alguna firme en una crisis.
 - Las empresas que no alcanzaron siguen `NO_AUDITADO`, visibles.
 
-## Resultado (corrida del 13-dic-2026, auditoría `aud-historico-0034` desde la caché, 0 créditos)
+## Resultado (corrida del 13-dic-2026, auditoría `aud-historico-0035` desde la caché, 0 créditos, después de rebasar sobre #79)
 
 - **Créditos**: 1.750 con motivo `reputacion-historico-2026-12` (171 de una primera pasada antes de fijar el alcance en 100), muy por debajo del techo de 10.000. Saldo de la cuenta al empezar: unos 13.370.
 - **Cobertura de las 100 mayores**: 1 ya estaba cubierta por otra corrida; de las 99 restantes, **79 quedaron con base completa** y evaluadas, y 20 siguen `NO_AUDITADO` (la corrida se paró por hora límite a las 11:05 de Bogotá; reanudar las paga sin repetir lo hecho). Antecedentes del representante legal: 46 consultas a Contraloría y 45 a Procuraduría.
