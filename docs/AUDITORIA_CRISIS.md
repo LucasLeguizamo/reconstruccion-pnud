@@ -59,6 +59,13 @@ De los 1.082 contratos de urgencia firmados desde el 10 de agosto, 712 se firmar
 
 **Niveles (todos los contratos).** Hay 2 CRÍTICO, 1 ALTO, 28 MEDIO, 6.758 BAJO y 10.456 SIN_HALLAZGOS. En la crisis la distribución es: 2 CRÍTICO, 1 ALTO, 7 MEDIO, 572 BAJO y 359 SIN_HALLAZGOS.
 
+**Con A15 y A22 de datos abiertos (ADR 0015, corrida `aud-1797137335196`).** En la crisis quedan 2 CRÍTICO, 1 ALTO, 11 MEDIO, 627 BAJO y 344 SIN_HALLAZGOS, de 985 contratos. Hay cuatro MEDIO más que en la corrida anterior:
+
+- Innpacta: A15 más A19.
+- Criswilh: A22 más A4.
+- Easy Soluciones: A10, A15 y A22.
+- Fondo Nacional de Vivienda: A13 y A4. Es un contrato que entró a la base entre las dos corridas.
+
 ## 3. Cumplimiento por regla (`db/queries/32`)
 
 El universo de cada regla son los contratos de su período. Las reglas que usan Croma cubren solo lo consultado (ver §7).
@@ -78,20 +85,29 @@ El universo de cada regla son los contratos de su período. Las reglas que usan 
 | A11 sanción en firme | CONTRATISTA | 0 | 0 | 0 |
 | A12 matrícula < 90 días | CONTRATISTA | 0 | 0 | 0 |
 | A13 calidad del dato | CALIDAD_DATO | 1.888 | 38 | 38 |
-| A15 experiencia (> 10 × su mayor contrato previo) | CONTRATISTA | 3 | 3 | 3 |
+| A15 experiencia (> 10 × su mayor contrato previo; Croma o datos abiertos, ADR 0015) | CONTRATISTA | 19 | 19 | 19 (3 de Croma, 16 de datos abiertos) |
 | A16 representante compartido (indicador) | CONTRATISTA | 1 | 1 | 1 |
 | A17 capacidad (> 10 × patrimonio) | CONTRATISTA | 2 | 2 | 2 |
 | A18 contratación directa > 1.000 SMMLV | PROCEDIMIENTO_LEY80 | 770 | 49 | 0 |
 | A19 conexidad no documentada en el objeto (solo DL 1420, indicador) | PRINCIPIO | 486 | 486 | 486 (5 puntos) |
-| A22 sin historial en SECOP (< 1 año) | CONTRATISTA | 5 | 5 | 5 |
+| A22 sin historial en SECOP (< 1 año; Croma o datos abiertos, ADR 0015) | CONTRATISTA | 79 | 79 | 79 (5 de Croma, 74 de datos abiertos) |
 | A27 capacidad grave (> 50 × patrimonio) | CONTRATISTA | 3 | 3 | 3 |
 | A28 insolvencia activa (Ley 1116, indicador) | CONTRATISTA | 2 | 2 | 2 (5 puntos) |
 | A29 publicidad por entidad (`db/queries/36`) | PRINCIPIO | 4 entidades | — | — |
 | A30 urgencia usada para nómina de servicios, por entidad (`db/queries/37`) | PRINCIPIO | 2 entidades | — | — |
 
+**A14, precio unitario, por línea de compra (ADR 0015, `db/queries/41`, tabla `hallazgos_precio`).** De las 87 órdenes de la TVEC desde el 10 de agosto, 15 líneas nombran un producto del Acuerdo Marco de Ayudas Humanitarias 2026 y 11 se pueden evaluar (las otras no tienen departamento). Tres superan el umbral de retención, y las tres son café:
+
+| Orden TVEC | Línea | Precio por 500 g | Referencia ajustada | Veces |
+|---|---|---:|---:|---:|
+| 170222 (Risaralda) | café Juan Valdez 454 g a $79.630 | $87.698 | $19.234 | 4,56 |
+| 169579 (Bolívar) | café Sello Rojo 500 g | $35.070 | $17.328 | 2,02 |
+| 167868 (Bogotá) | café Campillo 500 g | $39.167 | $24.607 | 1,59 |
+
+La referencia ajustada es el mínimo regional del AMP × (1 + distribución máxima) × (1 + IVA máximo) × prima 1,1. No compara marca ni calidad. Las facturas del libro de `pnud` solo traen ítems del catálogo y ninguna línea de producto AMP, así que hoy dan 0 hallazgos de A14.
+
 Reglas reservadas en 0, por falta de fuente:
 
-- A14: precio unitario. Se aplica a facturas en la compuerta (§4) y no a SECOP, porque los contratos no traen ítems.
 - A20: investigación abierta.
 - A23: contrato no publicado.
 - A24: art. 66 sin FNGRD.
@@ -166,7 +182,7 @@ Otros casos reales:
 - **Adiciones (A1).**
   - `added_value` de Croma es el valor del contrato **después** de cada modificación, no el monto adicionado. La adición se estima como valor final menos el menor valor reportado: es una **cota inferior**.
   - Se leyeron las modificaciones de 211 contratos: las búsquedas por texto «sismo» y «urgencia manifiesta» más 45 consultas por contrato.
-- **Cobertura de Croma.** A11, A12, A15-A17, A21, A22, A27 y A28 solo cubren a los 20 mayores contratistas de la crisis: 35 de los 941 contratos (`cobertura_contratista = AUDITADO`). Un contrato `NO_AUDITADO` no «cumple» esas reglas: no se evaluaron.
+- **Cobertura de Croma.** A11, A12, A16, A17, A21, A27 y A28 solo cubren a los 20 mayores contratistas de la crisis (`cobertura_contratista = AUDITADO`). Un contrato `NO_AUDITADO` no «cumple» esas reglas: no se evaluaron. A15 y A22 cubren 364 de los 365 contratos de la crisis con persona jurídica: los que no tienen perfil de Croma usan `proveedor_historial`, del SECOP Integrado de datos abiertos (ADR 0015). Esa fuente coincide con Croma en 19 de los 20 perfiles. La excepción es Soluservi: los datos abiertos no suman adiciones, así que su mayor contrato previo baja a $1.452 M, frente a $1.766 M en Croma, y queda en 10,3 × en vez de 8,5 ×.
 - **Línea base.** Es la misma población de urgencia manifiesta (in-sample). Los cortes de A9 y A10 vienen de `v_linea_base_unspsc` PRE_CRISIS.
 - **RUES.** El año de los estados financieros es el de la renovación y reporta el año fiscal anterior. Uniones temporales y consorcios no tienen matrícula (Ley 80 art. 7).
 - **Supuestos de puntos.** Los puntos son una calibración preliminar (PARAMETROS §21). Los umbrales de contratista se calibraron con 15 casos.

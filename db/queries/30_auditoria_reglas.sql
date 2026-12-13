@@ -1,4 +1,4 @@
--- 30 · Criterios de auditoria de contratos A1-A28 (A14, A20, A23-A26 reservadas: PENDIENTE, sin consulta; A29 y A30 son de entidad, queries 36 y 37) (PARAMETROS §21, ADR 0010). Una fila por contrato x regla INCUMPLIDA,
+-- 30 · Criterios de auditoria de contratos A1-A28 (A20, A23-A26 reservadas: PENDIENTE, sin consulta; A14 es por linea de compra, query 41; A29 y A30 son de entidad, queries 36 y 37) (PARAMETROS §21, ADR 0010). Una fila por contrato x regla INCUMPLIDA,
 -- con la condicion en texto legible, el numero observado, el umbral, la severidad, el tipo de regla y los puntos.
 -- Regimen del contrato: v_contratos_std.regimen (PR #30, NORMATIVA §7): ESPECIAL_DESASTRE (SNGRD, Ley 1523 art. 66, derecho
 -- privado), URGENCIA_MANIFIESTA_DL1420 (urgencia del ambito del sismo que el DL 1420 da por comprobada),
@@ -10,7 +10,8 @@
 -- un analisis ingenuo): el contraste entre score y score_ordinario es el resultado. Sin parametros de entrada:
 -- evalua todo contratos_observados (via v_contratos_std) con los parametros vigentes de la pseudo-emergencia 'auditoria'.
 -- db/auditoria/correr.sh la envuelve y la guarda en hallazgos_contrato con su corrida_id; la suma de puntos por contrato
--- es el score de v_score_contrato. A14 (sobreprecio por precio unitario) esta reservada: 0 puntos, sin consulta.
+-- es el score de v_score_contrato. A14 (precio unitario contra el AMP de CCE) no es por contrato: query 41, tabla hallazgos_precio.
+-- A15/A22: senales de Croma si el proveedor tiene perfil; si no, proveedor_historial (datos abiertos, ADR 0015).
 -- Las tablas chicas entran como Map escalar y la linea base por JOIN de una sola fila por codigo
 -- (clickhouse-best-practices query-join-consider-alternatives, query-join-filter-before).
 WITH
@@ -88,6 +89,17 @@ insol AS (
     FROM (SELECT arrayJoin(JSONExtractArrayRaw(response_json, 'data', 'results')) AS r FROM croma_cache FINAL
           WHERE endpoint = 'supersociedades/insolvency-processes-search' AND status_code = 200)
     WHERE JSONExtractBool(r, 'active')
+),
+-- A15/A22 sin perfil de Croma: historial del proveedor en SECOP I y II con datos abiertos (proveedor_historial, SECOP Integrado
+-- rpmr-utcd, db/ingesta_historial_proveedor.sh; ADR 0015). Solo para contratos de la crisis cuyo proveedor no esta en pa.
+ph AS (
+    SELECT c.id_contrato AS id_contrato, c.url AS url, c.proveedor_id AS proveedor_id, c.valor AS valor,
+           match(upper(c.proveedor), '^(UNION|UNIÓN|UT |CONSORCIO)') AS asociativa,
+           h.n_previos AS n_previos, h.mayor_previo AS mayor_previo, h.mayor_previo_id AS mayor_previo_id, h.mayor_previo_fecha AS mayor_previo_fecha,
+           h.primer_contrato AS primer_contrato, h.n_descartados AS n_descartados, h.max_descartado AS max_descartado, h.fuente AS fuente,
+           dateDiff('day', h.primer_contrato, toDate(pt['aud_fecha_decreto_desastre'])) / 365.25 AS anios
+    FROM c INNER JOIN (SELECT * FROM proveedor_historial FINAL WHERE corte = toDate(pt['hist_crisis_desde'])) AS h ON h.nit = c.proveedor_nit_std
+    WHERE c.es_crisis AND c.persona_natural = 0 AND c.proveedor_id NOT IN (SELECT nit FROM pa) AND c.proveedor_nit_std NOT IN (SELECT nit FROM pa)
 ),
 h AS (
     SELECT 'A1' AS regla, c.id_contrato AS id_contrato, c.url AS url,
@@ -203,6 +215,29 @@ h AS (
            pn['aud_experiencia_min_anios'], 'años en SECOP', 'CROMA:secop_profile'
     FROM c INNER JOIN (SELECT nit, any(detalle) AS detalle, any(valor) AS valor FROM sen WHERE codigo = 'S3' GROUP BY nit) AS s ON s.nit = c.proveedor_id
     WHERE c.es_crisis
+
+    UNION ALL
+    SELECT 'A15', id_contrato, url,
+           concat('Proveedor ', proveedor_id, ' sin experiencia proporcional en SECOP: contrato de la crisis por $', cop(valor), ' = ',
+                  toString(round(valor / mayor_previo, 1)), ' × su mayor contrato previo ($', cop(mayor_previo), ', ', mayor_previo_id, ' del ',
+                  toString(mayor_previo_fecha), '); umbral ', toString(pn['aud_experiencia_multiplo']), ' ×. ', toString(n_previos),
+                  ' contratos previos en SECOP I y II desde ', toString(primer_contrato),
+                  if(n_descartados > 0, concat('; se descarto un valor atipico de $', cop(max_descartado), ' (>= hist_valor_absurdo_cop)'), ''),
+                  ' (SECOP Integrado, datos abiertos)'),
+           valor / mayor_previo, pn['aud_experiencia_multiplo'], 'x mayor contrato previo', fuente
+    FROM ph WHERE mayor_previo > 0 AND valor > pn['aud_experiencia_multiplo'] * mayor_previo
+
+    UNION ALL
+    SELECT 'A22', id_contrato, url,
+           concat('Proveedor ', proveedor_id, ' sin historial suficiente en SECOP: ',
+                  if(n_previos = 0, concat('ningun contrato en SECOP I ni II antes del ', pt['hist_crisis_desde']),
+                     concat(toString(round(anios, 1)), ' años en SECOP al decreto (primer contrato ', toString(primer_contrato), ', ',
+                            toString(n_previos), ' contratos previos)')),
+                  '; minimo ', toString(pn['aud_experiencia_min_anios']), ' año(s)',
+                  if(asociativa, '. Union temporal o consorcio: se constituye para el proceso, la experiencia es la de sus integrantes', ''),
+                  ' (SECOP Integrado, datos abiertos)'),
+           if(n_previos = 0, 0, round(anios, 1)), pn['aud_experiencia_min_anios'], 'años en SECOP', fuente
+    FROM ph WHERE n_previos = 0 OR anios < pn['aud_experiencia_min_anios']
 
     UNION ALL
     SELECT 'A21', c.id_contrato, c.url,

@@ -484,6 +484,7 @@ Dirección en que cada clave afloja (`*` = cualquier texto; misma tabla en `web/
 | `aud_nomina_salto_min` | sube | hace falta un salto mayor de contratos de servicios por urgencia antes de A30 |
 | `aud_nomina_min_contratos_mes` | sube | hacen falta más contratos en el mes antes de A30 |
 | `aud_smmlv_cop` | sube | más monto en contratación directa antes de A18 |
+| `amp_iva_max` | sube | referencia del Acuerdo Marco más alta: más sobreprecio pasa (A14) |
 
 **Sin dirección.** Cambiarlas no afloja un control en ningún sentido y no pide firma (misma lista en `SIN_DIRECCION`):
 
@@ -606,6 +607,8 @@ Decisiones y cifras en [HISTORICO.md](HISTORICO.md) y [ADR 0009](adr/0009-umbral
 | `hist_crisis_patron` | `(?i)sismo\|terremoto\|tel[uú]ric\|s[ií]smic\|10 de agosto de 2026` |
 | `hist_otra_emergencia_patron` | `(?i)lluvi\|invern\|inundaci\|torrencial\|desliza\|remoci[oó]n en masa\|hidrometeorol\|creciente\|incendio forestal` |
 | `hist_valor_absurdo_cop` | 500.000.000.000 (por encima, marca `VALOR_ABSURDO` y sale de la línea base: 2 contratos, uno de $1,74 billones de un municipio) |
+| `hist_estados_sin_experiencia` | `(?i)^(borrador\|cancelado\|anulado\|en aprobaci[oó]n\|enviado proveedor)$` (estados de SECOP Integrado que no cuentan como experiencia previa en `proveedor_historial`, ADR 0015) |
+| `amp_iva_max` | 0.19 (IVA máximo que se suma al techo del Acuerdo Marco de Ayudas Humanitarias 2026, publicado sin IVA, antes de compararlo con una línea que lo incluye; A14, ADR 0015) |
 | `hist_ref_min_obs` | 5 (observaciones para que una línea base o una referencia de precio sea `suficiente`; mismo valor que `referencia_min_observaciones_externas` de §13) |
 | `hist_ref_min_proveedores` | 3 (proveedores distintos; mismo valor que `referencia_min_proveedores` de §13) |
 | `hist_croma_presupuesto` | 20 (créditos de Croma para la muestra del histórico; se gastaron 3) |
@@ -652,7 +655,7 @@ Puntaje de auditoría de **cada** contrato de `contratos_observados` (no solo la
 | `A11` | Sanción o inhabilidad en firme | `CONTRATISTA` | `APLICA` | proveedor con inhabilidad o sanción **en firme** (sanciones SECOP; Procuraduría y Contraloría sobre la cédula del representante legal, que no se guarda en claro). Una investigación abierta va por A20 | 0 | `CRITICA` | 60 | Ley 80 art. 8; Ley 1474 de 2011 |
 | `A12` | Matrícula mercantil reciente | `CONTRATISTA` | `CONDICIONADA` | matrícula mercantil más nueva que el umbral a la fecha de firma | `aud_matricula_min_dias` | `MEDIA` | 10 | el DL 1420 admite proveedores nuevos |
 | `A13` | Fecha o valor faltante | `CALIDAD_DATO` | `CONDICIONADA` | sin fecha de firma o con valor $0 en SECOP | 0 | `BAJA` | 5 | Ley 1712 de 2014; Decreto 1082 (publicación) |
-| `A14` | Precio unitario sobre la referencia | `PRINCIPIO` | `PENDIENTE` | precio unitario sobre el mínimo regional del Acuerdo Marco de Ayudas Humanitarias 2026 (CCE) × `prima_emergencia`, con `sobreprecio_alerta` / `sobreprecio_bloqueo`: **aplicable a facturas (compuerta, §4), no a SECOP** (los contratos no traen ítems) | §4 | `PENDIENTE` | 0 | Ley 80 art. 23 (economía) |
+| `A14` | Precio unitario sobre la referencia | `PRINCIPIO` | `APLICA` | **por línea de compra, no por contrato** (`db/queries/41_a14_precio_unitario.sql`, tabla `hallazgos_precio`, no suma al score de un contrato: los contratos SECOP no traen ítems): precio de una orden de la TVEC de la crisis o de una línea de factura, llevado a la presentación del catálogo, > mínimo regional del Acuerdo Marco de Ayudas Humanitarias 2026 (CCE) × (1 + distribución máxima) × (1 + `amp_iva_max`) × `prima_emergencia`, con `sobreprecio_alerta` / `sobreprecio_bloqueo` (ampliación al final de §21, ADR 0015) | §4 | `MEDIA` | 0 | Ley 80 art. 23 (economía) |
 | `A15` | Contrato desproporcionado a su experiencia | `CONTRATISTA` | `APLICA` | contrato de la crisis > umbral × su mayor contrato previo en SECOP (falta de experiencia) | `aud_experiencia_multiplo` | `MEDIA` | 15 | Ley 80 art. 23 (responsabilidad); Ley 1150 art. 5 (experiencia) |
 | `A16` | Representante legal compartido | `CONTRATISTA` | `CONDICIONADA` | comparte representante legal (RUES y SECOP) con otro proveedor o consorcio. Compartir representante no es inhabilidad: solo con coincidencia de proceso entre los vinculados (NORMATIVA §7.6 X3) sería un incumplimiento, y eso todavía no se mide. El RUB de beneficiario final no es consultable (Ley 2195 art. 13) | 0 | `MEDIA` | 10 | Ley 80 art. 8; Ley 1340 de 2009 (colusión) |
 | `A17` | Contrato desproporcionado a su patrimonio | `CONTRATISTA` | `APLICA` | adjudicado en la crisis > umbral × patrimonio del último balance en RUES (el año de RUES es el de renovación: reporta el año fiscal anterior) | `aud_capacidad_multiplo` | `MEDIA` | 20 | Ley 1150 art. 5 (capacidad financiera) |
@@ -693,6 +696,21 @@ Puntaje de auditoría de **cada** contrato de `contratos_observados` (no solo la
 | `aud_objeto_palabras_sismo` | `sism,sísm,terremot,10 de agosto` (conexidad con el sismo en el texto de A1) |
 | `aud_score_tope` | 100 |
 | `aud_nivel_critico_min` / `aud_nivel_alto_min` / `aud_nivel_medio_min` | 60 / 40 / 20 |
+
+### Ampliación (ADR 0015): experiencia con datos abiertos y A14 con el Acuerdo Marco
+
+**A15 y A22 sin Croma.** Para el contratista de la crisis sin perfil de Croma, las dos reglas leen `proveedor_historial` (`db/ingesta_historial_proveedor.sh`): sus contratos en SECOP I y II antes de `hist_crisis_desde` en el SECOP Integrado de datos abiertos (`rpmr-utcd`), buscado por el NIT sin DV, con DV pegado, con guion y con puntos. Mismos umbrales (`aud_experiencia_multiplo`, `aud_experiencia_min_anios`). No cuentan los contratos en `hist_estados_sin_experiencia` ni los de valor ≥ `hist_valor_absurdo_cop` (ICSSA tiene uno previo de $957 mil M). El hallazgo lleva `fuente = SECOP_INTEGRADO_DATOS_ABIERTOS`. Si hay perfil de Croma, gana Croma. Validación contra los 20 perfiles de Croma: 19 dan la misma decisión en A15 y A22 (`db/queries/42_historial_vs_croma.sql`).
+
+**A14 sale de reservada** (fila de la tabla de arriba). Grano: línea de una orden de la TVEC de la crisis o de una factura del libro, no contrato SECOP. Referencia: mínimo de la región del AMP en el departamento de la línea (108 techos, `db/precios/cce_amp_ayudas_2026_techos.json`, `precios_referencia.fuente = CCE_AMP_2026`). El precio se lleva a la presentación del catálogo (kg, g, ml, L, libra, paquetes) y se compara con la referencia × (1 + distribución máxima del departamento) × (1 + `amp_iva_max`) × `prima_emergencia`, con `sobreprecio_alerta` y `sobreprecio_bloqueo` de §4. No se evalúa una línea sin departamento o de un departamento sin región del AMP (región 2). Va a `hallazgos_precio`, no suma al score de un contrato.
+
+**Topes del catálogo bajo el mercado (propuesta, no aplicada).** Tres `precio_techo` de `catalogo_items` están por debajo de la mediana de la TVEC antes de la crisis (`v_precio_referencia_item`, periodo `PRE_CRISIS`, región `NAL`). Con el tope actual, la compuerta retiene compras a precio de mercado. Propuesta: subirlos a la mediana con una versión nueva del catálogo. Subir un techo afloja un control, así que pide segunda firma (§16):
+
+| Ítem | Techo actual | Mediana TVEC pre-crisis | Observaciones (proveedores) | Mediana / techo | Valor propuesto |
+|---|---|---|---|---|---|
+| `COLCHONETA` | 120.000 | 240.680 | 422 (15) | 2,01 | 240.000 |
+| `KIT_PAUX` | 95.000 | 258.800 | 618 (27) | 2,72 | 258.000, o partir en tipo A y tipo B: p90/p50 = 3,66, mezcla kits distintos |
+| `KIT_COCINA` | 210.000 | 587.990 | 28 (8) | 2,80 | 588.000 (muestra chica: revisar antes de firmar) |
+
 ## 22. PQR a la Contraloría desde una anomalía
 
 Decisión en [ADR 0012](adr/0012-pqr-a-la-contraloria.md). Desde una alerta o un `RECHAZO` del libro, el sistema arma el **borrador** de una petición, queja o denuncia (PQR) a la Contraloría: determinístico, con los datos del libro (emergencia, rubro, asignación, factura, proveedor por NIT y razón social, regla con su número y umbral de `parametros_vigentes` a la fecha del hecho, ids de los eventos como evidencia, enlace a la API pública y fundamento de [NORMATIVA.md](NORMATIVA.md) §7). **El sistema nunca radica nada**: un `SUPERVISOR` lo revisa y firma, una persona lo radica en el canal oficial ([FUENTES.md](FUENTES.md) §7) y registra el número de radicado. Estados `BORRADOR` → `FIRMADA` → `RADICADA`, o `DESCARTADA` con justificación (tabla `pqr` append-only, vista `pqr_vigentes`).

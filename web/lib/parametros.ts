@@ -199,6 +199,7 @@ export const AFLOJA: Afloja[] = [
   { patron: "aud_nomina_salto_min", afloja: "sube", porque: "hace falta un salto mayor de contratos de servicios por urgencia antes de A30" },
   { patron: "aud_nomina_min_contratos_mes", afloja: "sube", porque: "hacen falta más contratos en el mes antes de A30" },
   { patron: "aud_smmlv_cop", afloja: "sube", porque: "más monto en contratación directa antes de A18" },
+  { patron: "amp_iva_max", afloja: "sube", porque: "referencia del Acuerdo Marco más alta: más sobreprecio pasa (A14)" },
 ];
 // Claves editables que no aflojan ningún control en una dirección: cambiarlas no pide segunda firma. Misma tabla en §16.
 export const SIN_DIRECCION: { clave: string; porque: string }[] = [

@@ -41,12 +41,15 @@ flowchart LR
 | `facturas` | MergeTree | `(nit, numero_factura, id)` | D2 = búsqueda por clave primaria; D1 y D3 con índice bloom en `cufe` y `sha256`. Inmutable: el estado se deriva (`v_facturas_estado`). |
 | `factura_items` | MergeTree | `(emergencia_id, item_catalogo, factura_id, linea)` | Mediana y MAD de un ítem leen un rango contiguo. |
 | `recibidos` | MergeTree | `(emergencia_id, factura_id, ts)` | Soporte de la constancia; lo causado entra al cuadre por el evento `RECIBIDO`. |
-| `precios_referencia` | ReplacingMergeTree(`ts`) | `(item_catalogo, region, fecha, fuente_id)` | Reingestar SECOP no duplica. |
+| `precios_referencia` | ReplacingMergeTree(`ts`) | `(item_catalogo, region, fecha, fuente_id)` | Reingestar no duplica. `fuente`: SECOP, TVEC o CCE_AMP_2026 (techos del Acuerdo Marco, ADR 0015). |
 | `alertas` | ReplacingMergeTree(`version`) | `(emergencia_id, regla, entidad_id, id)` | ABIERTA → RESUELTA sin `UPDATE`. |
 | `croma_cache` | ReplacingMergeTree(`ts`) | `(endpoint, request_hash)` | Última respuesta por consulta; JSON crudo con ZSTD. |
 | `croma_llamadas` | MergeTree | `(ts, id)` | Ledger por rango de tiempo (créditos). |
 | `divipola_departamentos`, `emergencia_ambito`, `precio_item_regla` | ReplacingMergeTree(`version`) | su clave natural | Histórico ([HISTORICO.md](HISTORICO.md)): departamentos DANE con sus alias, departamentos del ámbito de cada emergencia (con la norma) y reglas texto → ítem del catálogo. |
 | `tvec_ordenes` | ReplacingMergeTree(`ingestado_ts`) | `orden_id` | Órdenes de la Tienda Virtual del Estado (datos abiertos `rgxm-mmea`); sus líneas dan precios unitarios. |
+| `proveedor_historial` | ReplacingMergeTree(`version`) | `(nit, corte)` | Experiencia previa de cada contratista de la crisis en SECOP I y II (SECOP Integrado `rpmr-utcd`): contratos, mayor previo, primer contrato, atípicos descartados. A15 y A22 sin Croma (ADR 0015). |
+| `amp_producto`, `amp_region_departamento` | ReplacingMergeTree(`version`) | su clave natural | Productos del Acuerdo Marco de Ayudas Humanitarias 2026 (patrón de texto y presentación) y departamento → región con su distribución máxima. Vista `v_lineas_amp`: líneas de la TVEC y de factura llevadas a la presentación del AMP. |
+| `hallazgos_precio` | MergeTree | `(corrida_id, origen, documento_id, linea)` | A14 por línea de compra, append-only por corrida, como `hallazgos_contrato` (ADR 0015). |
 
 Vistas parametrizadas (se llaman con argumentos, `parametros_vigentes(emergencia_id = 'x', a_fecha = now64(3))`):
 
