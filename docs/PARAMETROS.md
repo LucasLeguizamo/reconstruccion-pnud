@@ -582,4 +582,20 @@ Decisiones y cifras en [HISTORICO.md](HISTORICO.md) y [ADR 0009](adr/0009-umbral
 | `hist_ref_min_obs` | 5 (observaciones para que una línea base o una referencia de precio sea `suficiente`; mismo valor que `referencia_min_observaciones_externas` de §13) |
 | `hist_ref_min_proveedores` | 3 (proveedores distintos; mismo valor que `referencia_min_proveedores` de §13) |
 | `hist_croma_presupuesto` | 20 (créditos de Croma para la muestra del histórico; se gastaron 3) |
+| `hist_linea_base_desde` | `2023-01-01` (desde cuándo se ingestan los contratos del SNGRD que no son de urgencia: línea base) |
+| `hist_dl1420_desde` | `2026-09-17` (expedición del Decreto Legislativo 1420: desde ese día la urgencia se entiende comprobada en el ámbito, NORMATIVA §7.2) |
+| `hist_sngrd_nits` | `^(900978341\|860525148\|900478966)$` (FNGRD, Fiduprevisora como vocera del FNGRD y UNGRD; NIT verificados en `jbjy-vk9h`) |
+| `hist_sngrd_entidad_patron` | `gestion del riesgo\|gestion de riesgos` (sobre el nombre de la entidad sin tildes: fondos, unidades, secretarías e institutos territoriales de gestión del riesgo) |
+| `hist_regimen_especial_modalidad` | `(?i)r[eé]gimen especial` (modalidad SECOP con la que el SNGRD publica lo contratado por derecho privado) |
+
+**Régimen del contrato** (`v_contratos_std.regimen` y `regimen_motivo`, NORMATIVA §7.2), en este orden:
+
+| Régimen | Regla |
+|---|---|
+| `ESPECIAL_DESASTRE` | no es urgencia, la entidad es del SNGRD (`hist_sngrd_nits` o `hist_sngrd_entidad_patron`) y la modalidad coincide con `hist_regimen_especial_modalidad`: Ley 1523 art. 66, derecho privado con el art. 13 de la Ley 1150 |
+| `URGENCIA_MANIFIESTA_DL1420` | urgencia manifiesta firmada desde `hist_dl1420_desde` en un departamento del ámbito `hist_crisis_ambito` |
+| `URGENCIA_MANIFIESTA_ORDINARIA` | cualquier otra urgencia manifiesta (Ley 80 art. 42, con acto propio) |
+| `ORDINARIO` | lo demás: Estatuto General de Contratación |
+
+Un contrato `ORDINARIO` sin mención del sismo no es `CANDIDATO` a la crisis aunque esté en el ámbito.
 

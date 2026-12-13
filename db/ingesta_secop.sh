@@ -1,6 +1,11 @@
 #!/usr/bin/env bash
-# Ingesta el indice de contratos de urgencia manifiesta de SECOP II (datos abiertos, sin creditos de Croma)
-# en contratos_observados. Idempotente: ReplacingMergeTree por id_contrato, reingestar no duplica.
+# Ingesta en contratos_observados (SECOP II, datos abiertos jbjy-vk9h, sin creditos de Croma):
+#   1. todos los contratos de urgencia manifiesta;
+#   2. los del Sistema Nacional de Gestion del Riesgo que contratan por otro regimen (NORMATIVA §7, Ley 1523 art. 66):
+#      entidades con NIT en hist_sngrd_nits (FNGRD, UNGRD, Fiduprevisora como vocera del FNGRD) o con «gestion del
+#      riesgo» en el nombre (fondos, unidades y secretarias territoriales), firmados desde hist_linea_base_desde o sin fecha.
+#      La vista v_contratos_std les pone el regimen (PARAMETROS §20).
+# Idempotente: ReplacingMergeTree por id_contrato, reingestar no duplica (un contrato que cae en 1 y 2 queda una vez).
 # Uso: db/ingesta_secop.sh [base]   (por defecto pnud)
 # Columnas extra (modalidad, inicio, dias adicionados, orden, sector, recursos...) para el historico: docs/HISTORICO.md §1.
 # ponytail: relee todo el indice (~9.300 filas, segundos). Incremental por fecha con solape (SPEC 1.2) cuando pase de ~100.000.
@@ -32,13 +37,22 @@ FROM input('id_contrato String, proceso_de_compra String, nit_entidad String, no
   dias_adicionados String, orden String, sector String, origen_de_los_recursos String, destino_gasto String, es_pyme String,
   valor_pendiente_de_ejecucion String, duraci_n_del_contrato String, localizaci_n String, ultima_actualizacion String')
 FORMAT CSVWithNames"
-curl -sS --fail-with-body --max-time 300 -G "$SRC" \
-  --data-urlencode "\$select=$COLS" \
-  --data-urlencode "\$where=justificacion_modalidad_de='Urgencia manifiesta'" \
-  --data-urlencode '$limit=200000' --data-urlencode '$order=id_contrato' \
-| curl -sS --fail-with-body --max-time 300 \
-  --config <(printf 'user = "%s:%s"\n' "$CLICKHOUSE_USER" "$CLICKHOUSE_PASSWORD") \
-  "$CLICKHOUSE_URL/?database=$DB&async_insert=0&input_format_csv_empty_as_default=1" \
-  --url-query "query=$SQL" --data-binary @-
-echo "OK: $(curl -sS --config <(printf 'user = "%s:%s"\n' "$CLICKHOUSE_USER" "$CLICKHOUSE_PASSWORD") \
-  "$CLICKHOUSE_URL/?database=$DB" --data-binary 'SELECT count() FROM contratos_observados FINAL') contratos en $DB.contratos_observados"
+ch() { curl -sS --fail-with-body --max-time 300 --config <(printf 'user = "%s:%s"\n' "$CLICKHOUSE_USER" "$CLICKHOUSE_PASSWORD") \
+  "$CLICKHOUSE_URL/?database=$DB&async_insert=0&input_format_csv_empty_as_default=1" "$@"; }
+prm() { ch --data-binary "SELECT valor_txt FROM parametros_vigentes(emergencia_id = 'historico', a_fecha = now64(3)) WHERE clave = '$1'"; }
+ingesta() {
+  curl -sS --fail-with-body --max-time 300 -G "$SRC" \
+    --data-urlencode "\$select=$COLS" --data-urlencode "\$where=$1" \
+    --data-urlencode '$limit=200000' --data-urlencode '$order=id_contrato' \
+  | ch --url-query "query=$SQL" --data-binary @-
+}
+ingesta "justificacion_modalidad_de='Urgencia manifiesta'"
+DESDE=$(prm hist_linea_base_desde)
+NITS=$(prm hist_sngrd_nits | grep -oE '[0-9]+' | paste -sd, - | sed "s/,/','/g")
+[[ -n "$DESDE" && -n "$NITS" ]] || { echo "faltan hist_linea_base_desde / hist_sngrd_nits: aplicar db/schema.sql" >&2; exit 1; }
+# ponytail: el filtro por nombre en SoQL es un superconjunto; la regla exacta es hist_sngrd_entidad_patron en la vista.
+ingesta "justificacion_modalidad_de != 'Urgencia manifiesta'
+  AND (nit_entidad in ('$NITS') OR upper(nombre_entidad) like '%GESTION DEL RIESGO%' OR upper(nombre_entidad) like '%GESTIÓN DEL RIESGO%'
+       OR upper(nombre_entidad) like '%GESTIÓN DE RIESGOS%' OR upper(nombre_entidad) like '%GESTION DE RIESGOS%')
+  AND (fecha_de_firma >= '$DESDE' OR (fecha_de_firma IS NULL AND (fecha_de_inicio_del_contrato >= '$DESDE' OR fecha_de_inicio_del_contrato IS NULL)))"
+echo "OK: $(ch --data-binary 'SELECT count() FROM contratos_observados FINAL') contratos en $DB.contratos_observados"

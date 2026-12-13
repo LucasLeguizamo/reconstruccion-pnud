@@ -14,7 +14,7 @@ prm AS (SELECT clave, toFloat64(valor_num) AS v FROM parametros_vigentes(emergen
 (SELECT v FROM prm WHERE clave = 'sobreprecio_alerta') AS sp_alerta,
 (SELECT v FROM prm WHERE clave = 'sobreprecio_bloqueo') AS sp_bloqueo,
 (SELECT v FROM prm WHERE clave = 'hist_ref_min_obs') AS min_obs,
-b AS (SELECT * FROM v_contratos_std WHERE apto_linea_base AND periodo = 'PRE_CRISIS'),
+b AS (SELECT * FROM v_contratos_std WHERE apto_linea_base AND es_urgencia AND periodo = 'PRE_CRISIS'),
 c4 AS (
     SELECT b.valor / k.med AS r
     FROM b INNER JOIN (SELECT unspsc, count() AS n, quantileExact(0.5)(valor) AS med FROM b GROUP BY unspsc) AS k USING unspsc

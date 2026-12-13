@@ -960,7 +960,12 @@ FROM values('clave String, valor_num Decimal(18, 6), valor_txt String, unidad St
     ('hist_valor_absurdo_cop', 500000000000, '', 'COP', '§20'),
     ('hist_ref_min_obs', 5, '', 'obs', '§20'),
     ('hist_ref_min_proveedores', 3, '', 'obs', '§20'),
-    ('hist_croma_presupuesto', 20, '', 'creditos', '§20'))
+    ('hist_croma_presupuesto', 20, '', 'creditos', '§20'),
+    ('hist_linea_base_desde', 0, '2023-01-01', 'fecha', '§20'),
+    ('hist_dl1420_desde', 0, '2026-09-17', 'fecha', '§20'),
+    ('hist_sngrd_nits', 0, '^(900978341|860525148|900478966)$', 'regex', '§20'),
+    ('hist_sngrd_entidad_patron', 0, 'gestion del riesgo|gestion de riesgos', 'regex', '§20'),
+    ('hist_regimen_especial_modalidad', 0, '(?i)r[eé]gimen especial', 'regex', '§20'))
 WHERE clave NOT IN (SELECT clave FROM parametros WHERE emergencia_id = '*' AND version = 1);
 
 -- -----------------------------------------------------------------------------
@@ -976,7 +981,11 @@ WHERE clave NOT IN (SELECT clave FROM parametros WHERE emergencia_id = '*' AND v
 --   calidad           marcas de calidad; apto_linea_base = valor > 0, < hist_valor_absurdo_cop y con fecha_ref.
 --   crisis_estado     CONFIRMADO (objeto del sismo desde hist_crisis_desde) / CANDIDATO (desde esa fecha, departamento
 --                     del ambito, objeto sin otra emergencia) / DESCARTADO (desde esa fecha pero otra emergencia o fuera
---                     del ambito) / PRE_CRISIS / SIN_FECHA. crisis_motivo lo explica con la regla.
+--                     del ambito, o regimen ORDINARIO sin mencion) / PRE_CRISIS / SIN_FECHA. crisis_motivo lo explica.
+--   regimen           ESPECIAL_DESASTRE (Ley 1523 art. 66: entidad del SNGRD -hist_sngrd_nits o hist_sngrd_entidad_patron-
+--                     con modalidad hist_regimen_especial_modalidad) / URGENCIA_MANIFIESTA_DL1420 (urgencia desde
+--                     hist_dl1420_desde en un departamento del ambito) / URGENCIA_MANIFIESTA_ORDINARIA / ORDINARIO.
+--                     regimen_motivo lo explica (NORMATIVA §7.2).
 -- Sin JOIN: las tablas chicas (departamentos, ambito, UNSPSC, nombre y departamento por entidad) entran como Map
 -- escalar calculado una vez por consulta (clickhouse-best-practices query-join-consider-alternatives).
 -- -----------------------------------------------------------------------------
@@ -993,6 +1002,10 @@ WITH
     (SELECT valor_txt FROM parametros_vigentes(emergencia_id = 'historico', a_fecha = now64(3)) WHERE clave = 'hist_crisis_patron') AS p_patron,
     (SELECT valor_txt FROM parametros_vigentes(emergencia_id = 'historico', a_fecha = now64(3)) WHERE clave = 'hist_otra_emergencia_patron') AS p_otra,
     (SELECT valor_num FROM parametros_vigentes(emergencia_id = 'historico', a_fecha = now64(3)) WHERE clave = 'hist_valor_absurdo_cop') AS p_absurdo,
+    (SELECT valor_txt FROM parametros_vigentes(emergencia_id = 'historico', a_fecha = now64(3)) WHERE clave = 'hist_dl1420_desde') AS p_dl1420,
+    (SELECT valor_txt FROM parametros_vigentes(emergencia_id = 'historico', a_fecha = now64(3)) WHERE clave = 'hist_sngrd_nits') AS p_sngrd_nits,
+    (SELECT valor_txt FROM parametros_vigentes(emergencia_id = 'historico', a_fecha = now64(3)) WHERE clave = 'hist_sngrd_entidad_patron') AS p_sngrd_ent,
+    (SELECT valor_txt FROM parametros_vigentes(emergencia_id = 'historico', a_fecha = now64(3)) WHERE clave = 'hist_regimen_especial_modalidad') AS p_especial,
     (SELECT CAST((groupArray(clave), groupArray(codigo)), 'Map(String, String)')
      FROM (SELECT codigo, arrayJoin(claves) AS clave FROM divipola_departamentos FINAL)) AS m_dep,
     (SELECT CAST((groupArray(codigo), groupArray(nombre)), 'Map(String, String)') FROM divipola_departamentos FINAL) AS m_dep_nombre,
@@ -1046,24 +1059,41 @@ SELECT
     match(objeto, p_patron) AS objeto_crisis,
     match(objeto, p_otra) AS objeto_otra_emergencia,
     has(a_ambito, departamento_std) AS en_ambito,
+    CAST(justificacion = 'Urgencia manifiesta', 'UInt8') AS es_urgencia,
+    match(toString(nit_entidad_std), p_sngrd_nits) OR match(toString(clave_txt(entidad)), p_sngrd_ent) AS entidad_sngrd,
+    multiIf(NOT es_urgencia AND entidad_sngrd AND match(toString(modalidad), p_especial), 'ESPECIAL_DESASTRE',
+            es_urgencia AND fecha_ref IS NOT NULL AND toDate(fecha_ref) >= toDate(p_dl1420) AND en_ambito, 'URGENCIA_MANIFIESTA_DL1420',
+            es_urgencia, 'URGENCIA_MANIFIESTA_ORDINARIA', 'ORDINARIO') AS regimen,
+    multiIf(regimen = 'ESPECIAL_DESASTRE',
+                concat('Ley 1523 art. 66, derecho privado + Ley 1150 art. 13: entidad del SNGRD (', entidad_std, ') con modalidad «', modalidad, '»'),
+            regimen = 'URGENCIA_MANIFIESTA_DL1420',
+                concat('urgencia manifiesta comprobada por el Decreto Legislativo 1420 (desde ', p_dl1420, ', hist_dl1420_desde): ', departamento_std_nombre, ' esta en el ambito ', p_ambito),
+            regimen = 'URGENCIA_MANIFIESTA_ORDINARIA',
+                concat('urgencia manifiesta de la Ley 80 art. 42 con acto propio: ',
+                       multiIf(fecha_ref IS NULL, 'sin fecha',
+                               toDate(fecha_ref) < toDate(p_dl1420), concat('firmada antes de ', p_dl1420, ' (hist_dl1420_desde)'),
+                               concat('departamento ', if(departamento_std = '', 'sin dato', departamento_std_nombre), ' fuera del ambito ', p_ambito))),
+            entidad_sngrd, concat('entidad del SNGRD con modalidad «', modalidad, '»: Estatuto General de Contratacion'),
+            concat('modalidad «', modalidad, '»: Estatuto General de Contratacion')) AS regimen_motivo,
     multiIf(fecha_ref IS NULL, 'SIN_FECHA',
             toDate(fecha_ref) < toDate(p_desde), 'PRE_CRISIS',
             objeto_crisis, 'CONFIRMADO',
             objeto_otra_emergencia, 'DESCARTADO',
-            en_ambito, 'CANDIDATO', 'DESCARTADO') AS crisis_estado,
+            en_ambito AND regimen != 'ORDINARIO', 'CANDIDATO', 'DESCARTADO') AS crisis_estado,
     crisis_estado IN ('CONFIRMADO', 'CANDIDATO') AS es_crisis,
     multiIf(fecha_ref IS NULL, 'sin fecha de firma ni de inicio: no se puede ubicar en el tiempo',
             toDate(fecha_ref) < toDate(p_desde), concat('firmado antes de ', p_desde, ' (hist_crisis_desde)'),
             objeto_crisis, concat('desde ', p_desde, ' y el objeto nombra el sismo (hist_crisis_patron)'),
             objeto_otra_emergencia, concat('desde ', p_desde, ' pero el objeto nombra otra emergencia (hist_otra_emergencia_patron)'),
-            en_ambito, concat('desde ', p_desde, ', departamento ', departamento_std_nombre, ' del ambito ', p_ambito, ' (emergencia_ambito), objeto sin mencion del sismo'),
+            en_ambito AND regimen != 'ORDINARIO', concat('desde ', p_desde, ', departamento ', departamento_std_nombre, ' del ambito ', p_ambito, ' (emergencia_ambito), objeto sin mencion del sismo'),
+            en_ambito, concat('desde ', p_desde, ', regimen ordinario y objeto sin mencion del sismo'),
             concat('desde ', p_desde, ', departamento ', if(departamento_std = '', 'sin dato', departamento_std_nombre), ' fuera del ambito ', p_ambito, ' y sin mencion del sismo')) AS crisis_motivo,
     multiIf(es_crisis, 'CRISIS', crisis_estado = 'PRE_CRISIS', 'PRE_CRISIS', 'OTRO') AS periodo
 FROM contratos_observados FINAL;
 
 -- -----------------------------------------------------------------------------
 -- v_linea_base_unspsc: distribucion del VALOR TOTAL por contrato (no precio unitario) de los contratos de urgencia
--- aptos para linea base (v_contratos_std.apto_linea_base), por periodo (PRE_CRISIS, CRISIS), nivel de categoria
+-- (es_urgencia; los del SNGRD por otro regimen quedan fuera) aptos para linea base (v_contratos_std.apto_linea_base), por periodo (PRE_CRISIS, CRISIS), nivel de categoria
 -- (UNSPSC de 8 digitos, CLASE de 6, RUBRO sugerido, TIPO de contrato) y region (codigo DANE de departamento o NAL).
 -- Contrato publico para las reglas de monto atipico (C4 y criterios de auditoria): p50/p90/p99, n y n de proveedores.
 -- suficiente = n >= hist_ref_min_obs y proveedores >= hist_ref_min_proveedores (PARAMETROS §20). Solo lectura.
@@ -1088,7 +1118,7 @@ FROM
            arrayJoin(arrayDistinct(['NAL', if(departamento_std = '', 'NAL', departamento_std)])) AS region,
            k.1 AS nivel, k.2 AS codigo
     FROM v_contratos_std
-    WHERE apto_linea_base AND periodo IN ('PRE_CRISIS', 'CRISIS')
+    WHERE apto_linea_base AND es_urgencia AND periodo IN ('PRE_CRISIS', 'CRISIS')
 )
 GROUP BY periodo, nivel, codigo, region;
 

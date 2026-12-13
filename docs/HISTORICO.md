@@ -7,6 +7,7 @@ Qué pasó con la contratación de urgencia manifiesta antes y después del sism
 | Fuente | Qué trae | Cómo entra | Costo |
 |---|---|---|---|
 | SECOP II, datos abiertos `jbjy-vk9h` (contratos electrónicos), filtrado a justificación «Urgencia manifiesta» | 9.295 contratos 2020–2026: entidad, proveedor, objeto, UNSPSC, valor, fechas, departamento, estado, días adicionados, origen de recursos | `db/ingesta_secop.sh` → `contratos_observados` (se agregaron 12 columnas: modalidad, fecha de inicio, días adicionados, orden, sector, origen de recursos, destino del gasto, pyme, valor pendiente, duración, localización, última actualización) | 0 créditos |
+| SECOP II `jbjy-vk9h`, entidades del Sistema Nacional de Gestión del Riesgo que contratan por otro régimen (NORMATIVA §7.2) | 7.950 contratos más desde 2023 (o sin fecha): FNGRD, UNGRD, Fiduprevisora como vocera del FNGRD y fondos, unidades, secretarías e institutos territoriales de gestión del riesgo | la segunda consulta de `db/ingesta_secop.sh` (NIT en `hist_sngrd_nits`, nombre con «gestión del riesgo») | 0 créditos |
 | Tienda Virtual del Estado, datos abiertos `rgxm-mmea` (órdenes de compra) | 4.324 órdenes desde 2022 con líneas de cantidad, unidad, acuerdo marco y total: **precio unitario** | `db/ingesta_tvec.sh` → `tvec_ordenes` → `v_tvec_lineas` → `precios_referencia` (`fuente = 'TVEC'`) | 0 créditos |
 | Decreto Legislativo 1261 de 2026 (y 1348), vía Croma `funcion-publica/norm` | Ámbito territorial del estado de emergencia: 16 departamentos | sembrado en `emergencia_ambito` | 1 crédito |
 | SECOP vía Croma `secop/contracts-search` (2 búsquedas) | Comprobar si hay precio unitario en los contratos | no se guarda: ninguno lo trae (objetos tipo «suministro de colchonetas y almohadas…» con un solo valor total) | 2 créditos |
@@ -15,7 +16,7 @@ Créditos de Croma: **3 de 20** presupuestados (`hist_croma_presupuesto`), regis
 
 ## 2. Calidad del índice de contratos (`db/queries/17_calidad_contratos.sql`)
 
-`contratos_observados` queda como lo publica SECOP. La estandarización vive en la vista `v_contratos_std` y cada problema deja una marca en `calidad`:
+`contratos_observados` queda como lo publica SECOP. Las cifras de esta sección son de los 9.295 contratos de urgencia manifiesta (antes de sumar los del SNGRD, §9). La estandarización vive en la vista `v_contratos_std` y cada problema deja una marca en `calidad`:
 
 | Marca | Contratos | % | Regla en la vista |
 |---|---:|---:|---|
@@ -128,7 +129,24 @@ Fracción de casos **normales** (pre-crisis) que dispararía cada regla:
 4. **El 22,5 % de los contratos tiene el nombre de su entidad escrito distinto** y el 4,9 % el NIT con dígito de verificación: sin estandarizar, la concentración por entidad (C2) se partía.
 5. **Las compras del sismo son 2,6× más grandes y la mitad de largas**: mediana de suministros 83,9 M → 220 M, plazo de prestación de servicios 91 → 49 días.
 
-## 9. Límites
+## 9. Régimen de contratación (NORMATIVA §7.2)
+
+`v_contratos_std.regimen` (regla en PARAMETROS §20) sobre los 17.245 contratos:
+
+| Régimen | Contratos | Valor (mil millones) | Desde el 10-ago | Valor desde el 10-ago |
+|---|---:|---:|---:|---:|
+| `URGENCIA_MANIFIESTA_ORDINARIA` | 8.583 | 11.813,7 | 370 | 917,8 |
+| `ORDINARIO` | 6.923 | 427,0 | 505 | 22,2 |
+| `ESPECIAL_DESASTRE` | 1.027 | 1.140,6 | 0 | 0 |
+| `URGENCIA_MANIFIESTA_DL1420` | 712 | 268,7 | 712 | 268,7 |
+
+- Los 7.950 contratos nuevos suman $1,57 billones; 1.019 no tienen fecha de firma ni de inicio (todos los de Fiduprevisora menos uno: solo publican fecha de fin) y quedan `SIN_FECHA`, fuera de la línea base.
+- **El FNGRD no aparece contratando para el sismo en los datos abiertos.** La cuenta de Fiduprevisora como vocera del FNGRD (NIT 860525148, 1.011 contratos, $991.100 millones, el régimen del caso carrotanques) no tiene un solo objeto que nombre el sismo, y su último contrato termina antes de 2027 salvo 10. La cuenta «FNGRD» (NIT 900978341) tiene un contrato (vacunación, mínima cuantía). Lo que el FNGRD contrate en la subcuenta «Sismo 2026» hay que buscarlo fuera de `jbjy-vk9h` (SECOP II procesos o la fiduciaria).
+- La UNGRD contrata su funcionamiento por el Estatuto General (307 contratos `ORDINARIO`); el régimen especial es de la fiduciaria.
+- Las urgencias del sismo se parten en 712 `DL1420` (firmadas desde el 17-sep en el ámbito) y 370 ordinarias (antes del 17-sep o fuera del ámbito): las segundas necesitan acto propio de urgencia y van a control fiscal automático (Ley 80 art. 43).
+- `v_linea_base_unspsc` y la calibración (§7) siguen solo con urgencia manifiesta (`es_urgencia`): sus cifras no cambian. Los agentes C1–C5 leen `v_contratos`, que ahora incluye los contratos del SNGRD.
+
+## 10. Límites
 
 - SECOP no publica precio unitario: la referencia externa sale solo de la TVEC (grandes superficies y acuerdos marco), que es lo que las entidades compran con el Decreto 1420/2026, no del mercado local.
 - La TVEC trunca las órdenes largas a 10 líneas («N líneas más»): esas no se leen.
