@@ -15,6 +15,7 @@ Decisiones difíciles de revertir, con su contexto y las alternativas descartada
 | [0009](0009-umbrales-de-observacion-calibrados-con-el-historico.md) | Umbrales de observación calibrados con el histórico de urgencia manifiesta y precios de referencia de la TVEC | Aceptada | 2026-12-12 |
 | [0010](0010-score-de-auditoria.md) | Score de auditoría de cada contrato SECOP, con régimen legal, tipo de regla y desglose que suma exacto | Aceptada (calibración preliminar) | 2026-12-12 |
 | [0011](0011-regimen-especial-de-emergencia.md) | Las reglas se leen contra el régimen especial de emergencia: lo que la ley permite no alerta como irregular y solo la inhabilidad en firme bloquea por ley | Aceptada (implementada en ADR 0010) | 2026-12-12 |
+| [0012](0012-pqr-a-la-contraloria.md) | El sistema prepara la PQR a la Contraloría desde una anomalía; una persona la firma y otra la radica | Aceptada (demo) | 2026-12-12 |
 
 ## Cómo agregar una
 

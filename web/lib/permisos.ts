@@ -21,6 +21,9 @@ export const ACCION_ROL = {
   pago: "PAGADOR",
   cambiar_parametros: "SUPERVISOR",
   aprobar_pildora: "COMUNICACIONES", // aprobar o rechazar una píldora para la ciudadanía (ADR 0004)
+  firmar_pqr: "SUPERVISOR", // firmar el borrador de una PQR a la Contraloría (ADR 0012, PARAMETROS §22)
+  radicar_pqr: "SUPERVISOR", // registrar el número de radicado que devolvió el canal oficial
+  descartar_pqr: "SUPERVISOR", // descartar una PQR con justificación
 } as const satisfies Record<string, Rol>;
 export type Accion = keyof typeof ACCION_ROL;
 
@@ -37,7 +40,8 @@ export type Caso =
   | { tipo: "FIRMA"; solicitante: string; aprobadores: string[] } // (1) nadie se firma a sí mismo
   | { tipo: "EXCEPCION"; solicitante: string; aprobador: string; excepcion: string } // (2) nadie aprueba su propia excepción
   | { tipo: "PAGO"; factura_id: string; receptor: string; pagador: string } // (3) quien recibió no paga
-  | { tipo: "PILDORA"; pildora_id: string; generador: string; aprobador: string }; // (4) quien generó una píldora no la aprueba
+  | { tipo: "PILDORA"; pildora_id: string; generador: string; aprobador: string } // (4) quien generó una píldora no la aprueba
+  | { tipo: "PQR"; pqr_id: string; causantes: string[]; firmante: string }; // (5) quien originó la anomalía no decide su PQR
 
 export function conflictoFunciones(c: Caso): string | null {
   if (c.tipo === "FIRMA") {
@@ -46,6 +50,10 @@ export function conflictoFunciones(c: Caso): string | null {
   }
   if (c.tipo === "EXCEPCION")
     return c.aprobador === c.solicitante ? `${c.solicitante} pidió la excepción «${c.excepcion}» y no puede aprobarla` : null;
+  if (c.tipo === "PQR")
+    return c.causantes.includes(c.firmante)
+      ? `${c.firmante} originó la anomalía que reporta la PQR ${c.pqr_id} y no puede firmarla, radicarla ni descartarla`
+      : null;
   if (c.tipo === "PILDORA")
     return c.generador === c.aprobador ? `${c.aprobador} generó la píldora ${c.pildora_id} y no puede aprobarla ni rechazarla` : null;
   return c.receptor === c.pagador

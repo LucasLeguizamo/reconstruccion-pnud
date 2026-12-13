@@ -24,8 +24,8 @@ echo "== 0. base limpia"
 DB=default ch "DROP DATABASE IF EXISTS $T" >/dev/null
 "$ROOT/db/apply.sh" "$T" || exit 1
 "$ROOT/db/apply.sh" "$T" || exit 1   # idempotencia
-check "schema idempotente: 218 parametros, sin duplicar" "$(ch "SELECT count() FROM parametros")" "218"
-check "42 objetos (41 tablas y vistas + MV)" "$(ch "SELECT count() FROM system.tables WHERE database='$T'")" "42"
+check "schema idempotente: 222 parametros, sin duplicar" "$(ch "SELECT count() FROM parametros")" "222"
+check "44 objetos (43 tablas y vistas + MV)" "$(ch "SELECT count() FROM system.tables WHERE database='$T'")" "44"
 "$ROOT/db/apply.sh" "$T" "$ROOT/db/test/escenario.sql" || exit 1
 
 echo "== 1. cuadre"
@@ -202,7 +202,7 @@ check "dentro del override gana la ultima version vigente a la fecha" "$(pv prio
 ch "$PI ('*','umbral_alerta',0.90,2,'2026-05-01 00:00:00','u','global posterior al override')" async_insert=0 >/dev/null
 check "un global MAS NUEVO no tapa el override de la emergencia (el bug de C1-C4)" "$(pv prio '2026-05-15 00:00:00') / $(pv otra '2026-05-15 00:00:00')" "0.5 emergencia v1 / 0.9 global v2"
 check "una version con vigente_desde futuro no se ve antes de su fecha" "$(pv otra '2026-04-30 00:00:00')" "0.8 global v1"
-check "solo claves de la emergencia + globales: 218 claves" "$(ch "SELECT count() FROM parametros_vigentes(emergencia_id='prio', a_fecha=now64(3))")" "218"
+check "solo claves de la emergencia + globales: 222 claves" "$(ch "SELECT count() FROM parametros_vigentes(emergencia_id='prio', a_fecha=now64(3))")" "222"
 ch "$PI ('observacion','oc_fracc_min_contratos',4,2,'2026-01-01 00:00:00','u','override: C1 ahora exige 4 contratos')" async_insert=0 >/dev/null
 check "C1 respeta el override de la emergencia 'observacion' (k3 ya no completa 4 contratos)" "$(ag C1)" ""
 
@@ -240,6 +240,20 @@ ch "$PI2 ('pl-1','prio','BORRADOR','2026-08-12 10:00:00','coord1','','EVENTO','e
 check "pildoras_vigentes: ultimo estado por pildora" "$(ch "SELECT arrayStringConcat(groupArray(concat(id,':',toString(estado),':',usuario)),',') FROM (SELECT id, estado, usuario FROM pildoras_vigentes WHERE emergencia_id='prio' ORDER BY id)")" "pl-1:APROBADA:comunica1,pl-2:RECHAZADA:comunica1"
 check "pildoras es append-only: los BORRADOR siguen ahi" "$(ch "SELECT count() FROM pildoras WHERE emergencia_id='prio'")" "4"
 check "RECHAZADA sin motivo rechazado" "$(rej "INSERT INTO pildoras (id,emergencia_id,estado,usuario,origen,generada_por) VALUES ('pl-3','prio','RECHAZADA','comunica1','EVENTO','coord1')" c_pildora_rechazo_motivo)" "1"
+
+echo "== 14. pqr a la Contraloria (append-only, estado vigente, constraints; ADR 0012)"
+PQ="INSERT INTO pqr (id,emergencia_id,estado,ts,usuario,motivo,origen,origen_id,regla,nivel,causantes,eventos_ids,preparada_por,firmada_por,firmada_ts,radicado,radicado_fecha,destinatario,canal,asunto,texto) VALUES"
+ch "$PQ ('pq-1','prio','BORRADOR','2026-08-12 10:00:00','coord1','','ALERTA','al-1','SOBREPRECIO','BLOQUEA',['compras1'],['ev-1'],'coord1','',NULL,'',NULL,'CGR','https://x','a','t'),
+  ('pq-1','prio','FIRMADA','2026-08-12 10:05:00','super1','','ALERTA','al-1','SOBREPRECIO','BLOQUEA',['compras1'],['ev-1'],'coord1','super1','2026-08-12 10:05:00','',NULL,'CGR','https://x','a','t'),
+  ('pq-1','prio','RADICADA','2026-08-13 09:00:00','super1','','ALERTA','al-1','SOBREPRECIO','BLOQUEA',['compras1'],['ev-1'],'coord1','super1','2026-08-12 10:05:00','2026ER0001','2026-08-13','CGR','https://x','a','t'),
+  ('pq-2','prio','BORRADOR','2026-08-12 10:00:00','coord1','','RECHAZO','ev-2','D1','BLOQUEA',['compras1'],['ev-2'],'coord1','',NULL,'',NULL,'CGR','https://x','a','t'),
+  ('pq-2','prio','DESCARTADA','2026-08-12 11:00:00','super1','el rechazo ya fue corregido','RECHAZO','ev-2','D1','BLOQUEA',['compras1'],['ev-2'],'coord1','',NULL,'',NULL,'CGR','https://x','a','t')" async_insert=0 >/dev/null
+check "pqr_vigentes: ultimo estado, radicado y quien preparo" "$(ch "SELECT arrayStringConcat(groupArray(concat(id,':',toString(estado),':',radicado,':',preparada_por)),',') FROM (SELECT id, estado, radicado, preparada_por FROM pqr_vigentes WHERE emergencia_id='prio' ORDER BY id)")" "pq-1:RADICADA:2026ER0001:coord1,pq-2:DESCARTADA::coord1"
+check "pqr es append-only: las 5 filas siguen ahi" "$(ch "SELECT count() FROM pqr WHERE emergencia_id='prio'")" "5"
+check "DESCARTADA sin justificacion rechazada" "$(rej "INSERT INTO pqr (id,emergencia_id,estado,usuario,origen,origen_id,regla,nivel,preparada_por,destinatario,canal,asunto,texto) VALUES ('pq-3','prio','DESCARTADA','super1','ALERTA','x','D1','BLOQUEA','coord1','CGR','u','a','t')" c_pqr_descarte_motivo)" "1"
+check "RADICADA sin numero de radicado rechazada" "$(rej "INSERT INTO pqr (id,emergencia_id,estado,usuario,origen,origen_id,regla,nivel,preparada_por,firmada_por,firmada_ts,destinatario,canal,asunto,texto) VALUES ('pq-4','prio','RADICADA','super1','ALERTA','x','D1','BLOQUEA','coord1','super1','2026-08-12 10:00:00','CGR','u','a','t')" c_pqr_radicado)" "1"
+check "FIRMADA sin firmante rechazada" "$(rej "INSERT INTO pqr (id,emergencia_id,estado,usuario,origen,origen_id,regla,nivel,preparada_por,destinatario,canal,asunto,texto) VALUES ('pq-5','prio','FIRMADA','super1','ALERTA','x','D1','BLOQUEA','coord1','CGR','u','a','t')" c_pqr_firma)" "1"
+check "parametros de la PQR sembrados (texto)" "$(ch "SELECT arrayStringConcat(groupArray(concat(clave,'=',valor_txt)),' ') FROM (SELECT clave, valor_txt FROM parametros_vigentes(emergencia_id='prio', a_fecha=now64(3)) WHERE clave IN ('pqr_nivel_minimo','pqr_reglas_excluidas') ORDER BY clave)")" "pqr_nivel_minimo=BLOQUEA pqr_reglas_excluidas=R1,P1"
 
 echo "== resultado: $((n-fail))/$n"
 exit $fail
