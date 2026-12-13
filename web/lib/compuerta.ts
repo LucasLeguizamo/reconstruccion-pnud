@@ -14,7 +14,9 @@ export type Prm = {
   // Adición (PARAMETROS §8): por encima de adicion_monto_segunda_firma exige aprobaciones_adicion firmas.
   adicion_monto_segunda_firma: number; aprobaciones_adicion: number;
   // D4 casi duplicado y D5 fraccionamiento (PARAMETROS §3), decididos en la compuerta.
+  // D4 compara por ítem agregado (Σ cantidad y precio medio por factura) con tolerancia en cantidad y precio (ADR 0008).
   dup_tolerancia_total: number; dup_ventana_dias: number; dup_similitud_items: number;
+  dup_tolerancia_cantidad: number; dup_tolerancia_precio: number;
   fracc_ventana_dias: number; aprobaciones_fraccionamiento: number;
   // Resolver una alerta que retiene un pago (ADR 0007).
   aprobaciones_resolver_alerta: number;
@@ -70,6 +72,8 @@ export type Estado = {
   asignaciones: Record<string, Asignacion>;
   facturas: Record<string, Factura>;
   actores: Record<string, Actor>;
+  // Usuarios con rol APROBADOR vigente en la emergencia (roles_vigentes, emergencia o '*'): solo ellos firman (ADR 0008).
+  aprobadores: string[];
   prm: Prm;
 };
 
@@ -147,6 +151,13 @@ export const pideFirma = (regla: string) => regla === "FIRMAS" || regla === "D5"
 
 export function evaluar(e: Estado, s: Solicitud): Decision {
   if ("monto" in s && (!Number.isSafeInteger(s.monto) || s.monto <= 0)) return rechazo(s, "MONTO", `monto inválido: ${s.monto}`);
+  // Toda segunda firma es de un APROBADOR vigente (PARAMETROS §17), también si el pedido no viene de la app (ADR 0008).
+  // La firma propia no cuenta (firmas() la descarta), así que no se le exige el rol.
+  const aprob = "aprobaciones" in s ? s.aprobaciones ?? [] : [];
+  const sinRol = aprob.filter((x) => x !== s.usuario && !e.aprobadores.includes(x));
+  if (sinRol.length)
+    return rechazo(s, "R1", `${sinRol.join(", ")} no tiene rol APROBADOR vigente en ${e.emergencia_id}: su firma no cuenta ` +
+      `(${aprob.length} firma(s) de aprobación pedidas, ${aprob.length - sinRol.length} de un APROBADOR)`);
   switch (s.tipo) {
     case "ASIGNACION": return asignar(e, s);
     case "ADICION": return adicionar(e, s);
@@ -170,7 +181,9 @@ function rechazo(s: Solicitud, regla: string, motivo: string, extra: Partial<Eve
     aceptado: false, regla, motivo, alertas,
     eventos: [{ id: s.id, tipo: "RECHAZO", rubro: rubroDe(s), monto: montoDe(s), usuario: s.usuario, motivo, regla, tipo_intentado: s.tipo,
       actor_id: s.actor_id, proveedor_nit: s.tipo === "ASIGNACION" ? s.proveedor?.nit : undefined,
-      aprobaciones: "aprobaciones" in s ? s.aprobaciones ?? [] : [], factura_id: "factura_id" in s ? s.factura_id : undefined, ...extra }],
+      aprobaciones: "aprobaciones" in s ? s.aprobaciones ?? [] : [], ...extra,
+      factura_id: extra.factura_id ?? ("factura_id" in s ? s.factura_id
+        : s.tipo === "RESOLVER_ALERTA" && s.alerta?.entidad_tipo === "FACTURA" ? s.alerta.entidad_id : undefined) }],
   };
 }
 
@@ -227,19 +240,22 @@ function asignar(e: Estado, s: Extract<Solicitud, { tipo: "ASIGNACION" }>): Deci
 }
 
 // Topes deseados (COP, con decimales) → ppm que suman exactamente 1.000.000; el residuo de redondeo va al rubro de
-// mayor peso. Con total 0 no hay pesos que derivar: se devuelven los vigentes.
-function aPpm(topes: Record<string, number>, total: number, respaldo: Record<string, number>): Record<string, number> {
+// mayor peso. Con total 0 no hay pesos que derivar: se devuelven los vigentes. La reserva (`arriba`) redondea hacia
+// arriba y nunca absorbe el residuo: así su tope nunca baja por redondeo (ADR 0008), solo por una decisión con firmas.
+function aPpm(topes: Record<string, number>, total: number, respaldo: Record<string, number>, arriba = ""): Record<string, number> {
   const rubros = Object.keys(topes);
   if (total <= 0 || !rubros.length) return { ...respaldo };
-  const ppm = Object.fromEntries(rubros.map((r) => [r, Math.max(0, Math.round((topes[r] / total) * PPM))]));
-  return ajustar(ppm);
+  const x = (r: string) => (topes[r] / total) * PPM;
+  const ppm = Object.fromEntries(rubros.map((r) => [r, Math.max(0, r === arriba ? Math.ceil(x(r) - 1e-6) : Math.round(x(r)))]));
+  return ajustar(ppm, arriba);
 }
 
-// Lleva Σ ppm a 1.000.000 tocando el rubro de mayor peso (que siempre puede absorber unos pocos ppm).
-function ajustar(ppm: Record<string, number>): Record<string, number> {
-  const rubros = Object.keys(ppm);
+// Lleva Σ ppm a 1.000.000 tocando el rubro de mayor peso (que siempre puede absorber unos pocos ppm); `salvo` no.
+function ajustar(ppm: Record<string, number>, salvo = ""): Record<string, number> {
+  const otros = Object.keys(ppm).filter((r) => r !== salvo);
+  const rubros = otros.length ? otros : Object.keys(ppm);
   const mayor = rubros.reduce((a, b) => (ppm[b] > ppm[a] ? b : a));
-  ppm[mayor] += PPM - rubros.reduce((a, r) => a + ppm[r], 0);
+  ppm[mayor] += PPM - Object.values(ppm).reduce((a, v) => a + v, 0);
   return ppm;
 }
 
@@ -299,7 +315,7 @@ function adicionar(e: Estado, s: Presupuesto): Decision {
 
   const total = e.total + s.monto;
   const deseados = Object.fromEntries(Object.keys(e.pesos).map((r) => [r, tope(e, r) + (s.monto * (e.pesos_base[r] ?? 0)) / PPM]));
-  const pesos = aPpm(deseados, total, e.pesos);
+  const pesos = aPpm(deseados, total, e.pesos, e.prm.rubro_reserva);
   const despues: Estado = { ...e, total, pesos };
   const eventos: Evento[] = [{ id: s.id, tipo: "ADICION", rubro: "GLOBAL", monto: s.monto, usuario: s.usuario, actor_id: s.actor_id,
     aprobaciones: s.aprobaciones ?? [],
@@ -317,7 +333,8 @@ function adicionar(e: Estado, s: Presupuesto): Decision {
 // no su peso base); el resto se reparte entre los demás rubros en proporción a sus pesos vigentes. Se emite
 // REPROGRAMACION con los pesos nuevos (Σ = 100 %) y un SOBREGIRO por cada rubro que queda con comprometido > tope.
 // No se cancela nada, y el recorte no se corre a los rubros con saldo: eso cambiaría prioridades sin que nadie lo
-// decida. Mover peso es la salida 1 del sobregiro, a cargo del coordinador (ADR 0005).
+// decida. Mover peso es la salida 1 del sobregiro, a cargo del coordinador (ADR 0005). Si el recorte baja el tope de
+// la reserva, exige aprobaciones_reserva firmas (ADR 0008).
 function reducir(e: Estado, s: Presupuesto): Decision {
   const total = e.total - s.monto;
   if (total <= 0) return rechazo(s, "TOTAL", `reducción ${cop(s.monto)} ≥ total vigente ${cop(e.total)}`);
@@ -328,15 +345,28 @@ function reducir(e: Estado, s: Presupuesto): Decision {
   // Con la regla activa, la reserva solo pierde su disponible (lo comprometido en ella no se toca) y el resto va a los
   // demás; con la regla apagada, la reserva es un rubro más en el reparto proporcional.
   const primero = !!e.prm.reserva_absorbe_reducciones_primero && res in topes;
-  const absorbe = primero ? Math.min(s.monto, Math.max(0, topes[res] - (e.comprometido[res] ?? 0))) : 0;
+  const compRes = e.comprometido[res] ?? 0;
+  const libreRes = res in topes ? Math.max(0, topes[res] - compRes) : 0;
+  const absorbe = primero ? Math.min(s.monto, libreRes) : 0;
   const resto = s.monto - absorbe;
   const reparten = rubros.filter((r) => !primero || r !== res);
   const pesoReparten = reparten.reduce((a, r) => a + e.pesos[r], 0);
   const deseados = Object.fromEntries(rubros.map((r) => [r, Math.max(0,
     primero && r === res ? topes[r] - absorbe : topes[r] - (pesoReparten ? (resto * e.pesos[r]) / pesoReparten : 0))]));
-  const pesos = aPpm(deseados, total, e.pesos);
+  const pesos = aPpm(deseados, total, e.pesos, res);
 
   const despues: Estado = { ...e, total, pesos };
+  // Consumir reserva es decidir sobre la reserva: si el recorte le baja el tope, exige aprobaciones_reserva firmas, como
+  // bajarla en una reprogramación (ADR 0008). Sin esto, un solo COORDINADOR la vaciaba con REDUCCION + ADICION del mismo
+  // actor (cada una bajo adicion_monto_segunda_firma) y el 95 % de la reserva terminaba en los demás rubros.
+  // Única excepción: si lo libre de la reserva es solo migaja de su redondeo hacia arriba (≤ un ppm del total, PARAMETROS
+  // §12) y el recorte no la deja bajo lo comprometido en ella, devolver esa migaja no es consumir reserva.
+  const resAntes = res in e.pesos ? tope(e, res) : 0, resDespues = res in pesos ? tope(despues, res) : 0;
+  const migaja = libreRes <= Math.ceil(e.total / PPM) && resDespues >= compRes;
+  const hay = firmas(s.usuario, s.aprobaciones);
+  if (resDespues < resAntes && !migaja && hay < e.prm.aprobaciones_reserva)
+    return rechazo(s, "FIRMAS", `la reducción de ${cop(s.monto)} consume ${cop(resAntes - resDespues)} de la reserva ${res} ` +
+      `(tope ${cop(resAntes)} → ${cop(resDespues)}): consumir reserva exige ${e.prm.aprobaciones_reserva} firmas distintas, hay ${hay}`);
   const eventos: Evento[] = [
     { id: s.id, tipo: "REDUCCION", rubro: "GLOBAL", monto: s.monto, usuario: s.usuario, motivo: s.motivo, actor_id: s.actor_id, aprobaciones: s.aprobaciones ?? [] },
     reprogramacion(`${s.id}:rep`, s.usuario, pesos, e.pesos_base,
@@ -479,9 +509,21 @@ export function aplicar(e: Estado, eventos: Evento[]): Estado {
 
 const subtotal = (l: Pick<Linea, "cantidad" | "precio_unitario">) => Math.round(l.cantidad * l.precio_unitario);
 const norm = (x: string) => x.trim().toUpperCase().replace(/\s+/g, "");
-// D2 (PARAMETROS §3): el número se compara solo alfanumérico, en mayúsculas y sin ceros a la izquierda en cada tramo
-// numérico, así FE-1001, FE1001 y «fe 001001» son el mismo número.
-export const normNumero = (x: string) => x.toUpperCase().replace(/[^A-Z0-9]/g, "").replace(/\d+/g, (d) => d.replace(/^0+(?=\d)/, ""));
+// D2 (PARAMETROS §3): el número se parte en tramos de letras y de dígitos; las letras van en mayúsculas y se pegan
+// (el separador entre letras, o entre letras y dígitos, no distingue), cada tramo de dígitos pierde los ceros a la
+// izquierda y dos tramos de dígitos seguidos quedan separados por «-». Así FE-1001 = FE1001 = «fe 001001» = FE-01001,
+// pero FE-10-01 (FE-10-1) y FE-100-1 son números distintos (ADR 0008): borrar el separador entre dígitos juntaba
+// facturas legítimas. Partir los dígitos de una factura ya cargada (FE-10-01 por FE-1001) no lo atrapa D2; lo atrapan
+// D1 (el CUFE de la DIAN incluye el número) y D4 (mismo contenido).
+export const normNumero = (x: string) => {
+  let out = "", digito = false;
+  for (const t of x.toUpperCase().match(/[A-Z]+|\d+/g) ?? []) {
+    const d = t[0] >= "0" && t[0] <= "9";
+    out += d ? (digito ? "-" : "") + t.replace(/^0+(?=\d)/, "") : t;
+    digito = d;
+  }
+  return out;
+};
 const veces = (x: number) => `×${x.toLocaleString("es-CO", { maximumFractionDigits: 2 })}`;
 const firmaLinea = (l: Pick<Linea, "item" | "cantidad" | "precio_unitario">) => `${l.item}|${l.cantidad}|${l.precio_unitario}`;
 const fechaValida = (x: string) => /^\d{4}-\d{2}-\d{2}$/.test(x) && !Number.isNaN(Date.parse(x));
@@ -511,15 +553,38 @@ const alertasSinReferencia = (factura_id: string, lineas: Linea[]) => sinReferen
   `${l.nombre ?? l.item} a ${cop(l.precio_unitario)}: el ítem no tiene precio techo vigente en el catálogo; el pago se retiene hasta revisión humana`,
   l.precio_unitario, 0, "COP", { linea: l.linea, item: l.item, precio: l.precio_unitario }));
 
+// Ítems de una factura agregados: por ítem, Σ cantidad e importe (Σ cantidad × precio). Partir una compra en varias
+// líneas del mismo ítem no cambia el agregado. `items` del libro: «ítem|cantidad|precio» por línea.
+type Agregado = Map<string, { cantidad: number; importe: number }>;
+function agregar(items: string[]): Agregado {
+  const m: Agregado = new Map();
+  for (const x of items) {
+    const [item, c, p] = x.split("|");
+    const cantidad = Number(c), precio = Number(p);
+    if (!item || !Number.isFinite(cantidad) || !Number.isFinite(precio)) continue;
+    const a = m.get(item) ?? { cantidad: 0, importe: 0 };
+    m.set(item, { cantidad: a.cantidad + cantidad, importe: a.importe + subtotal({ cantidad, precio_unitario: precio }) });
+  }
+  return m;
+}
+const cerca = (a: number, b: number, tol: number) => Math.abs(a - b) <= tol * Math.max(Math.abs(a), Math.abs(b));
+
 // D4 casi duplicado (PARAMETROS §3, misma regla que db/queries/07): mismo NIT, total dentro de ±dup_tolerancia_total,
-// emisión dentro de ±dup_ventana_dias y al menos dup_similitud_items de líneas iguales (ítem, cantidad y precio).
-// similitud = |A ∩ B| / max(|A|, |B|).
+// emisión dentro de ±dup_ventana_dias y al menos dup_similitud_items de ítems iguales. Ítem igual = mismo ítem del
+// catálogo con Σ cantidad dentro de ±dup_tolerancia_cantidad y precio medio dentro de ±dup_tolerancia_precio (ADR 0008:
+// $19.999 por $20.000 o 1.000 unidades partidas en dos líneas de 500 no esquivan la regla).
+// similitud = |A ∩ B| / max(|A|, |B|), contando ítems distintos.
 function casiDuplicado(e: Estado, nit: string, total: number, fecha: string, lineas: Linea[]) {
-  const a = new Set(lineas.map(firmaLinea));
+  const a = agregar(lineas.map(firmaLinea));
   for (const [id, f] of Object.entries(e.facturas)) {
     if (norm(f.nit) !== norm(nit) || !f.items.length || !fechaValida(f.fecha)) continue;
-    const b = new Set(f.items);
-    const sim = [...a].filter((x) => b.has(x)).length / Math.max(a.size, b.size, 1);
+    const b = agregar(f.items);
+    const iguales = [...a].filter(([item, x]) => {
+      const y = b.get(item);
+      return !!y && x.cantidad > 0 && y.cantidad > 0 && cerca(x.cantidad, y.cantidad, e.prm.dup_tolerancia_cantidad)
+        && cerca(x.importe / x.cantidad, y.importe / y.cantidad, e.prm.dup_tolerancia_precio);
+    }).length;
+    const sim = iguales / Math.max(a.size, b.size, 1);
     const difTotal = Math.abs(total - f.total), difDias = Math.abs(dias(f.fecha, fecha));
     if (difTotal <= e.prm.dup_tolerancia_total * f.total && difDias <= e.prm.dup_ventana_dias && sim >= e.prm.dup_similitud_items)
       return { id, f, sim, difTotal, difDias };
@@ -688,9 +753,10 @@ function pagar(e: Estado, s: Extract<Solicitud, { tipo: "PAGO" }>): Decision {
 
 // RESOLVER_ALERTA (ADR 0007): la única salida de un pago retenido. Solo alertas BLOQUEA ABIERTAS de una factura
 // aceptada; justificación escrita (motivo); aprobaciones_resolver_alerta firmas distintas, y quien cargó la factura no
-// firma la resolución de su propia alerta (R1). Append-only: la alerta no se edita, se escribe una versión nueva con
-// estado RESUELTA (libera el pago) o DESCARTADA (se cierra sin liberar: la factura no se paga), y el libro registra el
-// evento RESOLUCION con las firmas. Que el aprobador tenga rol APROBADOR lo exige la server action (segunda firma).
+// solicita ni firma la resolución de su propia alerta (R1). Append-only: la alerta no se edita, se escribe una versión
+// nueva con estado RESUELTA (libera el pago) o DESCARTADA (se cierra sin liberar: la factura no se paga), y el libro
+// registra el evento RESOLUCION con las firmas. Que el aprobador tenga rol APROBADOR lo verifica evaluar() contra
+// Estado.aprobadores (roles_vigentes), además de la server action.
 function resolverAlerta(e: Estado, s: Extract<Solicitud, { tipo: "RESOLVER_ALERTA" }>): Decision {
   const al = s.alerta;
   if (!al || al.id !== s.alerta_id) return rechazo(s, "ALERTA", `la alerta ${s.alerta_id || "(vacía)"} no existe en la emergencia`);
@@ -702,6 +768,10 @@ function resolverAlerta(e: Estado, s: Extract<Solicitud, { tipo: "RESOLVER_ALERT
   if (s.resolucion !== "RESUELTA" && s.resolucion !== "DESCARTADA")
     return rechazo(s, "ALERTA", `resolución inválida: «${s.resolucion}» (RESUELTA o DESCARTADA)`, extra);
   if (!s.motivo.trim()) return rechazo(s, "JUSTIFICACION", `resolver la alerta ${al.regla} de ${f.numero} exige una justificación escrita`, extra);
+  // R1: quien cargó la factura no participa en liberar su retención, ni como solicitante ni como aprobador (ADR 0008).
+  if (s.usuario === f.cargada_por)
+    return rechazo(s, "R1", `${s.usuario} cargó la factura ${f.numero} y no puede solicitar la resolución de su alerta ${al.regla}: ` +
+      `la pide otro REVISOR_COMPRAS y la firma un APROBADOR`, extra);
   const propia = (s.aprobaciones ?? []).find((x) => x === f.cargada_por);
   if (propia) return rechazo(s, "R1", `${propia} cargó la factura ${f.numero} y no puede firmar la resolución de su alerta ${al.regla}`, extra);
   const hay = firmas(s.usuario, s.aprobaciones);

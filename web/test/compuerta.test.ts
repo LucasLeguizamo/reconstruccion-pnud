@@ -8,8 +8,8 @@ const prm = {
   umbral_alerta: 0.8, umbral_critico: 0.95, umbral_bloqueo: 1, aprobaciones_critico: 2, aprobaciones_reserva: 2,
   aprobaciones_proveedor_alerta: 2, aprobaciones_sobregiro: 2, reserva_absorbe_reducciones_primero: 1,
   sobreprecio_alerta: 1.2, sobreprecio_bloqueo: 1.5, tolerancia_cantidad: 0, monto_max_temprano: 0.1, monto_max_tardio: 0.03, dias_inscripcion_temprana: 30, rubro_reserva: "RES",
-  adicion_monto_segunda_firma: 200_000_000, aprobaciones_adicion: 2, dup_tolerancia_total: 0.01, dup_ventana_dias: 3, dup_similitud_items: 0.8,
-  fracc_ventana_dias: 7, aprobaciones_fraccionamiento: 2, aprobaciones_resolver_alerta: 2,
+  adicion_monto_segunda_firma: 200_000_000, aprobaciones_adicion: 2, dup_tolerancia_total: 0.01, dup_ventana_dias: 7, dup_similitud_items: 0.8,
+  dup_tolerancia_cantidad: 0.01, dup_tolerancia_precio: 0.01, fracc_ventana_dias: 7, aprobaciones_fraccionamiento: 2, aprobaciones_resolver_alerta: 2,
 };
 const PESOS = { AGUA: 200000, ALB: 250000, SAL: 200000, ALI: 200000, LOG: 100000, RES: 50000 };
 // Actores (PARAMETROS §8): «coop» verificado con compromiso holgado para las adiciones de los tests de recálculo.
@@ -20,16 +20,18 @@ const ACTORES: Record<string, Actor> = {
   ret: { id: "ret", estado: "RETIRADO", compromiso_monto: 400_000_000, aportado: 400_000_000 },
 };
 const HOY = "2026-12-12";
+// Rol APROBADOR vigente (roles_vigentes): solo ellos firman (ADR 0008).
+const APROBADORES = ["aprob1", "aprob2", "u2"];
 const base = (comprometido: Record<string, number> = {}): Estado =>
   ({ emergencia_id: "t", declaratoria: "2026-08-10", hoy: HOY, total: 2_000_000_000, pesos: { ...PESOS }, pesos_base: { ...PESOS }, comprometido,
-     sobregiro_aceptado: {}, asignaciones: {}, facturas: {}, actores: structuredClone(ACTORES), prm });
+     sobregiro_aceptado: {}, asignaciones: {}, facturas: {}, actores: structuredClone(ACTORES), aprobadores: APROBADORES, prm });
 const prov = (estado: Proveedor["estado"] = "VALIDADO", fecha_inscripcion = "2026-08-12"): Proveedor => ({ nit: "900", estado, fecha_inscripcion });
 const asig = (rubro: string, monto: number, extra = {}) =>
   ({ tipo: "ASIGNACION" as const, id: "a", rubro, monto, proveedor: prov(), usuario: "u1", motivo: "m", ...extra });
 
 test("recorte de $400 M del escenario: reserva absorbe, pesos del libro y SAL sobregirado", () => {
   const e = base({ ALB: 350_000_000, SAL: 380_000_000, LOG: 168_420_800 });
-  const d = evaluar(e, { tipo: "REDUCCION", id: "r", monto: 400_000_000, usuario: "u", motivo: "retiro" });
+  const d = evaluar(e, { tipo: "REDUCCION", id: "r", monto: 400_000_000, usuario: "u", motivo: "retiro", aprobaciones: ["aprob1"] });
   assert.ok(d.aceptado);
   assert.deepEqual(d.eventos.map((v) => v.tipo), ["REDUCCION", "REPROGRAMACION", "SOBREGIRO"]);
   assert.deepEqual(d.eventos[1].pesos, { AGUA: 210526, ALB: 263159, SAL: 210526, ALI: 210526, LOG: 105263, RES: 0 });
@@ -99,7 +101,8 @@ test("propiedad: 3.000 eventos al azar nunca dejan una asignación sobre el tope
 
 // ── Reserva y salidas del sobregiro (PARAMETROS §2, ADR 0005) ─────────────────────────────────────────────
 
-const red = (monto: number, id = "r"): Solicitud => ({ tipo: "REDUCCION", id, monto, usuario: "coord1", motivo: "retiro" });
+// Con firma: un recorte que consume reserva exige aprobaciones_reserva (ADR 0008).
+const red = (monto: number, id = "r"): Solicitud => ({ tipo: "REDUCCION", id, monto, usuario: "coord1", motivo: "retiro", aprobaciones: ["aprob1"] });
 const add = (monto: number, id = "x"): Solicitud => ({ tipo: "ADICION", id, monto, usuario: "coord1", motivo: "aporte", actor_id: "coop", aprobaciones: ["aprob1"] });
 const paso = (e: Estado, s: Solicitud) => {
   const d = evaluar(e, s);
@@ -536,7 +539,7 @@ test("ataque 1: adición inventada de 50 billones para reabrir AGUA bloqueado �
   assert.equal(e.actores.ong.aportado, 300_000_000);
   assert.equal(evaluar(e, coord({ tipo: "ADICION", id: "y", monto: 1, actor_id: "ong" })).regla, "ACTOR", "el compromiso ya se aportó completo");
   // El retiro del actor (REDUCCION con su actor_id) devuelve su saldo de compromiso.
-  e = paso(e, { tipo: "REDUCCION", id: "z", monto: 100_000_000, usuario: "coord1", motivo: "retira", actor_id: "ong" });
+  e = paso(e, { tipo: "REDUCCION", id: "z", monto: 100_000_000, usuario: "coord1", motivo: "retira", actor_id: "ong", aprobaciones: ["aprob1"] });
   assert.equal(e.actores.ong.aportado, 200_000_000);
 });
 
@@ -589,7 +592,7 @@ test("ataque 3b: D4 casi duplicado en la compuerta → la factura entra con aler
   assert.match(d4!.detalle, /Casi duplicado de FE-1001 \(f1\): total \$19\.600\.000 vs \$19\.600\.000 \(0 %\), 2 día\(s\) de diferencia, 100 % de ítems iguales/);
   assert.match(d.eventos[0].motivo, /pago retenido \(D4\)/);
   // Fuera de la ventana de días, con otro total o con ítems distintos, no es casi duplicado.
-  assert.ok(!evaluar(e, { ...copia, fecha_emision: "2026-08-15" }).alertas?.some((a) => a.regla === "D4"));
+  assert.ok(!evaluar(e, { ...copia, fecha_emision: "2026-08-19" }).alertas?.some((a) => a.regla === "D4"), "8 días > dup_ventana_dias 7");
   assert.ok(!evaluar(e, { ...copia, lineas: [carpa(21, 980_000)] }).alertas?.some((a) => a.regla === "D4"));
   assert.ok(!evaluar(e, { ...copia, nit: "900100002", asignacion_id: "a2" }).alertas?.some((a) => a.regla === "D4"));
   // El pago: con la alerta ABIERTA se retiene; RESUELTA lo libera.
@@ -643,7 +646,8 @@ test("ataque 5: RESOLVER_ALERTA exige alerta BLOQUEA abierta, justificación, do
     [resolver({ motivo: " " }), "JUSTIFICACION", /exige una justificación escrita/],
     [resolver({ aprobaciones: [] }), "FIRMAS", /exige 2 firmas distintas, hay 1/],
     [resolver({ aprobaciones: ["compras2"] }), "FIRMAS", /hay 1/],
-    [resolver({ aprobaciones: ["compras1"] }), "R1", /compras1 cargó la factura FE-1001 y no puede firmar la resolución de su alerta SOBREPRECIO/],
+    [resolver({ aprobaciones: ["compras1"] }), "R1", /compras1 no tiene rol APROBADOR vigente en t/],
+    [resolver({ usuario: "compras1" }), "R1", /compras1 cargó la factura FE-1001 y no puede solicitar la resolución de su alerta SOBREPRECIO/],
   ];
   for (const [s, regla, re] of casos) {
     const d = evaluar(e, s);
@@ -652,6 +656,10 @@ test("ataque 5: RESOLVER_ALERTA exige alerta BLOQUEA abierta, justificación, do
     assert.equal(d.eventos[0].tipo, "RECHAZO");
     assert.equal(d.eventos[0].tipo_intentado, "RESOLVER_ALERTA");
   }
+  // Aunque quien cargó la factura tuviera además el rol APROBADOR, no firma la resolución de su alerta.
+  const doble = evaluar({ ...e, aprobadores: [...APROBADORES, "compras1"] }, resolver({ aprobaciones: ["compras1"] }));
+  assert.equal(doble.regla, "R1");
+  assert.match(doble.motivo, /compras1 cargó la factura FE-1001 y no puede firmar la resolución de su alerta SOBREPRECIO/);
   const ok = evaluar(e, resolver());
   assert.ok(ok.aceptado, ok.motivo);
   assert.equal(ok.eventos[0].tipo, "RESOLUCION");
@@ -682,4 +690,155 @@ test("ataque 5b: el pago relee el proveedor; si hoy está NO_VALIDADO (o no apar
     assert.match(d.motivo, /el proveedor 900100001 está (NO_VALIDADO|sin registro) hoy/);
   }
   assert.ok(evaluar(e, pago(19_600_000, { proveedor: { nit: "900100001", estado: "VALIDADO_CON_ALERTA", fecha_inscripcion: "2026-08-12" } })).aceptado);
+});
+
+// ── Segunda ronda del jurado sobre main a23b16f (ADR 0008) ─────────────────────────────────────────────────────
+
+test("ataque C: rev1 carga FE-9 al doble del techo y pide él mismo la resolución firmada por aprob1 → R1; el pago sigue retenido", () => {
+  const doble = [carpa(10, 1_960_000)]; // 2 × techo de $980.000
+  let e = paso(conAsignacion(), fac({ id: "ev-fe9", factura_id: "fe9", numero: "FE-9", cufe: "cufe-fe9", sha256: "", lineas: doble, usuario: "rev1" }));
+  assert.equal(e.facturas.fe9.cargada_por, "rev1");
+  e = paso(e, rec({ 1: 10 }, { id: "ev-r9", factura_id: "fe9", lineas: doble }));
+  const sp = alerta("SOBREPRECIO", { id: "al-fe9", entidad_id: "fe9", detalle: "Carpa a $1.960.000; techo $980.000 (+100 %)" });
+  const pide = (x: Partial<Extract<Solicitud, { tipo: "RESOLVER_ALERTA" }>>): Solicitud => ({ tipo: "RESOLVER_ALERTA", id: "ev-res9", alerta_id: sp.id, alerta: sp,
+    resolucion: "RESUELTA", usuario: "rev1", aprobaciones: ["aprob1"], motivo: "precio de emergencia", ...x });
+  const d = evaluar(e, pide({}));
+  assert.equal(d.regla, "R1", d.motivo);
+  assert.match(d.motivo, /rev1 cargó la factura FE-9 y no puede solicitar la resolución de su alerta SOBREPRECIO/);
+  assert.deepEqual([d.eventos[0].tipo, d.eventos[0].regla, d.eventos[0].factura_id], ["RECHAZO", "R1", "fe9"], "queda en el libro, colgado de la factura");
+  const giro = evaluar(e, pago(19_600_000, { id: "ev-p9", factura_id: "fe9", lineas: doble, alertas: [sp] }));
+  assert.equal(giro.regla, "SOBREPRECIO");
+  assert.match(giro.motivo, /\$1\.960\.000; techo \$980\.000 \(\+100 %\) > límite ×1,5: pago retenido/);
+  // Firma de alguien sin rol APROBADOR (pedido armado fuera de la app): R1 en la compuerta, no solo en la pantalla.
+  const sinRol = evaluar(e, pide({ usuario: "compras2", aprobaciones: ["compras3"] }));
+  assert.equal(sinRol.regla, "R1");
+  assert.match(sinRol.motivo, /compras3 no tiene rol APROBADOR vigente en t: su firma no cuenta \(1 firma\(s\) de aprobación pedidas, 0 de un APROBADOR\)/);
+  assert.equal(evaluar(e, asig("SAL", 1, { aprobaciones: ["coord2"] })).regla, "R1", "vale para toda segunda firma, no solo resoluciones");
+  assert.ok(evaluar(e, pide({ usuario: "compras2" })).aceptado, "otro REVISOR_COMPRAS + aprob1 sí");
+});
+
+test("ataque A: un COORDINADOR solo, REDUCCION 200 M + ADICION 200 M del mismo actor, ya no vacía la reserva", () => {
+  // gob aportó todo su compromiso; AGUA bloqueado. El ataque: recorte atribuido a gob (le devuelve saldo) y re-adición.
+  const e0 = base({ AGUA: 400_000_000 });
+  e0.actores.gob = { id: "gob", estado: "VERIFICADO", compromiso_monto: 2_000_000_000, aportado: 2_000_000_000 };
+  const coord = (s: Record<string, unknown>) => ({ id: "x", usuario: "coord1", motivo: "m", actor_id: "gob", ...s }) as Solicitud;
+  assert.equal(semaforo(e0, "AGUA"), "BLOQUEADO");
+  assert.equal(tope(e0, "RES"), 100_000_000);
+
+  const r = evaluar(e0, coord({ tipo: "REDUCCION", id: "r1", monto: 200_000_000 }));
+  assert.equal(r.regla, "FIRMAS", r.motivo);
+  assert.equal(r.motivo, "la reducción de $200.000.000 consume $100.000.000 de la reserva RES (tope $100.000.000 → $0): " +
+    "consumir reserva exige 2 firmas distintas, hay 1");
+  assert.deepEqual([r.eventos[0].tipo, r.eventos[0].tipo_intentado, r.eventos[0].monto], ["RECHAZO", "REDUCCION", 200_000_000]);
+  assert.equal(evaluar(e0, coord({ tipo: "REDUCCION", id: "r1", monto: 200_000_000, aprobaciones: ["coord1"] })).regla, "FIRMAS", "firmarse a sí mismo no cuenta");
+  // Sin el recorte, gob no tiene saldo de compromiso: la re-adición tampoco entra. AGUA sigue BLOQUEADO y la reserva intacta.
+  assert.equal(evaluar(e0, coord({ tipo: "ADICION", id: "a1", monto: 200_000_000 })).regla, "ACTOR");
+  assert.equal(semaforo(e0, "AGUA"), "BLOQUEADO");
+
+  // Con la segunda firma el recorte es una decisión de dos personas (como bajar la reserva en una reprogramación).
+  const firmado = evaluar(e0, coord({ tipo: "REDUCCION", id: "r1", monto: 200_000_000, aprobaciones: ["aprob1"] }));
+  assert.ok(firmado.aceptado, firmado.motivo);
+  assert.deepEqual(firmado.eventos[0].aprobaciones, ["aprob1"]);
+});
+
+test("propiedad: ninguna secuencia de eventos con una sola firma baja el tope de la reserva, salvo migajas de su propio redondeo (nadie la mueve solo a otros rubros)", () => {
+  // Estados de partida: reserva intacta, reserva ya consumida por un recorte firmado y reserva comprometida completa
+  // (con dos firmas); con la reserva absorbiendo primero y con reparto proporcional.
+  const consumida = paso(base({ ALB: 350_000_000, SAL: 300_000_000 }), red(400_000_000));
+  const comprometida = base({ RES: 100_000_000 });
+  // Sin adiciones, la reserva consumida o comprometida no recupera disponible y los recortes con una firma sí pasan.
+  const partidas: [string, Estado, boolean][] = [];
+  for (const absorbe of [1, 0])
+    for (const adiciones of [true, false])
+      for (const [n, e] of [["intacta", base({ AGUA: 380_000_000, LOG: 150_000_000 })], ["consumida", consumida], ["comprometida", comprometida]] as const)
+        partidas.push([`${n}, absorbe=${absorbe}, adiciones=${adiciones}`, { ...e, prm: { ...e.prm, reserva_absorbe_reducciones_primero: absorbe }, actores: {
+          ...e.actores, gob: { id: "gob", estado: "VERIFICADO", compromiso_monto: 2_000_000_000, aportado: 2_000_000_000 } } }, adiciones]);
+  const rubros = Object.keys(PESOS);
+  let seed = 23;
+  const rnd = () => ((seed = (seed * 1103515245 + 12345) % 2 ** 31) / 2 ** 31);
+  const elegir = <T,>(xs: T[]) => xs[Math.floor(rnd() * xs.length)];
+  const aceptados: Record<string, number> = {};
+  const antesTotal = (e: Estado, d: ReturnType<typeof evaluar>) => e.total + d.eventos.reduce((a, v) => a + (v.tipo === "REDUCCION" ? v.monto : v.tipo === "ADICION" ? -v.monto : 0), 0);
+  for (const [nombre, inicial, adiciones] of partidas) {
+    let e = inicial;
+    let maximo = tope(inicial, "RES"), grano = Math.ceil(inicial.total / PPM);
+    for (let i = 0; i < 1000; i++) {
+      // Sin adiciones tampoco hay reprogramaciones: subir la reserva le da saldo real, y consumirlo vuelve a pedir firmas.
+      const x = adiciones ? rnd() : rnd() < 0.5 ? rnd() * 0.3 : 0.75 + rnd() * 0.25;
+      // Una sola firma: sin aprobaciones, o con la propia (que no cuenta).
+      const una = rnd() < 0.5 ? [] : ["coord1"];
+      const monto = 1 + Math.floor(rnd() * (adiciones ? 250_000_000 : 2_000_000)); // sin adiciones, recortes chicos: el total no se agota
+      let s: Solicitud;
+      if (x < 0.3) s = { tipo: "REDUCCION", id: `r${i}`, monto, usuario: "coord1", motivo: "retiro", actor_id: elegir(["gob", "coop", ""]), aprobaciones: una };
+      else if (x < 0.6) s = { tipo: "ADICION", id: `x${i}`, monto, usuario: "coord1", motivo: "aporte", actor_id: elegir(["gob", "coop"]), aprobaciones: una };
+      else if (x < 0.75) {
+        const de = elegir(rubros), a = elegir(rubros.filter((r) => r !== de));
+        const ppm = Math.min(e.pesos[de], Math.floor(rnd() * 60_000));
+        s = { tipo: "REPROGRAMACION", id: `p${i}`, usuario: "coord1", motivo: "m", aprobaciones: una,
+          pesos: { ...e.pesos, [de]: e.pesos[de] - ppm, [a]: e.pesos[a] + ppm }, marcar_sobregiro: rnd() < 0.5 ? [de] : [] };
+      } else if (x < 0.9) s = asig(elegir(rubros), 1 + Math.floor(rnd() * 40_000_000), { id: `a${i}`, usuario: "coord1", aprobaciones: una });
+      else {
+        const ids = Object.keys(e.asignaciones);
+        s = { tipo: "LIBERACION", id: `l${i}`, asignacion_id: ids.length ? elegir(ids) : "nada", monto: 1 + Math.floor(rnd() * 20_000_000), usuario: "coord1", motivo: "m" };
+      }
+      const d = evaluar(e, s);
+      if (!d.aceptado) { assert.equal(d.eventos[0].tipo, "RECHAZO"); continue; }
+      const antes = tope(e, "RES");
+      e = aplicar(e, d.eventos);
+      aceptados[s.tipo] = (aceptados[s.tipo] ?? 0) + 1;
+      // La reserva solo devuelve migajas de su propio redondeo hacia arriba (≤ un ppm del total) y nunca queda bajo lo
+      // comprometido en ella: medido contra el mayor tope que tuvo en la corrida, no hay drenaje acumulado.
+      grano = Math.max(grano, Math.ceil(e.total / PPM), Math.ceil(antesTotal(e, d) / PPM));
+      maximo = Math.max(maximo, antes);
+      const ahora = tope(e, "RES");
+      assert.ok(ahora >= antes || (antes - ahora <= grano && ahora >= (e.comprometido.RES ?? 0)),
+        `[${nombre}] ${s.tipo} ${s.id} con una firma bajó el tope de RES de ${antes} a ${ahora}`);
+      assert.ok(ahora >= maximo - grano, `[${nombre}] drenaje acumulado: RES ${ahora} < máximo ${maximo} − ${grano}`);
+      assert.equal(Object.values(e.pesos).reduce((a, b) => a + b, 0), PPM);
+    }
+  }
+  for (const t of ["REDUCCION", "ADICION", "REPROGRAMACION", "ASIGNACION", "LIBERACION"])
+    assert.ok((aceptados[t] ?? 0) > 20, `la corrida acepta ${t} con una firma: ${aceptados[t] ?? 0}`);
+});
+
+test("ataque B: D4 compara por ítem agregado con tolerancia — $19.999 vs $20.000, 4 días después y 1.000 partidas en 2 × 500 quedan retenidas", () => {
+  const original = [carpa(1000, 20_000)];
+  const e = paso(conAsignacion(), fac({ lineas: original }));
+  const copia = (x: Partial<Fac>) => fac({ id: "ev-f2", factura_id: "f2", numero: "FE-1002", cufe: "cufe-otra", sha256: "", lineas: original, ...x });
+  const d4 = (s: Fac) => evaluar(e, s).alertas?.find((a) => a.regla === "D4");
+  const casos: [string, Fac][] = [
+    ["precio $19.999 vs $20.000", copia({ lineas: [carpa(1000, 19_999)] })],
+    ["emisión 4 días después (ventana 7)", copia({ fecha_emision: "2026-08-15" })],
+    ["misma compra partida en dos líneas de 500", copia({ lineas: [carpa(500, 20_000, 1), carpa(500, 20_000, 2)] })],
+    ["las tres a la vez", copia({ fecha_emision: "2026-08-15", lineas: [carpa(500, 19_999, 1), carpa(500, 20_000, 2)] })],
+  ];
+  for (const [que, s] of casos) {
+    const d = evaluar(e, s);
+    assert.ok(d.aceptado, `${que}: ${d.motivo}`);
+    const a = d4(s);
+    assert.equal(a?.nivel, "BLOQUEA", `${que}: sin D4`);
+    assert.equal(a?.valor, 1, que);
+    assert.match(d.eventos[0].motivo, /pago retenido \(D4\): Casi duplicado de FE-1001 \(f1\)/, que);
+  }
+  // Fuera de tolerancia no es casi duplicado: 5 % más caro, 5 % más cantidad, otro ítem u 8 días.
+  assert.equal(d4(copia({ lineas: [carpa(1000, 21_000)] })), undefined, "precio +5 %");
+  assert.equal(d4(copia({ lineas: [carpa(1050, 20_000)] })), undefined, "cantidad +5 %");
+  assert.equal(d4(copia({ lineas: [{ ...carpa(1000, 20_000), item: "COLCHONETA" }] })), undefined, "otro ítem");
+  assert.equal(d4(copia({ fecha_emision: "2026-08-19" })), undefined, "8 días");
+  // El pago de la copia se retiene hasta una resolución RESUELTA.
+  const e2 = paso(paso(e, casos[2][1]), rec({ 1: 500, 2: 500 }, { id: "ev-r2", factura_id: "f2", lineas: casos[2][1].lineas }));
+  const ab = alerta("D4", { entidad_id: "f2" });
+  assert.equal(evaluar(e2, pago(20_000_000, { factura_id: "f2", lineas: casos[2][1].lineas, alertas: [ab] })).regla, "D4");
+});
+
+test("ataque B: D2 no junta números legítimos distintos (FE-10-01 ≠ FE-100-1) y sigue atrapando la renumeración simple", () => {
+  assert.equal(normNumero("FE-10-01"), "FE10-1");
+  assert.equal(normNumero("FE-100-1"), "FE100-1");
+  assert.equal(normNumero("FE-10-1"), "FE10-1");
+  assert.equal(normNumero("F-E-1001"), "FE1001", "el separador entre letras no distingue");
+  assert.equal(normNumero("FE1001A"), normNumero("fe-001001-a"));
+  const e = paso(conAsignacion(), fac({ numero: "FE-10-01", lineas: [carpa(1, 980_000)] }));
+  const otra = evaluar(e, fac({ id: "ev-f2", factura_id: "f2", numero: "FE-100-1", cufe: "cufe-2", sha256: "", lineas: [carpa(3, 980_000)] }));
+  assert.ok(otra.aceptado, otra.motivo);
+  assert.equal(evaluar(e, fac({ id: "ev-f2", factura_id: "f2", numero: "fe 10 001", cufe: "cufe-2", sha256: "", lineas: [carpa(3, 980_000)] })).regla, "D2");
 });

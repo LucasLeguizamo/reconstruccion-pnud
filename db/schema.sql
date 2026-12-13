@@ -644,8 +644,10 @@ FROM values('clave String, valor_num Decimal(18, 6), valor_txt String, unidad St
     ('aprobaciones_fraccionamiento', 2, '', 'firmas', '§3'),
     ('aprobaciones_resolver_alerta', 2, '', 'firmas', '§4'),
     ('dup_tolerancia_total', 0.01, '', 'ratio', '§3'),
-    ('dup_ventana_dias', 3, '', 'dias', '§3'),
+    ('dup_ventana_dias', 7, '', 'dias', '§3'),
     ('dup_similitud_items', 0.80, '', 'ratio', '§3'),
+    ('dup_tolerancia_cantidad', 0.01, '', 'ratio', '§3'),
+    ('dup_tolerancia_precio', 0.01, '', 'ratio', '§3'),
     ('fracc_ventana_dias', 7, '', 'dias', '§3'),
     ('fracc_min_facturas', 3, '', 'facturas', '§3'),
     ('fracc_umbral_cop', 20000000, '', 'COP', '§3'),
@@ -696,9 +698,18 @@ FROM values('clave String, valor_num Decimal(18, 6), valor_txt String, unidad St
     ('oc_monto_severidad_alta', 100, '', 'veces', '§14'))
 WHERE clave NOT IN (SELECT clave FROM parametros WHERE emergencia_id = '*' AND version = 1);
 
+-- Migracion (ADR 0008): dup_ventana_dias pasa de 3 a 7 dias. Una base sembrada antes tiene la version 1 en 3 y la
+-- semilla de arriba no la toca (solo inserta claves nuevas): se agrega la version 2 global, no retroactiva. En una base
+-- nueva la version 1 ya vale 7 y esto no inserta nada. Idempotente.
+INSERT INTO parametros (emergencia_id, clave, valor_num, valor_txt, unidad, version, vigente_desde, usuario, motivo, fuente)
+SELECT '*', 'dup_ventana_dias', 7, '', 'dias', 2, now64(3), 'sistema',
+       'ADR 0008: una copia corrida 4 dias esquivaba D4 con la ventana de 3', 'PARAMETROS.md §3'
+WHERE (SELECT count() FROM parametros WHERE emergencia_id = '*' AND clave = 'dup_ventana_dias' AND valor_num = 7) = 0;
+
 -- -----------------------------------------------------------------------------
--- Semilla demo de roles: un usuario por rol (comunica1 = COMUNICACIONES, aprueba pildoras) y un segundo COORDINADOR y un segundo
--- APROBADOR (para mostrar la separacion de funciones). Todos con emergencia '*'.
+-- Semilla demo de roles: un usuario por rol (comunica1 = COMUNICACIONES, aprueba pildoras) y un segundo COORDINADOR, un segundo
+-- APROBADOR y un segundo REVISOR_COMPRAS (para mostrar la separacion de funciones: quien carga una factura no pide la
+-- resolucion de su alerta, ADR 0008). Todos con emergencia '*'.
 -- PIN DE DEMO: 1234 para todos (scrypt N=16384, r=8, p=1, keylen 32, sal propia por usuario;
 -- generado con node crypto.scryptSync). Nunca usar en produccion.
 -- Idempotente: solo inserta usuarios que aun no tienen filas.
@@ -712,6 +723,7 @@ FROM values('usuario_id String, nombre String, emergencia_id String, rol String,
     ('aprob1', 'Maria Aprobadora', '*', 'APROBADOR', 'scrypt$16384$8$1$269d24c9db4efab84c1f213026d57665$67afc0b9a2e736d6a31fac4b6b33c9e161f1e905d5ce5e151e7ba769c7837b32'),
     ('aprob2', 'Pedro Aprobador', '*', 'APROBADOR', 'scrypt$16384$8$1$2ef8325eca2d519acc61f198fb5932ba$81562f60a60ba4d0f6b23652c8148a83c1c48ebcc7193677faf343aa553f1e88'),
     ('compras1', 'Carla Compras', '*', 'REVISOR_COMPRAS', 'scrypt$16384$8$1$d2b40d58cf8fc3a86819a961bc49993c$031cbf0f4a54aa1b312fd171810da8b99dabacbc2a66508a1d1e052e3822f5df'),
+    ('compras2', 'Jorge Compras', '*', 'REVISOR_COMPRAS', 'scrypt$16384$8$1$b8a5bf9841163caa5b6bc670a3614f0a$3f5be7b133349e10dbebcc8f89fdc47e1f2cec292b7b89783fbe315e381cc58f'),
     ('receptor1', 'Diego Receptor', '*', 'RECEPTOR', 'scrypt$16384$8$1$ce672abd737fff2e4cebb18aea87bc32$0d32c75434017fc2bb35010e7b9dfaab50fd911947a3c35e4d777cd176d63d0d'),
     ('pagador1', 'Elena Pagadora', '*', 'PAGADOR', 'scrypt$16384$8$1$d7b0741e4d6dbc2fc025a8e9887ab19e$d6f700e625e6be646ce0924b422249a8ffd0cde19cdd8f973cb516f2be7df8ce'),
     ('super1', 'Sofia Supervisora', '*', 'SUPERVISOR', 'scrypt$16384$8$1$dfa0b38e0fbb6848c2cbde87a6a691da$bd5959328f570abc3a22ea1a39a62af9cf8e9a689de1f8ecd9e167e1368e72b0'),
