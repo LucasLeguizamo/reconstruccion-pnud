@@ -158,15 +158,19 @@ test("ciclo de pago en la cola: misma factura dos veces a la vez → una sola pa
 
   // Ataque 5: la única salida es RESOLVER_ALERTA con dos firmas; quien cargó la factura no firma. RESUELTA libera.
   const [spAl] = await sql<{ id: string }>(`SELECT id FROM alertas FINAL WHERE emergencia_id = '${F}' AND entidad_id = 'fz-1' AND regla = 'SOBREPRECIO'`);
-  const resolver = (id: string, aprobaciones: string[], motivo = "Cotización de emergencia con flete fluvial") =>
-    reg({ tipo: "RESOLVER_ALERTA", id, alerta_id: spAl.id, resolucion: "RESUELTA", usuario: "compras2", aprobaciones, motivo });
+  const resolver = (id: string, aprobaciones: string[], motivo = "Cotización de emergencia con flete fluvial", reenvio_de?: string) =>
+    reg({ tipo: "RESOLVER_ALERTA", id, alerta_id: spAl.id, resolucion: "RESUELTA", usuario: "compras2", aprobaciones, motivo, reenvio_de });
   assert.equal((await resolver("res-0", [])).regla, "FIRMAS");
   assert.equal((await resolver("res-1", ["compras1"])).regla, "R1");
   // Ataque C: quien cargó la factura (compras1) pide la resolución y la firma aprob1 → R1.
   assert.equal((await reg({ tipo: "RESOLVER_ALERTA", id: "res-1b", alerta_id: spAl.id, resolucion: "RESUELTA", usuario: "compras1", aprobaciones: ["aprob1"],
     motivo: "Cotización de emergencia con flete fluvial" })).regla, "R1");
-  const res = await resolver("res-2", ["aprob1"]);
+  // La resolución firmada reenvía el RECHAZO FIRMAS sin firma (res-0): el modal manda su id como reenvio_de y la RESOLUCION lo lleva en el detalle.
+  const res = await resolver("res-2", ["aprob1"], undefined, "res-0");
   assert.ok(res.aceptado, res.motivo);
+  const [enlace] = await sql<{ tipo: string; detalle: string }>(`SELECT toString(tipo) AS tipo, detalle FROM eventos_libro WHERE emergencia_id = '${F}' AND id = 'res-2'`);
+  assert.equal(enlace.tipo, "RESOLUCION");
+  assert.deepEqual([JSON.parse(enlace.detalle).reenvio_de, JSON.parse(enlace.detalle).reenvio_regla], ["res-0", "FIRMAS"]);
   const [v] = await sql<{ estado: string; resuelta_por: string; n: string }>(
     `SELECT toString(argMax(estado, version)) AS estado, argMax(resuelta_por, version) AS resuelta_por, count() AS n FROM alertas WHERE id = '${spAl.id}'`);
   assert.deepEqual([v.estado, v.resuelta_por], ["RESUELTA", "compras2,aprob1"]);
@@ -200,13 +204,18 @@ const FUENTE = process.env.FUENTE_DB ?? "pnud";
 if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(FUENTE)) throw new Error(`FUENTE_DB inválida: ${FUENTE}`);
 const S = "firma", NIT = "901655627", CONTRATO = "CO1.PCCNTR.10044137";
 const filasDe = async <T>(query: string) => (await c.query({ query, format: "JSONEachRow" })).json<T>();
+// Copia por nombre de columna: la base del demo puede llevar columnas que esta base temporal aún no tiene (otra rama las agrega).
+const copiar = async (tabla: string, donde: string, final = "") => {
+  const cols = (await filasDe<{ name: string }>(`SELECT name FROM system.columns WHERE database = '${DB}' AND table = '${tabla}' ORDER BY position`)).map((x) => `\`${x.name}\``).join(", ");
+  await c.command({ query: `INSERT INTO ${tabla} (${cols}) SELECT ${cols} FROM ${FUENTE}.${tabla} ${final} WHERE ${donde}` });
+};
 let preparada: Promise<void> | undefined;
 const prepararS10 = () => (preparada ??= (async () => {
   const [corr] = await filasDe<{ id: string }>(`SELECT corrida_id AS id FROM ${FUENTE}.hallazgos_contrato WHERE id_contrato = '${CONTRATO}' ORDER BY ts DESC LIMIT 1`);
   assert.ok(corr, `${FUENTE} no tiene la corrida de ${CONTRATO}`);
-  await c.command({ query: `INSERT INTO contratos_observados SELECT * FROM ${FUENTE}.contratos_observados FINAL WHERE id_contrato = '${CONTRATO}'` });
-  await c.command({ query: `INSERT INTO hallazgos_contrato SELECT * FROM ${FUENTE}.hallazgos_contrato WHERE id_contrato = '${CONTRATO}' AND corrida_id = '${corr.id}'` });
-  await c.command({ query: `INSERT INTO auditoria_corridas SELECT * FROM ${FUENTE}.auditoria_corridas WHERE corrida_id = '${corr.id}'` });
+  await copiar("contratos_observados", `id_contrato = '${CONTRATO}'`, "FINAL");
+  await copiar("hallazgos_contrato", `id_contrato = '${CONTRATO}' AND corrida_id = '${corr.id}'`);
+  await copiar("auditoria_corridas", `corrida_id = '${corr.id}'`);
   await c.command({ query: `INSERT INTO emergencias (id, nombre, declaratoria_ts, version) VALUES ('${S}', 'prueba', '2026-08-10 08:00:00', 1)` });
   await c.command({ query: `INSERT INTO proveedores (emergencia_id, nit, razon_social, fecha_inscripcion, estado, vinculos, version) VALUES ('${S}', '${NIT}', 'ARQHOSP SAS', '2026-08-12', 'VALIDADO', [], 1)` });
   await c.command({ query: `INSERT INTO eventos_libro (id, emergencia_id, rubro, tipo, ts, usuario, motivo, pesos) VALUES ('rep', '${S}', 'GLOBAL', 'REPROGRAMACION', '2026-08-10 09:00:00', 'u', 'inicial', map('AGUA', 200000, 'ALB', 250000, 'SAL', 200000, 'ALI', 200000, 'LOG', 100000, 'RES', 50000))` });
