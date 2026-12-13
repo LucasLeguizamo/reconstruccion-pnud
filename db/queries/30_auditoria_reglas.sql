@@ -25,7 +25,8 @@ addMonths(desastre_desde, toInt32(pn['aud_vigencia_desastre_meses'])) AS vigenci
 addMonths(vigencia_fin, toInt32(pn['aud_prorroga_desastre_meses'])) AS prorroga_fin,
 splitByChar(',', pt['aud_objeto_palabras_emergencia']) AS palabras,
 splitByChar(',', pt['aud_objeto_palabras_sismo']) AS palabras_sismo,
-if(toMonth(today()) > 3, toYear(today()), toYear(today()) - 1) AS anio_exigible,
+-- año de renovacion exigible a una fecha (Codigo de Comercio art. 33: se renueva a mas tardar el 31 de marzo)
+(f -> if(toMonth(f) > 3, toYear(f), toYear(f) - 1)) AS anio_exig,
 c AS (SELECT * FROM v_contratos_std),
 cu AS (SELECT * FROM c WHERE es_urgencia),
 -- A1: adiciones. added_value de Croma = valor del contrato tras cada modificacion; adicion = final - min reportado (cota inferior).
@@ -60,7 +61,7 @@ monto AS (
     WHERE c.apto_linea_base AND (u.n > 0 OR k.n > 0)
 ),
 -- A11/A12: proveedores auditados con Croma (web/scripts/auditoria.ts, emergencia 'auditoria'), ultima evaluacion.
-pa AS (SELECT nit, evaluacion_id, fecha_matricula, toString(estado_rues) AS estado_rues, ultimo_anio_renovado FROM proveedores FINAL WHERE emergencia_id = 'auditoria'),
+pa AS (SELECT nit, evaluacion_id, fecha_matricula, toString(estado_rues) AS estado_rues, ultimo_anio_renovado, toDate(ts) AS fecha_eval FROM proveedores FINAL WHERE emergencia_id = 'auditoria'),
 sen AS (
     SELECT s.nit AS nit, s.codigo AS codigo, s.detalle AS detalle, s.valor AS valor, s.croma_endpoint AS endpoint
     FROM proveedor_senales AS s INNER JOIN pa ON pa.nit = s.nit AND pa.evaluacion_id = s.evaluacion_id
@@ -81,6 +82,23 @@ cap AS (
     INNER JOIN pa ON pa.nit = p.proveedor_id
     INNER JOIN activos AS a ON a.doc = if(match(p.proveedor_id, '^[89][0-9]{9}$'), substring(p.proveedor_id, 1, 9), p.proveedor_id)
     WHERE a.activos > 0 AND p.adjudicado > pn['aud_capacidad_multiplo'] * a.activos
+),
+-- Evidencia vencida (ADR 0025, aud_evidencia_vigencia_meses): el dato de RUES que sostiene A17/A27 o A21 esta lejos en el tiempo del
+-- contrato. A17/A27: el patrimonio es el del cierre del año fiscal anterior a la renovacion (31-dic del año de renovacion - 1) y se
+-- compara con un contrato firmado mas de N meses despues. A21: el estado de la matricula (CANCELADA, etc.) es el de la consulta a RUES;
+-- no dice nada de un contrato firmado mas de N meses antes. El año de la ultima renovacion NO vence: «renovada por ultima vez para 2013»
+-- era cierto en 2025 igual que hoy, solo cuenta la fecha de la firma para el año exigible. Una fila por contrato y grupo (CAP o A21).
+venc AS (
+    SELECT c.id_contrato AS id_contrato, 'CAP' AS grupo, makeDate(toUInt16OrZero(k.anio) - 1, 12, 31) AS fecha_evidencia,
+           abs(dateDiff('month', fecha_evidencia, ifNull(toDate(c.fecha_firma), toDate(pt['aud_fecha_decreto_desastre'])))) AS meses
+    FROM c INNER JOIN cap AS k ON k.nit = c.proveedor_id
+    WHERE c.es_crisis AND meses > pn['aud_evidencia_vigencia_meses']
+    UNION ALL
+    SELECT c.id_contrato, 'A21', p.fecha_eval, abs(dateDiff('month', ifNull(toDate(c.fecha_firma), today()), p.fecha_eval))
+    FROM c INNER JOIN pa AS p ON p.nit = c.proveedor_id
+    WHERE p.estado_rues NOT IN ('', 'NO_APLICA') AND NOT startsWith(p.estado_rues, 'ACTIVA')
+      AND NOT (p.ultimo_anio_renovado < anio_exig(ifNull(toDate(c.fecha_firma), today())))
+      AND abs(dateDiff('month', ifNull(toDate(c.fecha_firma), today()), p.fecha_eval)) > pn['aud_evidencia_vigencia_meses']
 ),
 -- A28: proceso de insolvencia activo (Ley 1116 de 2006) segun Supersociedades (croma_cache).
 insol AS (
@@ -128,7 +146,7 @@ h AS (
            concat('Plazo de ', toString(plazo_dias), ' dias para un contrato de urgencia; maximo ', toString(pn['aud_plazo_max_dias']),
                   ' dias (seis meses, termino de la calamidad publica, Ley 1523 art. 64)'),
            plazo_dias, pn['aud_plazo_max_dias'], 'dias', 'SECOP_DATOS_ABIERTOS'
-    FROM cu WHERE plazo_dias > pn['aud_plazo_max_dias']
+    FROM cu WHERE plazo_dias > pn['aud_plazo_max_dias'] AND (pt['aud_alcance_A3'] != 'CRISIS' OR es_crisis)
 
     UNION ALL
     SELECT 'A4', id_contrato, url,
@@ -148,7 +166,7 @@ h AS (
     SELECT 'A6', id_contrato, url,
            'El objeto no menciona la emergencia: ninguna de las palabras de aud_objeto_palabras_emergencia (sismo, emergencia, calamidad, damnificados...)',
            0, 0, '', 'SECOP_DATOS_ABIERTOS'
-    FROM cu WHERE NOT multiSearchAnyCaseInsensitiveUTF8(objeto, palabras)
+    FROM cu WHERE NOT multiSearchAnyCaseInsensitiveUTF8(objeto, palabras) AND (pt['aud_alcance_A6'] != 'CRISIS' OR es_crisis)
 
     UNION ALL
     SELECT 'A7', a.id_contrato, any(a.url),
@@ -243,10 +261,10 @@ h AS (
     UNION ALL
     SELECT 'A21', c.id_contrato, c.url,
            concat('Proveedor ', c.proveedor_id, ': matricula mercantil ', p.estado_rues, ', renovada por ultima vez para ', toString(p.ultimo_anio_renovado),
-                  '; exigible ', toString(anio_exigible), ' (Codigo de Comercio art. 33)'),
-           p.ultimo_anio_renovado, anio_exigible, 'anio', 'CROMA:rues_entity_by_nit'
+                  '; exigible ', toString(anio_exig(ifNull(toDate(c.fecha_firma), today()))), ' a la fecha de la firma (Codigo de Comercio art. 33)'),
+           p.ultimo_anio_renovado, anio_exig(ifNull(toDate(c.fecha_firma), today())), 'anio', 'CROMA:rues_entity_by_nit'
     FROM c INNER JOIN pa AS p ON p.nit = c.proveedor_id
-    WHERE p.estado_rues NOT IN ('', 'NO_APLICA') AND (p.estado_rues != 'ACTIVA' OR p.ultimo_anio_renovado < anio_exigible)
+    WHERE p.estado_rues NOT IN ('', 'NO_APLICA') AND (NOT startsWith(p.estado_rues, 'ACTIVA') OR p.ultimo_anio_renovado < anio_exig(ifNull(toDate(c.fecha_firma), today())))
 
     UNION ALL
     SELECT 'A19', id_contrato, url, concat('El objeto no nombra el sismo (', crisis_motivo, '). El DL 1420 exige conexidad directa con el sismo; ',
@@ -291,20 +309,27 @@ h AS (
            concat('Calidad del dato: ', arrayStringConcat(arrayFilter(x -> x != '', [if(fecha_firma IS NULL, 'sin fecha de firma', ''), if(valor <= 0, 'valor $0', '')]), ' y '),
                   ' en SECOP'),
            0, 0, '', 'SECOP_DATOS_ABIERTOS'
-    FROM c WHERE fecha_firma IS NULL OR valor <= 0
+    FROM c WHERE (fecha_firma IS NULL OR valor <= 0) AND (pt['aud_alcance_A13'] != 'CRISIS' OR es_crisis)
 )
-SELECT h.id_contrato AS id_contrato, h.regla AS regla, pt[concat('aud_tipo_', h.regla)] AS tipo_regla, pt[concat('aud_aplicacion_', h.regla)] AS aplicacion,
+SELECT h.id_contrato AS id_contrato, h.regla AS regla, pt[concat('aud_tipo_', h.regla)] AS tipo_regla,
+       if(vencida, 'EVIDENCIA_VENCIDA', pt[concat('aud_aplicacion_', h.regla)]) AS aplicacion,
        r.regimen AS regimen,
        concat(if(aplicacion = 'CONDICIONADA', 'Indicador, no es prueba de un incumplimiento: ', ''), h.condicion,
               if(no_aplica, multiIf(r.regimen = 'ESPECIAL_DESASTRE', '. Regimen especial de desastre (Ley 1523 art. 66): se habria marcado en regimen ordinario; 0 puntos',
                                     r.regimen = 'URGENCIA_MANIFIESTA_DL1420', '. Urgencia del sismo (DL 1420 de 2026) la exceptua: se habria marcado en regimen ordinario; 0 puntos',
                                     '. Urgencia manifiesta: causal legal de contratacion directa (Ley 1150 art. 2 num. 4 lit. a); 0 puntos'), ''),
+              if(vencida, concat('. Evidencia vencida (EVIDENCIA_VENCIDA): ',
+                                 if(h.regla = 'A21', concat('el estado de la matricula es el de la consulta a RUES del ', toString(v.fecha_evidencia), ', ', toString(v.meses), ' meses de distancia con la firma'),
+                                                     concat('el patrimonio es el del balance al ', toString(v.fecha_evidencia), ', ', toString(v.meses), ' meses antes de la firma')),
+                                 '; la evidencia vale hasta ', toString(toUInt32(pn['aud_evidencia_vigencia_meses'])), ' meses. No se puntua como hallazgo vigente: razon para revisar con un dato actual'), ''),
               if(mismo_hecho, '. No suma: es el mismo hecho que A19 (0 puntos)', ''),
               if(puntos_ordinario = 0 AND NOT mismo_hecho, '. Informativa: 0 puntos', '')) AS condicion,
        toDecimal64(round(h.valor_observado, 4), 4) AS valor_observado, toDecimal64(round(h.umbral, 4), 4) AS umbral, h.unidad AS unidad,
+       h.regla IN ('A17', 'A27', 'A21') AND v.grupo != '' AS vencida,
        h.regla = 'A6' AND h.id_contrato IN (SELECT id_contrato FROM c WHERE crisis_estado = 'CANDIDATO' AND regimen = 'URGENCIA_MANIFIESTA_DL1420') AS mismo_hecho,
-       pt[concat('aud_severidad_', h.regla)] AS severidad, toUInt8(if(mismo_hecho, 0, pn[concat('aud_puntos_', h.regla)])) AS puntos_ordinario,
+       pt[concat('aud_severidad_', h.regla)] AS severidad, toUInt8(if(mismo_hecho, 0, if(vencida, pn['aud_puntos_evidencia_vencida'], pn[concat('aud_puntos_', h.regla)]))) AS puntos_ordinario,
        (tipo_regla = 'PROCEDIMIENTO_LEY80' AND r.regimen IN ('ESPECIAL_DESASTRE', 'URGENCIA_MANIFIESTA_DL1420')) OR (h.regla = 'A18' AND r.regimen != 'ORDINARIO') AS no_aplica,
        toUInt8(if(no_aplica, 0, puntos_ordinario)) AS puntos, h.fuente AS fuente, h.url AS url
 FROM h INNER JOIN (SELECT id_contrato, regimen FROM c) AS r ON r.id_contrato = h.id_contrato
+     LEFT JOIN venc AS v ON v.id_contrato = h.id_contrato AND v.grupo = if(h.regla = 'A21', 'A21', 'CAP')
 ORDER BY h.id_contrato, h.regla

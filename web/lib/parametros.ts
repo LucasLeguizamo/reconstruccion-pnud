@@ -187,6 +187,7 @@ export const AFLOJA: Afloja[] = [
   { patron: "oc_monto_severidad_alta", afloja: "sube", porque: "menos alertas C4 se muestran primero" },
   { patron: "aud_puntos_*", afloja: "baja", porque: "cada regla de auditoría suma menos al score del contrato" },
   { patron: "aud_nivel_*_min", afloja: "sube", porque: "hace falta más score para llegar a cada nivel de auditoría" },
+  { patron: "aud_evidencia_vigencia_meses", afloja: "sube", porque: "más antigua puede ser la evidencia de RUES antes de pasar a `EVIDENCIA_VENCIDA` (A17, A27, A21)" },
   { patron: "aud_score_tope", afloja: "baja", porque: "el score de un contrato se corta antes" },
   { patron: "aud_*_desastre_meses", afloja: "sube", porque: "más contratos caben dentro de la vigencia del desastre (A4)" },
   { patron: "aud_plazo_max_dias", afloja: "sube", porque: "plazos más largos antes de A3" },
@@ -219,6 +220,7 @@ export const SIN_DIRECCION: { clave: string; porque: string }[] = [
   { clave: "ciclo_croma_presupuesto", porque: "límite de gasto en Croma por ciclo de auditoría; lo que no entra queda NO_AUDITADO y a la vista, no limpio" },
   { clave: "aud_reputacion_croma_presupuesto", porque: "límite de gasto en Croma de la reputación de los contratistas, no un control (con menos, más contratistas quedan NO_AUDITADO, visibles)" },
   { clave: "aud_reputacion_cache_ttl_horas", porque: "cada cuánto se vuelve a pagar una consulta de la reputación, no un control" },
+  { clave: "aud_regla_ruidosa_pct", porque: "solo marca en `v_tasa_regla` qué reglas no discriminan, no es un control" },
   { clave: "aud_nomina_base_meses", porque: "más larga suaviza la línea base de A30, más corta la vuelve sensible a meses atípicos" },
 ];
 // Y además, sin importar la dirección: un cambio que deja umbral_critico = umbral_bloqueo (desaparece el tramo CRITICO).

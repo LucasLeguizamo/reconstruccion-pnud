@@ -18,6 +18,7 @@ type Hallazgo = { regla: string; tipo_regla: string; aplicacion: string; severid
 
 const one = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v) ?? "";
 const n = (v: unknown) => Number(v).toLocaleString("es-CO");
+const pct = (a: unknown, b: unknown) => (Number(b) ? (100 * Number(a) / Number(b)).toLocaleString("es-CO", { maximumFractionDigits: 1 }) + " %" : "—");
 const cop = (v: unknown) => "$" + Math.round(Number(v)).toLocaleString("es-CO");
 const PERIODOS = [["CRISIS", "Crisis del sismo"], ["PRE_CRISIS", "Antes del sismo"], ["", "Todo el histórico"]] as const;
 const NIVELES = ["CRITICO", "ALTO", "MEDIO", "BAJO"] as const;
@@ -131,7 +132,7 @@ async function Contenido({ searchParams }: { searchParams: Promise<SP> }) {
           <TableHeader>
             <TableRow>
               <TableHead>Regla</TableHead><TableHead>Qué mide y base legal</TableHead><TableHead>Tipo</TableHead><TableHead>Aplicación</TableHead>
-              <TableHead>Severidad</TableHead><TableHead className="text-right">Contratos</TableHead><TableHead className="text-right">Suman puntos</TableHead>
+              <TableHead>Severidad</TableHead><TableHead className="text-right">Contratos</TableHead><TableHead className="text-right" title="Tasa de acierto: contratos con la regla sobre los evaluados. Una regla que marca a casi todos no discrimina (PARAMETROS §21, ADR 0025)">% de los evaluados</TableHead><TableHead className="text-right">Suman puntos</TableHead>
               <TableHead className="text-right">Exceptuados por régimen</TableHead><TableHead className="text-right">Puntos</TableHead>
             </TableRow>
           </TableHeader>
@@ -148,6 +149,7 @@ async function Contenido({ searchParams }: { searchParams: Promise<SP> }) {
                 <TableCell>{r.aplicacion === "CONDICIONADA" ? "Indicador" : "Aplica"}</TableCell>
                 <TableCell><Badge variant={tono(String(r.severidad))}>{String(r.severidad)}</Badge></TableCell>
                 <TableCell className="text-right font-mono tabular-nums">{n(r.contratos)}</TableCell>
+                <TableCell className="text-right font-mono tabular-nums">{pct(r.contratos, r.evaluados)}</TableCell>
                 <TableCell className="text-right font-mono tabular-nums">{n(r.con_puntos)}</TableCell>
                 <TableCell className="text-right font-mono tabular-nums">{Number(r.exceptuados) ? n(r.exceptuados) : "—"}</TableCell>
                 <TableCell className="text-right font-mono tabular-nums">{n(r.puntos_max)}</TableCell>
@@ -207,7 +209,7 @@ function Cobertura({ v }: { v: unknown }) {
 }
 
 // Por qué un hallazgo quedó en 0 puntos: el régimen exceptúa el procedimiento, o la regla es informativa / repite otro hecho.
-const motivoCero = (h: Hallazgo) => (Number(h.puntos_ordinario) > 0 ? "exceptuada por el régimen" : h.condicion.includes("mismo hecho") ? "mismo hecho que A19" : "informativa");
+const motivoCero = (h: Hallazgo) => (h.aplicacion === "EVIDENCIA_VENCIDA" ? "evidencia vencida" : Number(h.puntos_ordinario) > 0 ? "exceptuada por el régimen" : h.condicion.includes("mismo hecho") ? "mismo hecho que A19" : "informativa");
 
 function Detalle({ c, cerrar, nombres }: { c: Fila; cerrar: string; nombres: Record<string, string> }) {
   const des = c.desglose as Hallazgo[];

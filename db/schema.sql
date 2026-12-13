@@ -2514,8 +2514,37 @@ INSERT INTO parametros (emergencia_id, clave, valor_num, valor_txt, unidad, vers
 SELECT '*', clave, valor_num, valor_txt, unidad, 1, toDateTime64('1970-01-01 00:00:01', 3, 'UTC'), 'sistema',
        'Valor por defecto de docs/PARAMETROS.md', concat('PARAMETROS.md ', seccion)
 FROM values('clave String, valor_num Decimal(18, 6), valor_txt String, unidad String, seccion String',
-    ('ciclo_croma_presupuesto', 22, '', 'creditos', '§21'))
+    ('ciclo_croma_presupuesto', 22, '', 'creditos', '§21'),
     ('aud_reputacion_croma_presupuesto', 5000, '', 'creditos', '§21'),
     ('aud_reputacion_cache_ttl_horas', 168, '', 'horas', '§21'),
-    ('aud_socio_participacion_min', 0.05, '', 'ratio', '§21'))
+    ('aud_socio_participacion_min', 0.05, '', 'ratio', '§21'),
+    ('aud_evidencia_vigencia_meses', 24, '', 'meses', '§21'),
+    ('aud_puntos_evidencia_vencida', 0, '', 'puntos', '§21'),
+    ('aud_alcance_A3', 0, 'CRISIS', '', '§21'),
+    ('aud_alcance_A6', 0, 'CRISIS', '', '§21'),
+    ('aud_alcance_A13', 0, 'CRISIS', '', '§21'),
+    ('aud_regla_ruidosa_pct', 10, '', 'porcentaje', '§21'))
 WHERE clave NOT IN (SELECT clave FROM parametros WHERE emergencia_id = '*' AND version = 1);
+
+-- -----------------------------------------------------------------------------
+-- v_tasa_regla: tasa de acierto de cada regla de contrato sobre el universo puntuado (ADR 0025). Para cada regla de la ultima
+-- corrida y cada periodo (CRISIS, PRE_CRISIS, OTRO y TODO): contratos con hallazgo, universo, % y los que suman puntos. ruidosa = la
+-- regla marca a mas de aud_regla_ruidosa_pct % de TODO el universo: una regla que marca a casi todos no discrimina. Sin JOIN a
+-- parametros: el umbral entra como escalar (query-join-consider-alternatives).
+-- -----------------------------------------------------------------------------
+CREATE OR REPLACE VIEW v_tasa_regla AS
+WITH (SELECT argMax(corrida_id, ts) FROM auditoria_corridas) AS ultima,
+     (SELECT valor_num FROM parametros_vigentes(emergencia_id = 'auditoria', a_fecha = now64(3)) WHERE clave = 'aud_regla_ruidosa_pct') AS p_ruido,
+     u AS (SELECT periodo, count() AS universo FROM v_score_contrato GROUP BY periodo),
+     h AS (SELECT h.regla AS regla, c.periodo AS periodo, uniqExact(h.id_contrato) AS contratos, uniqExactIf(h.id_contrato, h.puntos > 0) AS con_puntos,
+                  uniqExactIf(h.id_contrato, h.aplicacion = 'EVIDENCIA_VENCIDA') AS evidencia_vencida
+           FROM hallazgos_contrato AS h INNER JOIN (SELECT id_contrato, periodo FROM v_score_contrato) AS c ON c.id_contrato = h.id_contrato
+           WHERE h.corrida_id = ultima GROUP BY h.regla, c.periodo),
+     t AS (SELECT regla, sum(contratos) AS contratos, sum(con_puntos) AS con_puntos, sum(evidencia_vencida) AS evidencia_vencida,
+                  round(100 * contratos / (SELECT sum(universo) FROM u), 2) AS tasa_pct FROM h GROUP BY regla)
+SELECT t.regla AS regla, 'TODO' AS periodo, t.contratos AS contratos, (SELECT sum(universo) FROM u) AS universo, t.tasa_pct AS tasa_pct,
+       t.con_puntos AS con_puntos, t.evidencia_vencida AS evidencia_vencida, t.tasa_pct > p_ruido AS ruidosa
+FROM t
+UNION ALL
+SELECT h.regla, h.periodo, h.contratos, u.universo, round(100 * h.contratos / u.universo, 2), h.con_puntos, h.evidencia_vencida, t.tasa_pct > p_ruido
+FROM h INNER JOIN u ON u.periodo = h.periodo INNER JOIN t ON t.regla = h.regla;
