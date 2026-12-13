@@ -482,6 +482,8 @@ Dirección en que cada clave afloja (`*` = cualquier texto; misma tabla en `web/
 | `aud_capacidad_multiplo_grave` | sube | más adjudicado frente al patrimonio antes de A27 |
 | `aud_experiencia_multiplo` | sube | contratos más grandes frente al historial antes de A15 |
 | `aud_nomina_salto_min` | sube | hace falta un salto mayor de contratos de servicios por urgencia antes de A30 |
+| `aud_proceso_sin_contrato_dias` | sube | un proceso tarda más en contar como sin contrato en A23 y A29 |
+| `aud_publicidad_max_sin_contrato` | sube | una entidad tolera más procesos sin contrato antes de A29 |
 | `aud_nomina_min_contratos_mes` | sube | hacen falta más contratos en el mes antes de A30 |
 | `aud_smmlv_cop` | sube | más monto en contratación directa antes de A18 |
 | `amp_iva_max` | sube | referencia del Acuerdo Marco más alta: más sobreprecio pasa (A14) |
@@ -499,6 +501,7 @@ Dirección en que cada clave afloja (`*` = cualquier texto; misma tabla en `web/
 | `hist_ref_min_obs` | más bajo da líneas base menos estables, más alto deja más categorías sin referencia (`suficiente = 0`) |
 | `hist_ref_min_proveedores` | idem, por diversidad de proveedores |
 | `hist_croma_presupuesto` | límite de gasto en Croma del histórico, no un control |
+| `hist_procesos_croma_presupuesto` | límite de gasto en Croma de la muestra de procesos, no un control |
 | `aud_nomina_base_meses` | más larga suaviza la línea base de A30, más corta la vuelve sensible a meses atípicos |
 
 Además, cualquier cambio de `umbral_critico` o `umbral_bloqueo` que los deje **iguales** afloja: desaparece el tramo `CRITICO` y el rubro pasa de `ALERTA` a `BLOQUEADO` sin segunda aprobación.
@@ -605,7 +608,7 @@ Decisiones y cifras en [HISTORICO.md](HISTORICO.md) y [ADR 0009](adr/0009-umbral
 | `hist_crisis_desde` | `2026-08-10` (día del sismo, 7,4 Mw, epicentro San José del Palmar, Chocó) |
 | `hist_crisis_ambito` | `sismo-2026-08-10` (16 departamentos del Decreto Legislativo 1261 + 1348; Putumayo excluido) |
 | `hist_crisis_patron` | `(?i)sismo\|terremoto\|tel[uú]ric\|s[ií]smic\|10 de agosto de 2026` |
-| `hist_otra_emergencia_patron` | `(?i)lluvi\|invern\|inundaci\|torrencial\|desliza\|remoci[oó]n en masa\|hidrometeorol\|creciente\|incendio forestal` |
+| `hist_otra_emergencia_patron` | `(?i)lluvi\|invern\|inundaci\|torrencial\|desliza\|remoci[oó]n en masa\|hidrometeorol\|creciente\|incendio forestal\|frente fr[ií]o\|climatol[oó]gic` (ADR 0016 sumó «frente frío» y «climatológico»: el Decreto 464 de 2026 es otra emergencia) |
 | `hist_valor_absurdo_cop` | 500.000.000.000 (por encima, marca `VALOR_ABSURDO` y sale de la línea base: 2 contratos, uno de $1,74 billones de un municipio) |
 | `hist_estados_sin_experiencia` | `(?i)^(borrador\|cancelado\|anulado\|en aprobaci[oó]n\|enviado proveedor)$` (estados de SECOP Integrado que no cuentan como experiencia previa en `proveedor_historial`, ADR 0015) |
 | `amp_iva_max` | 0.19 (IVA máximo que se suma al techo del Acuerdo Marco de Ayudas Humanitarias 2026, publicado sin IVA, antes de compararlo con una línea que lo incluye; A14, ADR 0015) |
@@ -617,17 +620,29 @@ Decisiones y cifras en [HISTORICO.md](HISTORICO.md) y [ADR 0009](adr/0009-umbral
 | `hist_sngrd_nits` | `^(900978341\|860525148\|900478966)$` (FNGRD, Fiduprevisora como vocera del FNGRD y UNGRD; NIT verificados en `jbjy-vk9h`) |
 | `hist_sngrd_entidad_patron` | `gestion del riesgo\|gestion de riesgos` (sobre el nombre de la entidad sin tildes: fondos, unidades, secretarías e institutos territoriales de gestión del riesgo) |
 | `hist_regimen_especial_modalidad` | `(?i)r[eé]gimen especial` (modalidad SECOP con la que el SNGRD publica lo contratado por derecho privado) |
+| `hist_fondo_sismo_patron` | `fondo milagro` (fondo creado para el sismo con derecho privado propio, Decreto Legislativo 1379 de 2026, ADR 0018; por nombre sin tildes porque el NIT 830054060 es de Fiducoldex y lo comparten otros patrimonios. Su régimen es `ESPECIAL_PROPIO`, no el art. 66) |
+| `hist_entidad_territorial_patron` | `^(alcaldia\|municipio\|gobernacion\|departamento\|distrito) \|distrito especial` (entidad territorial, sobre el nombre sin tildes) |
+| `hist_regimen_esal_justificacion` | `(?i)decreto 092` (justificación de los convenios con entidades sin ánimo de lucro, CP art. 355: régimen propio, no el art. 66) |
+| `hist_proceso_unidad_ajena` | `(?i)^(fomag\|ppl\|contrataci[oó]n foneca\|contrataci[oó]n derivada oxi\|gerencia de adquisiciones y contratos\|fiduciaria la previsora s\.a\.)$` (unidades de contratación de Fiduprevisora que administran otros patrimonios o su propio funcionamiento: sus procesos no son del FNGRD) |
+| `hist_proceso_transferencia_patron` | `(?i)transferencia de recursos\|transferir (a t[ií]tulo gratuito\|recursos\|los recursos)\|fngrd transferir\|traslado de recursos` (proceso que gira recursos o bienes a otra entidad pública: no es una compra) |
+| `hist_proceso_convenio_patron` | `(?i)aunar esfuerzos\|convenio interadministrativo` |
+| `hist_proceso_no_contractual` | `(?i)solicitud de informaci\|subasta de prueba` (modalidades que no terminan en contrato) |
+| `hist_proceso_estado_excluido` | `(?i)^(cancelado\|borrador)$` (estados del proceso que no esperan contrato) |
+| `hist_procesos_croma_presupuesto` | 300 (créditos de Croma para muestrear los procesos sin contrato de mayor valor; se gastaron 153, HISTORICO §12) |
 
 **Régimen del contrato** (`v_contratos_std.regimen` y `regimen_motivo`, NORMATIVA §7.2), en este orden:
 
 | Régimen | Regla |
 |---|---|
-| `ESPECIAL_DESASTRE` | no es urgencia, la entidad es del SNGRD (`hist_sngrd_nits` o `hist_sngrd_entidad_patron`) y la modalidad coincide con `hist_regimen_especial_modalidad`: Ley 1523 art. 66, derecho privado con el art. 13 de la Ley 1150 |
+| `ESPECIAL_DESASTRE` | no es urgencia, la modalidad coincide con `hist_regimen_especial_modalidad`, la justificación no es un convenio con ESAL (`hist_regimen_esal_justificacion`) y la entidad es del SNGRD (`hist_sngrd_nits` o `hist_sngrd_entidad_patron`) o una entidad territorial (`hist_entidad_territorial_patron`) de un departamento del ámbito que firma desde `hist_crisis_desde` un objeto del sismo (`hist_crisis_patron`; presunto: el art. 66 solo cubre recursos de su fondo, A24): Ley 1523 art. 66, derecho privado con el art. 13 de la Ley 1150 |
 | `URGENCIA_MANIFIESTA_DL1420` | urgencia manifiesta firmada desde `hist_dl1420_desde` en un departamento del ámbito `hist_crisis_ambito` |
 | `URGENCIA_MANIFIESTA_ORDINARIA` | cualquier otra urgencia manifiesta (Ley 80 art. 42, con acto propio) |
+| `ESPECIAL_PROPIO` | cualquier otro contrato de régimen especial que no es urgencia: el régimen exceptuado de la propia entidad (ESE, empresas de servicios públicos o de desarrollo, loterías) o un convenio con ESAL del Decreto 092 de 2017 (Ley 1150 arts. 13 y 14; CP art. 355), y el fondo del sismo (`hist_fondo_sismo_patron`, derecho privado del DL 1379, ADR 0018). No es el art. 66 (ADR 0016) |
 | `ORDINARIO` | lo demás: Estatuto General de Contratación |
 
-Un contrato `ORDINARIO` sin mención del sismo no es `CANDIDATO` a la crisis aunque esté en el ámbito.
+Un contrato `ORDINARIO` o `ESPECIAL_PROPIO` sin mención del sismo no es `CANDIDATO` a la crisis aunque esté en el ámbito.
+
+**Procesos** (`v_procesos_std`, HISTORICO §12): `ambito_proceso` (`SNGRD`, `FONDO_SISMO` por `hist_fondo_sismo_patron`, `AJENO` por `hist_proceso_unidad_ajena`), `clase_gasto` (`NO_CONTRACTUAL`, `TRANSFERENCIA`, `CONVENIO`, `COMPRA`, por los patrones de arriba, en ese orden) y `relacion_sismo` (`SISMO` por `hist_crisis_patron`, `FONDO_SISMO`, `OTRA_EMERGENCIA` por `hist_otra_emergencia_patron`, `SIN_MENCION`). Un proceso espera contrato si es compra o convenio y su estado no está en `hist_proceso_estado_excluido`; tiene contrato si alguno de `contratos_observados` trae `proceso_de_compra` = su `id_portafolio`.
 
 
 ## 21. Criterios de auditoría de contratos
@@ -664,13 +679,13 @@ Puntaje de auditoría de **cada** contrato de `contratos_observados` (no solo la
 | `A20` | Investigación abierta | `CONTRATISTA` | `PENDIENTE` | antecedente o investigación abierta, no en firme | 0 | `PENDIENTE` | 0 | CP art. 29 (presunción de inocencia): solo informa |
 | `A21` | Matrícula no renovada | `CONTRATISTA` | `APLICA` | matrícula mercantil cancelada o no renovada al año exigible | año exigible (31 de marzo) | `ALTA` | 30 | Código de Comercio arts. 19 y 33 |
 | `A22` | Poco historial en SECOP | `CONTRATISTA` | `CONDICIONADA` | sin contratos en SECOP antes de la crisis o con menos del umbral de años entre su primer contrato y el decreto | `aud_experiencia_min_anios` | `BAJA` | 5 | el DL 1420 admite proveedores nuevos |
-| `A23` | Contrato no publicado | `PRINCIPIO` | `PENDIENTE` | contrato ejecutado y no publicado en SECOP II | 0 | `PENDIENTE` | 0 | Decreto 1082, art. 2.2.1.1.1.7.1 |
+| `A23` | Proceso sin contrato publicado | `PRINCIPIO` | `CONDICIONADA` | **por proceso, no por contrato** (`db/queries/43_procesos_sin_contrato.sql`, no suma al score: el proceso no tiene contrato). Proceso de la crisis de una entidad del SNGRD o del fondo del sismo que espera contrato (compra o convenio), publicado hace al menos `aud_proceso_sin_contrato_dias`, sin contrato en SECOP II. Ampliación al final de §21 | `aud_proceso_sin_contrato_dias` | `MEDIA` | 0 | Ley 1150 art. 13 inc. 2; Decreto 1082, art. 2.2.1.1.1.7.1 (publicidad) |
 | `A24` | Artículo 66 sin recursos del FNGRD | `PROCEDIMIENTO_LEY80` | `PENDIENTE` | régimen del art. 66 invocado sin recursos del FNGRD | 0 | `PENDIENTE` | 0 | Ley 1523 art. 66 |
 | `A25` | Adición sin justificación publicada | `PRINCIPIO` | `PENDIENTE` | adición sin justificación publicada o sin conexidad | 0 | `PENDIENTE` | 0 | DL 1420 de 2026 |
 | `A26` | Sin envío a la Contraloría | `PRINCIPIO` | `PENDIENTE` | contrato `URGENCIA_MANIFIESTA_ORDINARIA` sin constancia de envío a la Contraloría (el DL 1420 no exceptúa el control fiscal; aplica a los de urgencia ordinaria de la crisis) | 0 | `PENDIENTE` | 0 | Ley 80 art. 43 |
 | `A27` | Contrato muy desproporcionado a su patrimonio | `CONTRATISTA` | `APLICA` | adjudicado en la crisis > umbral × patrimonio en RUES (reemplaza a A17 en el mismo contrato) | `aud_capacidad_multiplo_grave` | `ALTA` | 40 | Ley 1150 art. 5 (capacidad financiera) |
 | `A28` | Proceso de insolvencia activo | `CONTRATISTA` | `CONDICIONADA` | proceso de insolvencia activo (reorganización o liquidación) según Supersociedades. Informativa: la reorganización no inhabilita para contratar | 0 | `BAJA` | 5 | Ley 1116 de 2006 |
-| `A29` | Entidad sin contratos del sismo publicados | `PRINCIPIO` | `APLICA` | **por entidad, no por contrato** (`db/queries/36_publicidad_entidades.sql`, no suma al score de un contrato): entidad del régimen especial (art. 66) sin contratos del sismo publicados en SECOP II con fecha | 0 | `ALTA` | 0 | Ley 1150 art. 13 inc. 2, mod. Ley 2195 art. 53 (publicidad) |
+| `A29` | Entidad con procesos sin contrato publicado | `PRINCIPIO` | `APLICA` | **por entidad, no por contrato** (`db/queries/36_publicidad_entidades.sql`, no suma al score de un contrato): de sus procesos de la crisis que esperan contrato y llevan al menos `aud_proceso_sin_contrato_dias` publicados, la fracción sin contrato en SECOP II supera el umbral; muestra la misma tasa antes de la crisis. Ampliación al final de §21 | `aud_publicidad_max_sin_contrato` | `ALTA` | 0 | Ley 1150 art. 13 inc. 2, mod. Ley 2195 art. 53 (publicidad) |
 | `A30` | Urgencia usada para nómina de servicios | `PRINCIPIO` | `CONDICIONADA` | **por entidad, no por contrato** (`db/queries/37_urgencia_nomina_entidades.sql`, no suma al score de un contrato): el mes de la crisis con más contratos de prestación de servicios por urgencia supera el umbral × su promedio mensual previo y tiene al menos `aud_nomina_min_contratos_mes` | `aud_nomina_salto_min` | `MEDIA` | 0 | Ley 80 art. 42 (la urgencia es para conjurar la crisis) |
 
 | Parámetro | Valor |
@@ -710,6 +725,15 @@ Puntaje de auditoría de **cada** contrato de `contratos_observados` (no solo la
 | `COLCHONETA` | 120.000 | 240.680 | 422 (15) | 2,01 | 240.000 |
 | `KIT_PAUX` | 95.000 | 258.800 | 618 (27) | 2,72 | 258.000, o partir en tipo A y tipo B: p90/p50 = 3,66, mezcla kits distintos |
 | `KIT_COCINA` | 210.000 | 587.990 | 28 (8) | 2,80 | 588.000 (muestra chica: revisar antes de firmar) |
+
+### Ampliación (ADR 0016): procesos contra contratos
+
+A23 y A29 se miden sobre `v_procesos_std` (procesos de SECOP II `p6dx-8zbt` del SNGRD y del Fondo Milagro desde `hist_linea_base_desde`, §20), cruzados con `contratos_observados` por `id_portafolio`. Las transferencias (`hist_proceso_transferencia_patron`) se cuentan aparte: no terminan en un contrato con un particular. Ninguna de las dos suma al score de un contrato. El texto dice «razón para revisar» y «no encontramos el contrato electrónico»: puede estar como documento del proceso (NORMATIVA §7.8).
+
+| Parámetro | Valor |
+|---|---|
+| `aud_proceso_sin_contrato_dias` | 30 (días desde la publicación del proceso; el rezago proceso → firma de 7.440 pares del histórico tiene p50 0, p90 4, p95 23 y p99 69 días) |
+| `aud_publicidad_max_sin_contrato` | 0.50 (fracción de procesos vencidos sin contrato; antes de la crisis las entidades territoriales del SNGRD están entre 0,9 % y 10,8 %, la UNGRD en 25,9 %, la cuenta FNGRD de Fiduprevisora en 71,7 % y el FNGRD en 100 %) |
 
 ## 22. PQR a la Contraloría desde una anomalía
 

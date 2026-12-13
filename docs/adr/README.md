@@ -19,6 +19,7 @@ Decisiones difíciles de revertir, con su contexto y las alternativas descartada
 | [0013](0013-recalibracion-de-ruido-del-score.md) | Recalibración de ruido del score de auditoría, reglas por entidad y vocabulario | Aceptada (calibración preliminar) | 2026-12-12 |
 | [0014](0014-capacidad-en-la-compuerta.md) | Señal S9 «capacidad» en la compuerta: lo asignado frente al patrimonio en RUES pide segunda firma antes de girar | Aceptada | 2026-12-12 |
 | [0015](0015-experiencia-y-precio-unitario-con-datos-abiertos.md) | Experiencia del contratista y precio unitario con datos abiertos | Aceptada | 2026-12-12 |
+| [0016](0016-procesos-contra-contratos-y-universo-art66.md) | El art. 66 se busca fuera del SNGRD (gobernaciones y alcaldías del ámbito), el régimen especial propio se separa y la publicidad se mide con procesos contra contratos (A23, A29) | Aceptada (calibración preliminar) | 2026-12-12 |
 | [0017](0017-pnpm.md) | pnpm como gestor de paquetes, con web/ y video/ como proyectos independientes | Aceptada | 2026-12-12 |
 | [0018](0018-fngrd-sismo-se-audita-por-transferencias.md) | La plata del FNGRD para el sismo se audita por transferencias, no por contratos | Aceptada | 2026-12-12 |
 | [0019](0019-indexacion-publica.md) | Vistas públicas indexables con origen explícito, canónicas y exclusión de rutas de operación | Aceptada | 2026-12-12 |

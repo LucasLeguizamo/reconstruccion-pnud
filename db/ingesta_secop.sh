@@ -4,8 +4,13 @@
 #   2. los del Sistema Nacional de Gestion del Riesgo que contratan por otro regimen (NORMATIVA §7, Ley 1523 art. 66):
 #      entidades con NIT en hist_sngrd_nits (FNGRD, UNGRD, Fiduprevisora como vocera del FNGRD) o con «gestion del
 #      riesgo» en el nombre (fondos, unidades y secretarias territoriales), firmados desde hist_linea_base_desde o sin fecha.
-#      La vista v_contratos_std les pone el regimen (PARAMETROS §20).
-# Idempotente: ReplacingMergeTree por id_contrato, reingestar no duplica (un contrato que cae en 1 y 2 queda una vez).
+#      La vista v_contratos_std les pone el regimen (PARAMETROS §20). Tambien el fondo del sismo por nombre
+#      (hist_fondo_sismo_patron: Patrimonio Autonomo Fondo Milagro, DL 1379, cuyo NIT es el de Fiducoldex; ADR 0018);
+#   3. los de regimen especial (modalidad «Contratacion regimen especial», con o sin ofertas) de cualquier entidad, firmados
+#      desde hist_crisis_desde, cuyo objeto menciona el sismo (hist_crisis_patron): gobernaciones, alcaldias y empresas de
+#      desarrollo del ambito que contratan por el art. 66 sin llamarse «gestion del riesgo» (HISTORICO §12, ADR 0016).
+#      Es un superconjunto: la vista decide si es art. 66 (ESPECIAL_DESASTRE) o el regimen propio de la entidad.
+# Idempotente: ReplacingMergeTree por id_contrato, reingestar no duplica (un contrato que cae en 1, 2 y 3 queda una vez).
 # Uso: db/ingesta_secop.sh [base]   (por defecto pnud)
 # Columnas extra (modalidad, inicio, dias adicionados, orden, sector, recursos...) para el historico: docs/HISTORICO.md §1.
 # ponytail: relee todo el indice (~9.300 filas, segundos). Incremental por fecha con solape (SPEC 1.2) cuando pase de ~100.000.
@@ -48,11 +53,21 @@ ingesta() {
 }
 ingesta "justificacion_modalidad_de='Urgencia manifiesta'"
 DESDE=$(prm hist_linea_base_desde)
+CRISIS=$(prm hist_crisis_desde)
 NITS=$(prm hist_sngrd_nits | grep -oE '[0-9]+' | paste -sd, - | sed "s/,/','/g")
-[[ -n "$DESDE" && -n "$NITS" ]] || { echo "faltan hist_linea_base_desde / hist_sngrd_nits: aplicar db/schema.sql" >&2; exit 1; }
+EJEC=""; IFS='|' read -ra ALT <<< "$(prm hist_fondo_sismo_patron)"
+for a in "${ALT[@]}"; do EJEC="${EJEC:+$EJEC OR }upper(nombre_entidad) like '%$(tr '[:lower:]' '[:upper:]' <<< "$a")%'"; done
+[[ -n "$DESDE" && -n "$CRISIS" && -n "$NITS" && -n "$EJEC" ]] || { echo "faltan hist_linea_base_desde / hist_crisis_desde / hist_sngrd_nits / hist_fondo_sismo_patron: aplicar db/schema.sql" >&2; exit 1; }
 # ponytail: el filtro por nombre en SoQL es un superconjunto; la regla exacta es hist_sngrd_entidad_patron en la vista.
 ingesta "justificacion_modalidad_de != 'Urgencia manifiesta'
   AND (nit_entidad in ('$NITS') OR upper(nombre_entidad) like '%GESTION DEL RIESGO%' OR upper(nombre_entidad) like '%GESTIÓN DEL RIESGO%'
-       OR upper(nombre_entidad) like '%GESTIÓN DE RIESGOS%' OR upper(nombre_entidad) like '%GESTION DE RIESGOS%')
+       OR upper(nombre_entidad) like '%GESTIÓN DE RIESGOS%' OR upper(nombre_entidad) like '%GESTION DE RIESGOS%' OR $EJEC)
   AND (fecha_de_firma >= '$DESDE' OR (fecha_de_firma IS NULL AND (fecha_de_inicio_del_contrato >= '$DESDE' OR fecha_de_inicio_del_contrato IS NULL)))"
+# 3. Regimen especial que menciona el sismo. SoQL no tiene regex: LIKE por cada raiz de hist_crisis_patron (superconjunto;
+# la vista aplica el patron exacto).
+ingesta "justificacion_modalidad_de != 'Urgencia manifiesta' AND modalidad_de_contratacion like 'Contratación régimen especial%'
+  AND fecha_de_firma >= '$CRISIS'
+  AND (upper(objeto_del_contrato) like '%SISMO%' OR upper(objeto_del_contrato) like '%TERREMOTO%' OR upper(objeto_del_contrato) like '%SÍSMIC%'
+       OR upper(objeto_del_contrato) like '%SISMIC%' OR upper(objeto_del_contrato) like '%TELÚRIC%' OR upper(objeto_del_contrato) like '%TELURIC%'
+       OR upper(objeto_del_contrato) like '%10 DE AGOSTO DE 2026%')"
 echo "OK: $(ch --data-binary 'SELECT count() FROM contratos_observados FINAL') contratos en $DB.contratos_observados"

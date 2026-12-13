@@ -959,7 +959,7 @@ FROM values('clave String, valor_num Decimal(18, 6), valor_txt String, unidad St
     ('hist_crisis_desde', 0, '2026-08-10', 'fecha', '§20'),
     ('hist_crisis_ambito', 0, 'sismo-2026-08-10', '', '§20'),
     ('hist_crisis_patron', 0, '(?i)sismo|terremoto|tel[uú]ric|s[ií]smic|10 de agosto de 2026', 'regex', '§20'),
-    ('hist_otra_emergencia_patron', 0, '(?i)lluvi|invern|inundaci|torrencial|desliza|remoci[oó]n en masa|hidrometeorol|creciente|incendio forestal', 'regex', '§20'),
+    ('hist_otra_emergencia_patron', 0, '(?i)lluvi|invern|inundaci|torrencial|desliza|remoci[oó]n en masa|hidrometeorol|creciente|incendio forestal|frente fr[ií]o|climatol[oó]gic', 'regex', '§20'),
     ('hist_valor_absurdo_cop', 500000000000, '', 'COP', '§20'),
     ('hist_ref_min_obs', 5, '', 'obs', '§20'),
     ('hist_ref_min_proveedores', 3, '', 'obs', '§20'),
@@ -968,8 +968,27 @@ FROM values('clave String, valor_num Decimal(18, 6), valor_txt String, unidad St
     ('hist_dl1420_desde', 0, '2026-09-17', 'fecha', '§20'),
     ('hist_sngrd_nits', 0, '^(900978341|860525148|900478966)$', 'regex', '§20'),
     ('hist_sngrd_entidad_patron', 0, 'gestion del riesgo|gestion de riesgos', 'regex', '§20'),
-    ('hist_regimen_especial_modalidad', 0, '(?i)r[eé]gimen especial', 'regex', '§20'))
+    ('hist_regimen_especial_modalidad', 0, '(?i)r[eé]gimen especial', 'regex', '§20'),
+    ('hist_fondo_sismo_patron', 0, 'fondo milagro', 'regex', '§20'),
+    ('hist_entidad_territorial_patron', 0, '^(alcaldia|municipio|gobernacion|departamento|distrito) |distrito especial', 'regex', '§20'),
+    ('hist_regimen_esal_justificacion', 0, '(?i)decreto 092', 'regex', '§20'),
+    ('hist_proceso_unidad_ajena', 0, '(?i)^(fomag|ppl|contrataci[oó]n foneca|contrataci[oó]n derivada oxi|gerencia de adquisiciones y contratos|fiduciaria la previsora s\\.a\\.)$', 'regex', '§20'),
+    ('hist_proceso_transferencia_patron', 0, '(?i)transferencia de recursos|transferir (a t[ií]tulo gratuito|recursos|los recursos)|fngrd transferir|traslado de recursos', 'regex', '§20'),
+    ('hist_proceso_convenio_patron', 0, '(?i)aunar esfuerzos|convenio interadministrativo', 'regex', '§20'),
+    ('hist_proceso_no_contractual', 0, '(?i)solicitud de informaci|subasta de prueba', 'regex', '§20'),
+    ('hist_proceso_estado_excluido', 0, '(?i)^(cancelado|borrador)$', 'regex', '§20'),
+    ('hist_procesos_croma_presupuesto', 300, '', 'creditos', '§20'))
 WHERE clave NOT IN (SELECT clave FROM parametros WHERE emergencia_id = '*' AND version = 1);
+
+-- Migracion (ADR 0016): hist_otra_emergencia_patron suma «frente frio» y «climatologico» (Decreto 464 de 2026: el FNGRD
+-- transfiere para el Frente Frio, no para el sismo; HISTORICO §12). Una base sembrada antes tiene la version 1 sin esas
+-- raices: se agrega la version 2 global. Idempotente: no inserta si ya hay una version con ese valor.
+INSERT INTO parametros (emergencia_id, clave, valor_num, valor_txt, unidad, version, vigente_desde, usuario, motivo, fuente)
+SELECT '*', clave, 0, t, 'regex', 2, now64(3), 'sistema', motivo, 'PARAMETROS.md §20'
+FROM values('clave String, t String, motivo String',
+    ('hist_otra_emergencia_patron', '(?i)lluvi|invern|inundaci|torrencial|desliza|remoci[oó]n en masa|hidrometeorol|creciente|incendio forestal|frente fr[ií]o|climatol[oó]gic',
+     'ADR 0016: el Frente Frio (Decreto 464 de 2026) es otra emergencia'))
+WHERE (clave, t) NOT IN (SELECT clave, valor_txt FROM parametros WHERE emergencia_id = '*');
 
 -- -----------------------------------------------------------------------------
 -- v_contratos_std: contratos_observados estandarizado, sin tocar la tabla (reglas en docs/HISTORICO.md §2).
@@ -985,10 +1004,16 @@ WHERE clave NOT IN (SELECT clave FROM parametros WHERE emergencia_id = '*' AND v
 --   crisis_estado     CONFIRMADO (objeto del sismo desde hist_crisis_desde) / CANDIDATO (desde esa fecha, departamento
 --                     del ambito, objeto sin otra emergencia) / DESCARTADO (desde esa fecha pero otra emergencia o fuera
 --                     del ambito, o regimen ORDINARIO sin mencion) / PRE_CRISIS / SIN_FECHA. crisis_motivo lo explica.
---   regimen           ESPECIAL_DESASTRE (Ley 1523 art. 66: entidad del SNGRD -hist_sngrd_nits o hist_sngrd_entidad_patron-
---                     con modalidad hist_regimen_especial_modalidad) / URGENCIA_MANIFIESTA_DL1420 (urgencia desde
---                     hist_dl1420_desde en un departamento del ambito) / URGENCIA_MANIFIESTA_ORDINARIA / ORDINARIO.
---                     regimen_motivo lo explica (NORMATIVA §7.2).
+--   regimen           ESPECIAL_DESASTRE (Ley 1523 art. 66: modalidad hist_regimen_especial_modalidad, no es un convenio
+--                     con ESAL -hist_regimen_esal_justificacion- y la entidad es del SNGRD -hist_sngrd_nits o
+--                     hist_sngrd_entidad_patron- o una entidad
+--                     territorial -hist_entidad_territorial_patron- del ambito que contrata desde hist_crisis_desde con
+--                     un objeto del sismo) / URGENCIA_MANIFIESTA_DL1420 (urgencia desde hist_dl1420_desde en un
+--                     departamento del ambito) / URGENCIA_MANIFIESTA_ORDINARIA / ESPECIAL_PROPIO (regimen especial que
+--                     no es el art. 66: ESE, empresas de servicios publicos o de desarrollo, convenios con ESAL del
+--                     Decreto 092 de 2017, el fondo del sismo -hist_fondo_sismo_patron, Fondo Milagro, derecho privado del
+--                     DL 1379 de 2026, ADR 0018-; Ley 1150 arts. 13 y 14) / ORDINARIO. regimen_motivo lo explica (NORMATIVA §7.2,
+--                     ADR 0016).
 -- Sin JOIN: las tablas chicas (departamentos, ambito, UNSPSC, nombre y departamento por entidad) entran como Map
 -- escalar calculado una vez por consulta (clickhouse-best-practices query-join-consider-alternatives).
 -- -----------------------------------------------------------------------------
@@ -1009,6 +1034,9 @@ WITH
     (SELECT valor_txt FROM parametros_vigentes(emergencia_id = 'historico', a_fecha = now64(3)) WHERE clave = 'hist_sngrd_nits') AS p_sngrd_nits,
     (SELECT valor_txt FROM parametros_vigentes(emergencia_id = 'historico', a_fecha = now64(3)) WHERE clave = 'hist_sngrd_entidad_patron') AS p_sngrd_ent,
     (SELECT valor_txt FROM parametros_vigentes(emergencia_id = 'historico', a_fecha = now64(3)) WHERE clave = 'hist_regimen_especial_modalidad') AS p_especial,
+    (SELECT valor_txt FROM parametros_vigentes(emergencia_id = 'historico', a_fecha = now64(3)) WHERE clave = 'hist_fondo_sismo_patron') AS p_fondo_sismo,
+    (SELECT valor_txt FROM parametros_vigentes(emergencia_id = 'historico', a_fecha = now64(3)) WHERE clave = 'hist_entidad_territorial_patron') AS p_territorial,
+    (SELECT valor_txt FROM parametros_vigentes(emergencia_id = 'historico', a_fecha = now64(3)) WHERE clave = 'hist_regimen_esal_justificacion') AS p_esal,
     (SELECT CAST((groupArray(clave), groupArray(codigo)), 'Map(String, String)')
      FROM (SELECT codigo, arrayJoin(claves) AS clave FROM divipola_departamentos FINAL)) AS m_dep,
     (SELECT CAST((groupArray(codigo), groupArray(nombre)), 'Map(String, String)') FROM divipola_departamentos FINAL) AS m_dep_nombre,
@@ -1065,11 +1093,24 @@ SELECT
     has(a_ambito, departamento_std) AS en_ambito,
     CAST(justificacion = 'Urgencia manifiesta', 'UInt8') AS es_urgencia,
     match(toString(nit_entidad_std), p_sngrd_nits) OR match(toString(clave_txt(entidad)), p_sngrd_ent) AS entidad_sngrd,
-    multiIf(NOT es_urgencia AND entidad_sngrd AND match(toString(modalidad), p_especial), 'ESPECIAL_DESASTRE',
+    toUInt8(ifNull(match(toString(clave_txt(entidad)), p_fondo_sismo), 0)) AS entidad_fondo_sismo,
+    toUInt8(ifNull(match(toString(clave_txt(entidad)), p_territorial), 0)) AS entidad_territorial,
+    toUInt8(CAST(justificacion, 'String') != 'Urgencia manifiesta' AND ifNull(match(CAST(modalidad, 'String'), p_especial), 0)) AS es_regimen_especial,
+    toUInt8(ifNull(match(CAST(justificacion, 'String'), p_esal), 0)) AS es_convenio_esal,
+    toUInt8(entidad_territorial AND objeto_crisis AND en_ambito AND ifNull(toDate(fecha_ref) >= toDate(p_desde), 0)) AS territorial_sismo,
+    multiIf(es_regimen_especial AND NOT es_convenio_esal AND NOT entidad_fondo_sismo AND (entidad_sngrd OR territorial_sismo), 'ESPECIAL_DESASTRE',
             es_urgencia AND fecha_ref IS NOT NULL AND toDate(fecha_ref) >= toDate(p_dl1420) AND en_ambito, 'URGENCIA_MANIFIESTA_DL1420',
-            es_urgencia, 'URGENCIA_MANIFIESTA_ORDINARIA', 'ORDINARIO') AS regimen,
-    multiIf(regimen = 'ESPECIAL_DESASTRE',
+            es_urgencia, 'URGENCIA_MANIFIESTA_ORDINARIA',
+            es_regimen_especial, 'ESPECIAL_PROPIO', 'ORDINARIO') AS regimen,
+    multiIf(regimen = 'ESPECIAL_DESASTRE' AND entidad_sngrd,
                 concat('Ley 1523 art. 66, derecho privado + Ley 1150 art. 13: entidad del SNGRD (', entidad_std, ') con modalidad «', modalidad, '»'),
+            regimen = 'ESPECIAL_DESASTRE',
+                concat('Ley 1523 art. 66 (presunto), derecho privado + Ley 1150 art. 13: entidad territorial del ambito (', entidad_std,
+                       ') con modalidad «', modalidad, '» y objeto del sismo desde ', p_desde, '. El art. 66 solo cubre recursos de su fondo de gestion del riesgo (CCE C-1624 de 2026, regla A24)'),
+            regimen = 'ESPECIAL_PROPIO',
+                concat('regimen especial propio de la entidad, no el art. 66 de la Ley 1523 (Ley 1150 arts. 13 y 14',
+                       multiIf(entidad_fondo_sismo, '; fondo del sismo con derecho privado del Decreto Legislativo 1379 de 2026, hist_fondo_sismo_patron',
+                               es_convenio_esal, '; convenio con entidad sin animo de lucro, CP art. 355 y Decreto 092 de 2017', ''), '): modalidad «', modalidad, '»'),
             regimen = 'URGENCIA_MANIFIESTA_DL1420',
                 concat('urgencia manifiesta comprobada por el Decreto Legislativo 1420 (desde ', p_dl1420, ', hist_dl1420_desde): ', departamento_std_nombre, ' esta en el ambito ', p_ambito),
             regimen = 'URGENCIA_MANIFIESTA_ORDINARIA',
@@ -1083,14 +1124,14 @@ SELECT
             toDate(fecha_ref) < toDate(p_desde), 'PRE_CRISIS',
             objeto_crisis, 'CONFIRMADO',
             objeto_otra_emergencia, 'DESCARTADO',
-            en_ambito AND regimen != 'ORDINARIO', 'CANDIDATO', 'DESCARTADO') AS crisis_estado,
+            en_ambito AND regimen NOT IN ('ORDINARIO', 'ESPECIAL_PROPIO'), 'CANDIDATO', 'DESCARTADO') AS crisis_estado,
     crisis_estado IN ('CONFIRMADO', 'CANDIDATO') AS es_crisis,
     multiIf(fecha_ref IS NULL, 'sin fecha de firma ni de inicio: no se puede ubicar en el tiempo',
             toDate(fecha_ref) < toDate(p_desde), concat('firmado antes de ', p_desde, ' (hist_crisis_desde)'),
             objeto_crisis, concat('desde ', p_desde, ' y el objeto nombra el sismo (hist_crisis_patron)'),
             objeto_otra_emergencia, concat('desde ', p_desde, ' pero el objeto nombra otra emergencia (hist_otra_emergencia_patron)'),
-            en_ambito AND regimen != 'ORDINARIO', concat('desde ', p_desde, ', departamento ', departamento_std_nombre, ' del ambito ', p_ambito, ' (emergencia_ambito), objeto sin mencion del sismo'),
-            en_ambito, concat('desde ', p_desde, ', regimen ordinario y objeto sin mencion del sismo'),
+            en_ambito AND regimen NOT IN ('ORDINARIO', 'ESPECIAL_PROPIO'), concat('desde ', p_desde, ', departamento ', departamento_std_nombre, ' del ambito ', p_ambito, ' (emergencia_ambito), objeto sin mencion del sismo'),
+            en_ambito, concat('desde ', p_desde, ', regimen ', if(regimen = 'ORDINARIO', 'ordinario', 'especial propio de la entidad'), ' y objeto sin mencion del sismo'),
             concat('desde ', p_desde, ', departamento ', if(departamento_std = '', 'sin dato', departamento_std_nombre), ' fuera del ambito ', p_ambito, ' y sin mencion del sismo')) AS crisis_motivo,
     multiIf(es_crisis, 'CRISIS', crisis_estado = 'PRE_CRISIS', 'PRE_CRISIS', 'OTRO') AS periodo
 FROM contratos_observados FINAL;
@@ -1531,11 +1572,11 @@ FROM values('clave String, valor_num Decimal(18, 6), valor_txt String, unidad St
     ('aud_aplicacion_A22', 0, 'CONDICIONADA', '', '§21'),
     ('aud_severidad_A22', 0, 'BAJA', '', '§21'),
     ('aud_puntos_A22', 5, '', 'puntos', '§21'),
-    ('aud_nombre_A23', 0, 'Contrato no publicado', '', '§21'),
-    ('aud_base_legal_A23', 0, 'Decreto 1082, art. 2.2.1.1.1.7.1', '', '§21'),
+    ('aud_nombre_A23', 0, 'Proceso sin contrato publicado', '', '§21'),
+    ('aud_base_legal_A23', 0, 'Ley 1150 art. 13 inc. 2; Decreto 1082, art. 2.2.1.1.1.7.1 (publicidad)', '', '§21'),
     ('aud_tipo_A23', 0, 'PRINCIPIO', '', '§21'),
-    ('aud_aplicacion_A23', 0, 'PENDIENTE', '', '§21'),
-    ('aud_severidad_A23', 0, 'PENDIENTE', '', '§21'),
+    ('aud_aplicacion_A23', 0, 'CONDICIONADA', '', '§21'),
+    ('aud_severidad_A23', 0, 'MEDIA', '', '§21'),
     ('aud_puntos_A23', 0, '', 'puntos', '§21'),
     ('aud_nombre_A24', 0, 'Artículo 66 sin recursos del FNGRD', '', '§21'),
     ('aud_base_legal_A24', 0, 'Ley 1523 art. 66', '', '§21'),
@@ -1567,7 +1608,7 @@ FROM values('clave String, valor_num Decimal(18, 6), valor_txt String, unidad St
     ('aud_aplicacion_A28', 0, 'CONDICIONADA', '', '§21'),
     ('aud_severidad_A28', 0, 'BAJA', '', '§21'),
     ('aud_puntos_A28', 5, '', 'puntos', '§21'),
-    ('aud_nombre_A29', 0, 'Entidad sin contratos del sismo publicados', '', '§21'),
+    ('aud_nombre_A29', 0, 'Entidad con procesos sin contrato publicado', '', '§21'),
     ('aud_base_legal_A29', 0, 'Ley 1150 art. 13 inc. 2, mod. Ley 2195 art. 53 (publicidad)', '', '§21'),
     ('aud_tipo_A29', 0, 'PRINCIPIO', '', '§21'),
     ('aud_aplicacion_A29', 0, 'APLICA', '', '§21'),
@@ -1742,11 +1783,11 @@ FROM values('clave String, valor_num Decimal(18, 6), valor_txt String, unidad St
     ('aud_aplicacion_A22', 0, 'CONDICIONADA', '', '§21'),
     ('aud_severidad_A22', 0, 'BAJA', '', '§21'),
     ('aud_puntos_A22', 5, '', 'puntos', '§21'),
-    ('aud_nombre_A23', 0, 'Contrato no publicado', '', '§21'),
-    ('aud_base_legal_A23', 0, 'Decreto 1082, art. 2.2.1.1.1.7.1', '', '§21'),
+    ('aud_nombre_A23', 0, 'Proceso sin contrato publicado', '', '§21'),
+    ('aud_base_legal_A23', 0, 'Ley 1150 art. 13 inc. 2; Decreto 1082, art. 2.2.1.1.1.7.1 (publicidad)', '', '§21'),
     ('aud_tipo_A23', 0, 'PRINCIPIO', '', '§21'),
-    ('aud_aplicacion_A23', 0, 'PENDIENTE', '', '§21'),
-    ('aud_severidad_A23', 0, 'PENDIENTE', '', '§21'),
+    ('aud_aplicacion_A23', 0, 'CONDICIONADA', '', '§21'),
+    ('aud_severidad_A23', 0, 'MEDIA', '', '§21'),
     ('aud_puntos_A23', 0, '', 'puntos', '§21'),
     ('aud_nombre_A24', 0, 'Artículo 66 sin recursos del FNGRD', '', '§21'),
     ('aud_base_legal_A24', 0, 'Ley 1523 art. 66', '', '§21'),
@@ -1778,7 +1819,7 @@ FROM values('clave String, valor_num Decimal(18, 6), valor_txt String, unidad St
     ('aud_aplicacion_A28', 0, 'CONDICIONADA', '', '§21'),
     ('aud_severidad_A28', 0, 'BAJA', '', '§21'),
     ('aud_puntos_A28', 5, '', 'puntos', '§21'),
-    ('aud_nombre_A29', 0, 'Entidad sin contratos del sismo publicados', '', '§21'),
+    ('aud_nombre_A29', 0, 'Entidad con procesos sin contrato publicado', '', '§21'),
     ('aud_base_legal_A29', 0, 'Ley 1150 art. 13 inc. 2, mod. Ley 2195 art. 53 (publicidad)', '', '§21'),
     ('aud_tipo_A29', 0, 'PRINCIPIO', '', '§21'),
     ('aud_aplicacion_A29', 0, 'APLICA', '', '§21'),
@@ -2167,3 +2208,140 @@ FROM values('clave String, valor_num Decimal(18, 6), valor_txt String, unidad St
     ('amp_iva_max', 0.19, '', 'ratio', '§20'))
 WHERE clave NOT IN (SELECT clave FROM parametros WHERE emergencia_id = '*' AND version = 1);
 
+-- =============================================================================
+-- Procesos de SECOP II del SNGRD y publicidad (ADR 0016, HISTORICO §12, PARAMETROS §20 y §21 ampliacion). Solo agrega al final.
+-- =============================================================================
+
+-- -----------------------------------------------------------------------------
+-- procesos_observados  (OBSERVACION EXTERNA, como contratos_observados; ADR 0016, HISTORICO §12)
+-- Procesos de contratacion de SECOP II (datos abiertos p6dx-8zbt) de las entidades del SNGRD (hist_sngrd_nits,
+-- hist_sngrd_entidad_patron) y del fondo del sismo (hist_fondo_sismo_patron: Fondo Milagro, DL 1379), publicados desde
+-- hist_linea_base_desde. Un proceso es la convocatoria o la solicitud; el contrato que sale de el vive en
+-- contratos_observados y se cruza por id_portafolio = contratos_observados.proceso_de_compra (CO1.BDOS...).
+-- Fuera del libro: no mueve cupo. ReplacingMergeTree(ingestado_ts): reingestar no duplica, gana la ultima lectura
+-- (insert-mutation-avoid-update). ORDER BY id_proceso: es la clave natural y la de dedup (schema-pk-filter-on-orderby).
+-- Ley 1581: el adjudicatario persona natural (documento que no es un NIT de 9 digitos que empieza por 8 o 9) se guarda
+-- como hash PN-...; nombre_del_procedimiento y nombre_del_adjudicador (suelen ser nombres de personas) no se ingestan.
+-- -----------------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS procesos_observados
+(
+    id_proceso               String,                    -- CO1.REQ... (id_del_proceso)
+    id_portafolio            String DEFAULT '',         -- CO1.BDOS...: igual a contratos_observados.proceso_de_compra
+    referencia               String DEFAULT '',
+    nit_entidad              String,
+    entidad                  String,
+    departamento_entidad     LowCardinality(String) DEFAULT '',
+    ciudad_entidad           LowCardinality(String) DEFAULT '',
+    orden_entidad            LowCardinality(String) DEFAULT '',
+    unidad_contratacion      LowCardinality(String) DEFAULT '',  -- nombre_de_la_unidad_de: en Fiduprevisora separa los patrimonios que administra
+    descripcion              String DEFAULT '',
+    fase                     LowCardinality(String) DEFAULT '',
+    fecha_publicacion        Nullable(DateTime64(3, 'UTC')),
+    fecha_ultima_publicacion Nullable(DateTime64(3, 'UTC')),
+    id_contrato              String DEFAULT '',         -- 'No definido' casi siempre: el cruce va por id_portafolio
+    precio_base              Int64 DEFAULT 0,
+    modalidad                LowCardinality(String) DEFAULT '',
+    justificacion            LowCardinality(String) DEFAULT '',
+    duracion                 String DEFAULT '',
+    unidad_duracion          LowCardinality(String) DEFAULT '',
+    proveedores_invitados    UInt32 DEFAULT 0,
+    respuestas               UInt32 DEFAULT 0,
+    estado_procedimiento     LowCardinality(String) DEFAULT '',
+    estado_apertura          LowCardinality(String) DEFAULT '',
+    estado_resumen           LowCardinality(String) DEFAULT '',
+    adjudicado               UInt8 DEFAULT 0,
+    id_adjudicacion          String DEFAULT '',
+    persona_natural          UInt8 DEFAULT 0,
+    proveedor_id             String DEFAULT '',         -- NIT, PN-hash si es persona natural, '' si no hay adjudicatario
+    proveedor                String DEFAULT '',
+    valor_adjudicado         Int64 DEFAULT 0,
+    unspsc                   String DEFAULT '',         -- 8 digitos, sin el prefijo V1.
+    tipo_de_contrato         LowCardinality(String) DEFAULT '',
+    url                      String DEFAULT '',
+    fuente                   LowCardinality(String) DEFAULT 'SECOP_II_PROCESOS_DATOS_ABIERTOS',
+    ingestado_ts             DateTime64(3, 'UTC') DEFAULT now64(3)
+)
+ENGINE = ReplacingMergeTree(ingestado_ts)
+ORDER BY id_proceso;
+
+-- Parametros de la ampliacion de §21 (A23 por proceso, A29 procesos contra contratos). Mismo patron que la semilla de §21.
+INSERT INTO parametros (emergencia_id, clave, valor_num, valor_txt, unidad, version, vigente_desde, usuario, motivo, fuente)
+SELECT '*', clave, valor_num, valor_txt, unidad, 1, toDateTime64('1970-01-01 00:00:01', 3, 'UTC'), 'sistema',
+       'Valor por defecto de docs/PARAMETROS.md', concat('PARAMETROS.md ', seccion)
+FROM values('clave String, valor_num Decimal(18, 6), valor_txt String, unidad String, seccion String',
+    ('aud_proceso_sin_contrato_dias', 30, '', 'dias', '§21'),
+    ('aud_publicidad_max_sin_contrato', 0.50, '', 'ratio', '§21'))
+WHERE clave NOT IN (SELECT clave FROM parametros WHERE emergencia_id = '*' AND version = 1);
+
+-- -----------------------------------------------------------------------------
+-- v_procesos_std: procesos_observados clasificado y cruzado con sus contratos (HISTORICO §12, PARAMETROS §20).
+--   ambito_proceso  SNGRD (hist_sngrd_nits o hist_sngrd_entidad_patron) / FONDO_SISMO (hist_fondo_sismo_patron) /
+--                   AJENO (unidad de contratacion de la fiduciaria que administra otro patrimonio o su propio
+--                   funcionamiento: hist_proceso_unidad_ajena, p. ej. FOMAG) / OTRO.
+--   clase_gasto     NO_CONTRACTUAL (modalidad hist_proceso_no_contractual: solicitud de informacion) / TRANSFERENCIA
+--                   (hist_proceso_transferencia_patron: giro de recursos o de bienes a otra entidad publica, no es una
+--                   compra) / CONVENIO (hist_proceso_convenio_patron) / COMPRA. clase_motivo dice que patron coincidio.
+--   relacion_sismo  PRE_CRISIS / SISMO (descripcion con hist_crisis_patron) / FONDO_SISMO (fondo creado para el
+--                   sismo, aunque la descripcion no lo nombre) / OTRA_EMERGENCIA (hist_otra_emergencia_patron) / SIN_MENCION.
+--   regimen         ESPECIAL_DESASTRE (regimen especial del SNGRD, no convenio con ESAL) / ESPECIAL_PROPIO (incluye el fondo del sismo) /
+--                   URGENCIA_MANIFIESTA / ORDINARIO: como v_contratos_std, sin partir la urgencia por el DL 1420 (el
+--                   proceso no trae el departamento de ejecucion).
+--   contratos       contratos de contratos_observados con proceso_de_compra = id_portafolio (cruce exacto, sin creditos;
+--                   sin cruce, 0: LEFT JOIN con join_use_nulls = 0 por defecto).
+--   sin_contrato    proceso que deberia tener contrato (no excluido por estado -hist_proceso_estado_excluido-, no
+--                   NO_CONTRACTUAL ni TRANSFERENCIA) y no lo tiene en SECOP II. dias_publicado lo fecha contra hoy.
+-- Sin parametros de entrada. El cruce con contratos agrega antes de unir (query-join-filter-before).
+-- -----------------------------------------------------------------------------
+CREATE OR REPLACE VIEW v_procesos_std AS
+WITH
+    (x -> trimBoth(replaceRegexpAll(lower(replaceRegexpAll(normalizeUTF8NFD(x), '\\p{Mn}', '')), '[^a-z]+', ' '))) AS clave_txt,
+    (SELECT valor_txt FROM parametros_vigentes(emergencia_id = 'historico', a_fecha = now64(3)) WHERE clave = 'hist_crisis_desde') AS p_desde,
+    (SELECT valor_txt FROM parametros_vigentes(emergencia_id = 'historico', a_fecha = now64(3)) WHERE clave = 'hist_crisis_patron') AS p_patron,
+    (SELECT valor_txt FROM parametros_vigentes(emergencia_id = 'historico', a_fecha = now64(3)) WHERE clave = 'hist_otra_emergencia_patron') AS p_otra,
+    (SELECT valor_txt FROM parametros_vigentes(emergencia_id = 'historico', a_fecha = now64(3)) WHERE clave = 'hist_sngrd_nits') AS p_sngrd_nits,
+    (SELECT valor_txt FROM parametros_vigentes(emergencia_id = 'historico', a_fecha = now64(3)) WHERE clave = 'hist_sngrd_entidad_patron') AS p_sngrd_ent,
+    (SELECT valor_txt FROM parametros_vigentes(emergencia_id = 'historico', a_fecha = now64(3)) WHERE clave = 'hist_regimen_especial_modalidad') AS p_especial,
+    (SELECT valor_txt FROM parametros_vigentes(emergencia_id = 'historico', a_fecha = now64(3)) WHERE clave = 'hist_fondo_sismo_patron') AS p_fondo_sismo,
+    (SELECT valor_txt FROM parametros_vigentes(emergencia_id = 'historico', a_fecha = now64(3)) WHERE clave = 'hist_regimen_esal_justificacion') AS p_esal,
+    (SELECT valor_txt FROM parametros_vigentes(emergencia_id = 'historico', a_fecha = now64(3)) WHERE clave = 'hist_proceso_unidad_ajena') AS p_ajena,
+    (SELECT valor_txt FROM parametros_vigentes(emergencia_id = 'historico', a_fecha = now64(3)) WHERE clave = 'hist_proceso_transferencia_patron') AS p_transf,
+    (SELECT valor_txt FROM parametros_vigentes(emergencia_id = 'historico', a_fecha = now64(3)) WHERE clave = 'hist_proceso_convenio_patron') AS p_convenio,
+    (SELECT valor_txt FROM parametros_vigentes(emergencia_id = 'historico', a_fecha = now64(3)) WHERE clave = 'hist_proceso_no_contractual') AS p_no_contractual,
+    (SELECT valor_txt FROM parametros_vigentes(emergencia_id = 'historico', a_fecha = now64(3)) WHERE clave = 'hist_proceso_estado_excluido') AS p_estado_excl
+SELECT
+    p.id_proceso AS id_proceso, p.id_portafolio AS id_portafolio, p.referencia AS referencia, p.nit_entidad AS nit_entidad,
+    p.entidad AS entidad, p.departamento_entidad AS departamento_entidad, p.orden_entidad AS orden_entidad,
+    p.unidad_contratacion AS unidad_contratacion, p.descripcion AS descripcion, p.fecha_publicacion AS fecha_publicacion,
+    p.precio_base AS precio_base, p.modalidad AS modalidad, p.justificacion AS justificacion, p.tipo_de_contrato AS tipo_de_contrato,
+    p.unspsc AS unspsc, p.estado_procedimiento AS estado_procedimiento, p.fase AS fase, p.adjudicado AS adjudicado,
+    p.proveedor_id AS proveedor_id, p.proveedor AS proveedor, p.persona_natural AS persona_natural,
+    p.valor_adjudicado AS valor_adjudicado, p.url AS url,
+    match(CAST(p.unidad_contratacion, 'String'), p_ajena) AS unidad_ajena,
+    match(p.nit_entidad, p_sngrd_nits) OR match(clave_txt(p.entidad), p_sngrd_ent) AS entidad_sngrd,
+    match(clave_txt(p.entidad), p_fondo_sismo) AS entidad_fondo_sismo,
+    multiIf(unidad_ajena, 'AJENO', entidad_fondo_sismo, 'FONDO_SISMO', entidad_sngrd, 'SNGRD', 'OTRO') AS ambito_proceso,
+    multiIf(match(CAST(p.modalidad, 'String'), p_no_contractual), 'NO_CONTRACTUAL', match(p.descripcion, p_transf), 'TRANSFERENCIA',
+            match(p.descripcion, p_convenio), 'CONVENIO', 'COMPRA') AS clase_gasto,
+    multiIf(clase_gasto = 'NO_CONTRACTUAL', concat('modalidad «', p.modalidad, '» (hist_proceso_no_contractual): no termina en contrato'),
+            clase_gasto = 'TRANSFERENCIA', concat('la descripcion coincide con hist_proceso_transferencia_patron («',
+                                                  extract(p.descripcion, p_transf), '»): giro de recursos o bienes a otra entidad, no es una compra'),
+            clase_gasto = 'CONVENIO', concat('la descripcion coincide con hist_proceso_convenio_patron («', extract(p.descripcion, p_convenio), '»)'),
+            'compra de bienes, obras o servicios: no coincide con transferencia ni convenio') AS clase_motivo,
+    ifNull(toDate(p.fecha_publicacion) >= toDate(p_desde), 0) AS es_crisis,
+    if(es_crisis, 'CRISIS', 'PRE_CRISIS') AS periodo,
+    multiIf(NOT es_crisis, 'PRE_CRISIS', match(p.descripcion, p_patron), 'SISMO', entidad_fondo_sismo, 'FONDO_SISMO',
+            match(p.descripcion, p_otra), 'OTRA_EMERGENCIA', 'SIN_MENCION') AS relacion_sismo,
+    multiIf(match(CAST(p.modalidad, 'String'), p_especial) AND NOT match(CAST(p.justificacion, 'String'), p_esal) AND entidad_sngrd AND NOT unidad_ajena, 'ESPECIAL_DESASTRE',
+            positionCaseInsensitiveUTF8(CAST(p.justificacion, 'String'), 'urgencia manifiesta') > 0, 'URGENCIA_MANIFIESTA',
+            match(CAST(p.modalidad, 'String'), p_especial), 'ESPECIAL_PROPIO', 'ORDINARIO') AS regimen,
+    k.contratos AS contratos, k.valor_contratos AS valor_contratos, k.ids AS ids_contratos,
+    match(CAST(p.estado_procedimiento, 'String'), p_estado_excl) AS estado_excluido,
+    NOT estado_excluido AND clase_gasto IN ('COMPRA', 'CONVENIO') AS espera_contrato,
+    espera_contrato AND contratos = 0 AS sin_contrato,
+    dateDiff('day', p.fecha_publicacion, now64(3)) AS dias_publicado
+FROM procesos_observados AS p FINAL
+LEFT JOIN
+(
+    SELECT proceso_de_compra, toUInt32(count()) AS contratos, sum(valor) AS valor_contratos, groupArray(id_contrato) AS ids
+    FROM contratos_observados FINAL WHERE proceso_de_compra != '' GROUP BY proceso_de_compra
+) AS k ON k.proceso_de_compra = p.id_portafolio;
