@@ -129,6 +129,10 @@ const techo = Object.fromEntries(cat.map((r) => [r.codigo, Number(r.techo)]));
 // separación de funciones (R1 de la compuerta) y no se queda en el control de rol.
 await ins("roles_asignados", [{ usuario_id: "pagador1", nombre: "Elena Pagadora", emergencia_id: id, rol: "RECEPTOR", accion: "OTORGA",
   vigente_desde: ts(Date.now() - 60_000), otorgado_por: "sistema", motivo: "Escena de demo: rol doble para mostrar la separación de funciones", pin_hash: "" }]);
+// coord1 también es REVISOR_COMPRAS solo en esta escena: propone la resolución del pago retenido (ADR 0007) sin ser
+// quien cargó la factura (compras1); la segunda firma la da aprob1.
+await ins("roles_asignados", [{ usuario_id: "coord1", nombre: "Ana Coordinadora", emergencia_id: id, rol: "REVISOR_COMPRAS", accion: "OTORGA",
+  vigente_desde: ts(Date.now() - 60_000), otorgado_por: "sistema", motivo: "Escena de demo: propone la resolución de un pago retenido", pin_hash: "" }]);
 const PROVEEDOR = "900100001", A0 = `${id}:ALB:0`, A1 = `${id}:ALB:1`;
 const cicloOk = async (p: Record<string, unknown>) => {
   const r = await registrar({ emergencia_id: id, motivo: "escena de demo", ...p } as unknown as Parameters<typeof registrar>[0], c);
