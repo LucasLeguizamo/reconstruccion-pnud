@@ -6,6 +6,8 @@
 //   node scripts/auditoria.ts proveedores --presupuesto 250 [--top 20] [--procuraduria 5]
 //   node scripts/auditoria.ts nuevos --presupuesto 22 [--procuraduria 0]      (db/ciclo.sh, ADR 0022)
 //   node scripts/auditoria.ts reputacion --presupuesto 5000                   (db/reputacion.sh, ADR 0023)
+//   node scripts/auditoria.ts reputacion --presupuesto 15000 --motivo reputacion-pn-2026-12 --pn [--antecedentes procuraduria]
+//     [--supersociedades] [--estimar]   (ADR 0034: corrida nombrada con presupuesto propio, persona natural de A32, Supersociedades)
 // Lee ../.env o $ENV_FILE; PNUD_DB elige la base (por defecto pnud).
 import { resolve } from "node:path";
 
@@ -17,8 +19,12 @@ const { auditarConCroma } = await import("../lib/auditoria/croma.ts");
 const args = process.argv.slice(2);
 const cmd = args[0];
 const opt = (k: string) => { const i = args.indexOf(`--${k}`); return i >= 0 ? Number(args[i + 1]) : undefined; };
+const optTxt = (k: string) => { const i = args.indexOf(`--${k}`); return i >= 0 ? String(args[i + 1] ?? "") : undefined; };
+const flag = (k: string) => args.includes(`--${k}`);
 const presupuesto = opt("presupuesto") ?? 0;
 if (cmd !== "modificaciones" && cmd !== "proveedores" && cmd !== "nuevos" && cmd !== "reputacion" || !(presupuesto > 0)) {
   console.error("uso: node scripts/auditoria.ts modificaciones|proveedores|nuevos|reputacion --presupuesto N [...]"); process.exit(2);
 }
-await auditarConCroma(cmd, { presupuesto, top: opt("top"), procuraduria: opt("procuraduria"), porContrato: opt("por-contrato") });
+await auditarConCroma(cmd, { presupuesto, top: opt("top"), procuraduria: opt("procuraduria"), porContrato: opt("por-contrato"),
+  motivo: optTxt("motivo"), pn: flag("pn"), antecedentes: optTxt("antecedentes") === "procuraduria" ? "procuraduria" : "completo",
+  supersociedades: flag("supersociedades"), estimar: flag("estimar") });

@@ -18,6 +18,8 @@ export const CONTRALORIA = "contraloria/fiscal-records";
 export const PROCURADURIA = "procuraduria/disciplinary-records";
 export const INSOLVENCIA = "supersociedades/insolvency-processes-search";
 export const PROPIEDAD = "supersociedades/filing-ownership";
+export const ESTADOS = "supersociedades/filing-statements"; // último estado financiero reportado (dataset, 1 cr.)
+export const EMPRESA = "supersociedades/company"; // ficha de la sociedad (dataset, 1 cr.)
 
 export type RuesContacto = Rues & {
   entity?: (NonNullable<Rues["entity"]> & {
@@ -43,8 +45,10 @@ const soloDigitos = (s: unknown) => String(s ?? "").replace(/\D/g, "");
 const esCedula = (tipo: unknown) => /^(cc|c\.c\.|cedula|cédula)/i.test(String(tipo ?? "").trim());
 // RUES a veces trae el representante sin tipo de documento: cuenta como cédula si no tiene forma de NIT (9 dígitos que empiezan por 8 o 9).
 const cedulaSinTipo = (tipo: unknown, doc: unknown) => String(tipo ?? "").trim() === "" && !/^[89]\d{8}$/.test(soloDigitos(doc));
+// NIT como lo acepta Croma: sin puntos, guion ni espacios (SECOP publica a veces «800215370-6» o «800.215.370»).
+export const nitConsulta = (nit: string) => nit.replace(/[.\- ]/g, "");
 // NIT de 10 dígitos que termina en el DV (así lo publica SECOP) → 9 dígitos, como lo piden RUES y Supersociedades.
-export const sinDv = (nit: string) => (/^[89]\d{9}$/.test(nit) ? nit.slice(0, 9) : nit);
+export const sinDv = (nit: string) => { const n = nitConsulta(nit); return /^[89]\d{9}$/.test(n) ? n.slice(0, 9) : n; };
 export const esAsociativa = (razon: string) => /^(UNION|UNIÓN|UT |U\.T|CONSORCIO)/i.test(razon.trim());
 
 // Cédula del representante legal principal: RUES (related_parties) primero, luego Supersociedades (officers) y por último
@@ -151,4 +155,30 @@ export function alcance(a: { sanNit: unknown; sanRep: unknown; fiscal: unknown; 
   const si = [a.sanNit && "sanciones SECOP del NIT", a.sanRep && "sanciones SECOP del representante", a.fiscal && "Contraloría", a.disc && "Procuraduría"].filter(Boolean);
   const no = [!a.sanNit && "sanciones SECOP del NIT", a.cedula && !a.sanRep && "sanciones SECOP del representante", a.cedula && !a.fiscal && "Contraloría", a.cedula && !a.disc && "Procuraduría"].filter(Boolean);
   return `consultado: ${si.join(", ") || "nada"}${no.length ? `; no consultado (presupuesto): ${no.join(", ")}` : ""}${a.cedula ? "" : "; sin cédula del representante legal en RUES ni Supersociedades: Contraloría y Procuraduría no aplican"}`;
+}
+
+// Antecedentes en firme de una persona natural contratista (A32, ADR 0034), consultados por su propio documento. Mismos
+// criterios que antecedentes(); el texto dice «el contratista» y nunca el documento ni el nombre (Ley 1581). Las sanciones
+// SECOP nombran a la entidad que sancionó y la resolución: son datos de la entidad, no de la persona.
+export function antecedentesContratista(a: { san: Sanciones | null; fiscal: Fiscal | null; disc: Disciplinario | null }): Antecedente[] {
+  const out: Antecedente[] = [];
+  const n = Number(a.san?.total ?? a.san?.results?.length ?? 0);
+  if (n > 0) out.push({ fuente: "SECOP", endpoint: SANCIONES, texto: `${miles(n)} multas o sanciones en SECOP a su documento, p. ej. ${sancionTxt(a.san!.results?.[0] ?? {})}` });
+  if (a.fiscal?.is_fiscal_responsible) {
+    const r = a.fiscal.records?.[0];
+    out.push({ fuente: "CONTRALORIA", endpoint: CONTRALORIA, texto: `figura como responsable fiscal en el SIBOR de la Contraloría (${miles(a.fiscal.records?.length ?? 1)} fallos${r?.ruling_number ? `, p. ej. fallo ${r.ruling_number}${r.ruling_date ? ` del ${r.ruling_date}` : ""}${r.amount ? ` por $${miles(Math.round(r.amount))}` : ""}` : ""})` });
+  }
+  if (a.disc?.has_records) {
+    const cats = uniq((a.disc.records ?? []).map((r) => String(r.category ?? "").trim())).slice(0, 3);
+    out.push({ fuente: "PROCURADURIA", endpoint: PROCURADURIA, texto: `registra antecedentes disciplinarios en el SIRI de la Procuraduría (${miles(a.disc.records?.length ?? 1)} registros${cats.length ? `: ${cats.join("; ")}` : ""})` });
+  }
+  return out;
+}
+
+// Texto de pn_antecedentes: lo encontrado y lo consultado, sin documento ni nombre.
+export function detalleContratista(ant: Antecedente[], a: { san: unknown; fiscal: unknown; disc: unknown }): string {
+  const si = [a.san && "sanciones SECOP", a.fiscal && "Contraloría", a.disc && "Procuraduría"].filter(Boolean);
+  const no = [!a.san && "sanciones SECOP", !a.fiscal && "Contraloría", !a.disc && "Procuraduría"].filter(Boolean);
+  const alc = `consultado por su documento: ${si.join(", ") || "nada"}${no.length ? `; no consultado: ${no.join(", ")}` : ""}`;
+  return ant.length ? `${ant.map((x) => x.texto).join("; ")} (${alc})` : `sin antecedentes en firme (${alc})`;
 }
