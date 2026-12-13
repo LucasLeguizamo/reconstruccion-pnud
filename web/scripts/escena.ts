@@ -46,7 +46,7 @@ const temprana = dia(declaratoria + 2 * DIA);
 const tardia = dia(declaratoria + (P.dias_inscripcion_temprana + 5) * DIA);
 const ins = (table: string, values: Record<string, unknown>[]) => c.insert({ table, values, format: "JSONEachRow", clickhouse_settings: { async_insert: 0 } });
 
-await ins("emergencias", [{ id, nombre: `Escena de demo ${id}`, declaratoria_ts: ts(declaratoria), version: 1 }]);
+await ins("emergencias", [{ id, nombre: `Escena de demo ${id}`, declaratoria_ts: ts(declaratoria), origen: "SIMULACION", version: 1 }]);
 await ins("rubros", RUBROS.map(([codigo, nombre, asignable, orden]) => ({ emergencia_id: id, codigo, nombre, asignable, orden, version: 1 })));
 const ACTORES = [ // 2.000 M = «Presupuesto inicial» de PARAMETROS §6 (demo)
   { id: "act-gob", nombre: "Gobernacion (sintetica)", tipo: "PUBLICO", compromiso_monto: 1_000_000_000, soporte_url: "cdp-001.pdf", soporte_tipo: "CDP" },

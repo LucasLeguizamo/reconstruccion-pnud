@@ -134,16 +134,17 @@ export async function leerHechos(
 export type Veredicto = { ok: true; pqr: Pqr; repetida?: boolean } | { ok: false; regla: string; motivo: string; pqr?: Pqr };
 
 // Prepara el BORRADOR. En cola por anomalía: dos clics simultáneos no crean dos PQR del mismo hecho.
-export const preparar = (a: { emergencia_id: string; origen: "ALERTA" | "RECHAZO"; origen_id: string; quien: string; base_url: string }) =>
+export const preparar = (a: { emergencia_id: string; origen: "ALERTA" | "RECHAZO"; origen_id: string; quien: string; base_url: string; prensa?: Hechos["prensa"] }) =>
   enCola(`pqr-origen:${a.emergencia_id}:${a.origen_id}`, () => prepararYa(a));
 
-async function prepararYa(a: { emergencia_id: string; origen: "ALERTA" | "RECHAZO"; origen_id: string; quien: string; base_url: string }): Promise<Veredicto> {
+async function prepararYa(a: { emergencia_id: string; origen: "ALERTA" | "RECHAZO"; origen_id: string; quien: string; base_url: string; prensa?: Hechos["prensa"] }): Promise<Veredicto> {
   const viva = await vivaDe(a.emergencia_id, a.origen_id);
   if (viva) return { ok: true, pqr: viva, repetida: true };
   const id = `pqr-${crypto.randomUUID().slice(0, 8)}`;
   const hoy = new Date().toISOString().slice(0, 10);
   const l = await leerHechos({ ...a, pqr_id: id, hoy });
   if ("error" in l) return { ok: false, regla: "ELEGIBLE", motivo: l.error };
+  if (a.prensa?.noticias.length) l.hechos.prensa = a.prensa;
   const texto = redactar(l.hechos);
   const pii = rastrosPii(texto);
   if (pii.length) return { ok: false, regla: "PII", motivo: `el borrador contiene ${pii.join(", ")}: no se guarda; revisar el texto de la alerta de origen` };

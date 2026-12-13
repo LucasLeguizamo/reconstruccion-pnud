@@ -28,6 +28,9 @@ export type Prm = {
   // S10 historial (PARAMETROS §5, ADR 0026): nivel de auditoría (v_score_contrato) desde el que un contrato del
   // proveedor en SECOP pide segunda firma al asignarle. Texto: MEDIO, ALTO o CRITICO.
   gate_historial_nivel_min: string;
+  // Señales del proveedor que dependen de la asignación (PARAMETROS §5): S2, S4 y S6 suman al score de la validación.
+  s2_puntos: number; s4_puntos: number; s6_puntos: number; s4_multiplo: number; s6_concentracion: number;
+  score_alerta_min: number; score_no_validado_min: number;
   // Reglas de auditoría que piden la segunda firma de S10 sin importar el nivel del contrato (PARAMETROS §5, ADR 0033):
   // texto con códigos separados por coma (semilla: «A32»). Vacío = ninguna; S10 queda solo por nivel.
   gate_historial_reglas_firma: string;
@@ -49,6 +52,11 @@ export type Proveedor = {
   // pone libro.ts cruzando por NIT (con y sin dígito de verificación) o por el hash PN- de la persona natural. Ausente =
   // no se leyó: S10 queda «sin dato» y no dispara.
   historial?: Historial;
+  // Para S2, S4 y S6 (libro.ts los lee de proveedores, ciiu_rubro y proveedor_historial). Sin dato: «no evaluada».
+  score?: number; ciiu?: string;
+  rubros_ciiu?: string[]; // rubros afines a la división CIIU del proveedor
+  rubros_mapeados?: string[]; // todos los rubros que tienen tabla CIIU → rubro (S2 solo se evalúa en esos)
+  mayor_previo?: number | null; // mayor contrato público previo (SECOP I/II)
 };
 
 // Niveles de v_score_contrato de menor a mayor (ADR 0010). Es el orden del nivel, no un umbral: los cortes en puntos
@@ -100,7 +108,9 @@ export type Factura = {
 // Línea de factura. `en_catalogo`, `nombre`, `techo` y `techo_fuente` los pone libro.ts desde catalogo_items (precio
 // techo vigente, PARAMETROS §4 referencia 3); nunca vienen del formulario. Sin `en_catalogo: true` la línea se trata
 // como fuera del catálogo (falla cerrado).
-export type Linea = { linea: number; item: string; cantidad: number; precio_unitario: number; en_catalogo?: boolean; nombre?: string; techo?: number | null; techo_fuente?: string };
+export type Linea = { linea: number; item: string; cantidad: number; precio_unitario: number; en_catalogo?: boolean; nombre?: string; techo?: number | null; techo_fuente?: string;
+  // Referencia 2 de PARAMETROS §4: mediana de precios públicos del ítem (TVEC / SECOP) en ventana_referencia_meses. Solo alerta.
+  mercado?: { mediana: number; n: number; fuente: string } | null };
 
 // Alerta ya guardada (última versión en `alertas`), tal como la lee libro.ts dentro del turno de la cola.
 export type AlertaGuardada = {
@@ -130,14 +140,16 @@ export type Estado = {
 
 type Base = { id: string; usuario: string; motivo: string; actor_id?: string };
 export type Solicitud =
-  | (Base & { tipo: "ASIGNACION"; rubro: string; monto: number; proveedor?: Proveedor; aprobaciones?: string[];
-      municipio_dane?: string; item_catalogo?: string; cantidad?: number })
+  | (Base & { tipo: "ASIGNACION"; rubro: string; monto: number; proveedor?: Proveedor; proveedor_nit?: string; aprobaciones?: string[];
+      municipio_dane?: string; item_catalogo?: string; cantidad?: number; id_secop?: string })
   | (Base & { tipo: "ADICION" | "REDUCCION"; monto: number; aprobaciones?: string[] })
   // Salida 1 del sobregiro: pesos nuevos completos (Σ = 100 %). `marcar_sobregiro` = rubros que se aceptan por debajo
   // de lo comprometido a sabiendas (quedan SOBREGIRADO en la cola); sin marca, eso se rechaza.
   // `pesos_previos`: los vigentes sobre los que se armó el pedido; si cambiaron antes del turno en la cola, se rechaza.
+  // `rubros_nuevos`: rubros que entran a la distribución con esta reprogramación (comprometido 0). Sin declararlos, un
+  // rubro que no estaba se rechaza: así nadie abre cupo en un rubro por un error de tipeo.
   | (Base & { tipo: "REPROGRAMACION"; pesos: Record<string, number>; aprobaciones?: string[]; marcar_sobregiro?: string[];
-      pesos_previos?: Record<string, number> })
+      pesos_previos?: Record<string, number>; rubros_nuevos?: string[] })
   // Salida 2: devolver al cupo saldo no ejecutado (no facturado) de una asignación.
   | (Base & { tipo: "LIBERACION"; asignacion_id: string; monto: number })
   // Salida 3: aceptar el sobregiro de un rubro con justificación (motivo) y segunda firma.
@@ -145,7 +157,9 @@ export type Solicitud =
   // Ciclo de pago (PARAMETROS §2–§6). FACTURA trae su cabecera y líneas; RECIBIDO y PAGO reciben las líneas (y PAGO
   // las alertas BLOQUEA abiertas de la factura) desde libro.ts, leídas dentro del turno de la cola.
   | (Base & { tipo: "FACTURA"; factura_id: string; asignacion_id: string; nit: string; numero: string; cufe: string; sha256?: string;
-      fecha_emision: string; lineas: Linea[] })
+      fecha_emision: string; lineas: Linea[];
+      // D1 entre emergencias: factura ya aceptada con el mismo CUFE en otra emergencia (libro.ts la busca en todo el libro).
+      cufe_en_otra?: { emergencia_id: string; factura_id: string; numero: string } })
   | (Base & { tipo: "RECIBIDO"; factura_id: string; lugar: string; municipio_dane?: string; evidencia: string;
       cantidades: Record<number, number>; lineas?: Linea[] })
   // PAGO: libro.ts agrega las alertas BLOQUEA de la factura (cualquier estado) y el proveedor releído hoy.
@@ -161,7 +175,7 @@ export type Evento = {
   id: string; tipo: string; rubro: string; monto: number; usuario: string; motivo: string;
   regla?: string; tipo_intentado?: string; actor_id?: string; proveedor_nit?: string; asignacion_id?: string; factura_id?: string;
   municipio_dane?: string; item_catalogo?: string; cantidad?: number; pesos?: Record<string, number>; aprobaciones?: string[];
-  detalle?: string;
+  detalle?: string; id_secop?: string; // id_secop: contrato SECOP de la asignación, para la sincronización (ADR 0037)
 };
 
 // Alerta explicable que acompaña la decisión (tabla `alertas`): regla, nivel, el número y el umbral.
@@ -309,18 +323,43 @@ function rechazo(s: Solicitud, regla: string, motivo: string, extra: Partial<Eve
   return {
     aceptado: false, regla, motivo, alertas,
     eventos: [{ id: s.id, tipo: "RECHAZO", rubro: rubroDe(s), monto: montoDe(s), usuario: s.usuario, motivo, regla, tipo_intentado: s.tipo,
-      actor_id: s.actor_id, proveedor_nit: s.tipo === "ASIGNACION" ? s.proveedor?.nit : undefined,
+      actor_id: s.actor_id, proveedor_nit: s.tipo === "ASIGNACION" ? s.proveedor?.nit ?? s.proveedor_nit : s.tipo === "FACTURA" ? s.nit : undefined,
       aprobaciones: "aprobaciones" in s ? s.aprobaciones ?? [] : [], ...extra,
       factura_id: extra.factura_id ?? ("factura_id" in s ? s.factura_id
         : s.tipo === "RESOLVER_ALERTA" && s.alerta?.entidad_tipo === "FACTURA" ? s.alerta.entidad_id : undefined) }],
   };
 }
 
+export type SenalAsignacion = { codigo: "S2" | "S4" | "S6"; puntos: number; valor: number; umbral: number; unidad: string; texto: string };
+
+// S2 (CIIU no afín al rubro), S4 (monto > s4_multiplo × su mayor contrato previo) y S6 (tendría > s6_concentracion del
+// tope del rubro). Sin el dato (CIIU sin tabla para ese rubro, sin historial SECOP) la señal no se evalúa: no se inventa.
+export function senalesAsignacion(e: Pick<Estado, "prm" | "asignaciones">, s: { rubro: string; monto: number }, p: Proveedor, t: number): SenalAsignacion[] {
+  const r: SenalAsignacion[] = [];
+  const division = (p.ciiu ?? "").replace(/\D/g, "").slice(0, 2);
+  if (division && p.rubros_mapeados?.includes(s.rubro) && !p.rubros_ciiu?.includes(s.rubro))
+    r.push({ codigo: "S2", puntos: e.prm.s2_puntos, valor: Number(division), umbral: 0, unidad: "CIIU",
+      texto: `actividad CIIU ${p.ciiu} no está entre las afines al rubro ${s.rubro}${p.rubros_ciiu?.length ? ` (afín a ${p.rubros_ciiu.join(", ")})` : ""}` });
+  if (p.mayor_previo && p.mayor_previo > 0 && s.monto > e.prm.s4_multiplo * p.mayor_previo)
+    r.push({ codigo: "S4", puntos: e.prm.s4_puntos, valor: Number((s.monto / p.mayor_previo).toFixed(2)), umbral: e.prm.s4_multiplo, unidad: "x mayor contrato",
+      texto: `pide ${cop(s.monto)}, ${(s.monto / p.mayor_previo).toLocaleString("es-CO", { maximumFractionDigits: 1 })} veces su mayor contrato previo (${cop(p.mayor_previo)}) > ${e.prm.s4_multiplo}×` });
+  const propio = Object.values(e.asignaciones).filter((a) => a.rubro === s.rubro && a.proveedor_nit === p.nit && a.monto > 0).reduce((x, a) => x + a.monto, 0);
+  const conc = t > 0 ? (propio + s.monto) / t : 0;
+  if (conc > e.prm.s6_concentracion)
+    r.push({ codigo: "S6", puntos: e.prm.s6_puntos, valor: Number(conc.toFixed(4)), umbral: e.prm.s6_concentracion, unidad: "ratio",
+      texto: `con esta asignación tendría ${cop(propio + s.monto)}, el ${Math.round(100 * conc)} % del tope de ${s.rubro} > ${Math.round(100 * e.prm.s6_concentracion)} %` });
+  return r;
+}
+
+const alertaSenal = (s: { id: string; proveedor?: Proveedor }, x: SenalAsignacion): Alerta =>
+  ({ regla: x.codigo, nivel: "ALERTA", entidad_tipo: "PROVEEDOR", entidad_id: s.proveedor?.nit ?? "", valor: x.valor, umbral: x.umbral, unidad: x.unidad,
+    detalle: `NIT ${s.proveedor?.nit}: ${x.texto} (+${x.puntos} puntos, asignación ${s.id})`, evidencia: JSON.stringify({ asignacion: s.id, puntos: x.puntos }) });
+
 function asignar(e: Estado, s: Extract<Solicitud, { tipo: "ASIGNACION" }>): Decision {
   const p = s.proveedor;
   if (!(s.rubro in e.pesos)) return rechazo(s, "RUBRO", `rubro ${s.rubro} no existe en la emergencia`);
   if (!p || (p.estado !== "VALIDADO" && p.estado !== "VALIDADO_CON_ALERTA"))
-    return rechazo(s, "PROVEEDOR", `proveedor ${p?.nit ?? "(sin NIT)"} ${p ? p.estado : "no inscrito"}: solo se asigna a proveedores validados`);
+    return rechazo(s, "PROVEEDOR", `proveedor ${p?.nit ?? s.proveedor_nit ?? "(sin NIT)"} ${p ? p.estado : "no validado en esta emergencia"}: solo se asigna a proveedores validados`);
 
   const t = tope(e, s.rubro);
   const comp = e.comprometido[s.rubro] ?? 0;
@@ -335,6 +374,13 @@ function asignar(e: Estado, s: Extract<Solicitud, { tipo: "ASIGNACION" }>): Deci
   if (s.monto > max)
     return rechazo(s, "MONTO_MAX", `monto ${cop(s.monto)} > máximo por asignación ${cop(max)} (${tardia ? "inscripción tardía" : "inscripción temprana"}, ${Math.round(100 * (tardia ? e.prm.monto_max_tardio : e.prm.monto_max_temprano))} % del tope de ${s.rubro})`);
 
+  // Señales que dependen de la asignación (PARAMETROS §5): suman al score con que se validó el proveedor.
+  const previas = senalesAsignacion(e, s, p, t);
+  const score = Math.min(100, (p.score ?? 0) + previas.reduce((x, y) => x + y.puntos, 0));
+  if (previas.length && score >= e.prm.score_no_validado_min)
+    return rechazo(s, "PROVEEDOR", `score ${p.score ?? 0} + ${previas.map((x) => `${x.codigo} (+${x.puntos}): ${x.texto}`).join("; ")} = ${score} ≥ ${e.prm.score_no_validado_min}: no se le puede asignar`,
+      {}, previas.map((x) => alertaSenal(s, x)));
+
   // D5 en asignaciones (PARAMETROS §3): lo asignado al mismo NIT en el mismo rubro dentro de fracc_ventana_dias más
   // esta asignación no puede superar el máximo por asignación sin segunda firma. Partir una compra grande en varias
   // chicas no esquiva el máximo.
@@ -346,9 +392,10 @@ function asignar(e: Estado, s: Extract<Solicitud, { tipo: "ASIGNACION" }>): Deci
   // asignación queda como la de un proveedor VALIDADO_CON_ALERTA: segunda firma. Nunca rechaza por sí sola (ADR 0014).
   const s9 = capacidad(e, p.nit, s.monto, p.patrimonio);
   const senales = [s9];
-  const alertas: Alerta[] = s9.disparada ? [{ regla: "S9", nivel: "ALERTA", entidad_tipo: "ASIGNACION", entidad_id: s.id, valor: s9.razon,
+  const alertas: Alerta[] = previas.map((x) => alertaSenal(s, x));
+  if (s9.disparada) alertas.push({ regla: "S9", nivel: "ALERTA", entidad_tipo: "ASIGNACION", entidad_id: s.id, valor: s9.razon,
     umbral: s9.umbral, unidad: "x patrimonio", detalle: `${s.rubro}: ${s9.detalle}. Exige ${e.prm.aprobaciones_proveedor_alerta} firmas distintas`,
-    evidencia: JSON.stringify({ croma_endpoint: "rues/entity-by-nit", as_of: s9.as_of, acumulado: s9.acumulado, nivel: s9.nivel, puntos: s9.puntos }) }] : [];
+    evidencia: JSON.stringify({ croma_endpoint: "rues/entity-by-nit", as_of: s9.as_of, acumulado: s9.acumulado, nivel: s9.nivel, puntos: s9.puntos }) });
   // S10 historial: el peor contrato del proveedor en SECOP según la auditoría (ADR 0026). Mismo efecto que S9: segunda
   // firma. La alerta lleva el contrato, el nivel, el score y las reglas, sin NIT ni nombre (ADR 0024).
   const s10 = historialSecop(e, p.nit, p.historial);
@@ -365,6 +412,8 @@ function asignar(e: Estado, s: Extract<Solicitud, { tipo: "ASIGNACION" }>): Deci
     [s.rubro === e.prm.rubro_reserva ? e.prm.aprobaciones_reserva : 1, "rubro de reserva", "FIRMAS"],
     [usoDespues >= e.prm.umbral_critico ? e.prm.aprobaciones_critico : 1, `uso tras asignar ${Math.round(100 * usoDespues)} %`, "FIRMAS"],
     [p.estado === "VALIDADO_CON_ALERTA" ? e.prm.aprobaciones_proveedor_alerta : 1, "proveedor validado con alerta", "FIRMAS"],
+    [previas.length && score >= e.prm.score_alerta_min ? e.prm.aprobaciones_proveedor_alerta : 1,
+      `score del proveedor con esta asignación ${score} (${previas.map((x) => `${x.codigo}: ${x.texto}`).join("; ")})`, "FIRMAS"],
     // Sin el NIT (Ley 1581, ADR 0024): puede ser la cédula de una persona natural; el evento ya lleva proveedor_nit.
     [fracc ? e.prm.aprobaciones_fraccionamiento : 1, `posible fraccionamiento (D5): ${ventana.length} asignación(es) al mismo proveedor en ${s.rubro} ` +
       `en los últimos ${e.prm.fracc_ventana_dias} días suman ${cop(previo)}; con esta, ${cop(previo + s.monto)} > máximo por asignación ${cop(max)}`, "D5"],
@@ -382,7 +431,7 @@ function asignar(e: Estado, s: Extract<Solicitud, { tipo: "ASIGNACION" }>): Deci
     aceptado: true, regla: "", motivo: s.motivo,
     eventos: [{ id: s.id, tipo: "ASIGNACION", rubro: s.rubro, monto: s.monto, usuario: s.usuario, motivo: s.motivo,
       actor_id: s.actor_id, proveedor_nit: p.nit, asignacion_id: s.id, municipio_dane: s.municipio_dane,
-      item_catalogo: s.item_catalogo, cantidad: s.cantidad, aprobaciones: s.aprobaciones ?? [] }],
+      item_catalogo: s.item_catalogo, cantidad: s.cantidad, aprobaciones: s.aprobaciones ?? [], id_secop: s.id_secop }],
     alertas: alertas.length ? alertas : undefined, senales, historial: s10,
   };
 }
@@ -529,12 +578,15 @@ function reducir(e: Estado, s: Presupuesto): Decision {
 // las firmas de la reserva. Los pesos base se mueven por la misma diferencia: lo que no se tocó (p. ej. la reserva
 // consumida por un recorte) sigue esperando recuperarse con la próxima adición.
 function reprogramar(e: Estado, s: Extract<Solicitud, { tipo: "REPROGRAMACION" }>): Decision {
-  const rubros = Object.keys(e.pesos);
   if (s.pesos_previos && !iguales(s.pesos_previos, e.pesos))
     return rechazo(s, "CONCURRENCIA", "los pesos cambiaron (otro recorte, adición o reprogramación) desde que se armó el pedido; volvé a calcularlo");
+  const nuevos = [...new Set(s.rubros_nuevos ?? [])];
+  const repetido = nuevos.find((r) => r in e.pesos || r === "GLOBAL" || !/^[A-Z0-9_]{2,12}$/.test(r));
+  if (repetido) return rechazo(s, "PESOS", `${repetido} no puede entrar como rubro nuevo: ya existe o el código no es válido (A–Z, 0–9, _; 2 a 12)`);
+  const rubros = [...Object.keys(e.pesos), ...nuevos];
   const claves = Object.keys(s.pesos ?? {});
-  if (claves.length !== rubros.length || !claves.every((r) => r in e.pesos))
-    return rechazo(s, "PESOS", `la reprogramación debe traer exactamente los rubros ${rubros.join(", ")}; trae ${claves.join(", ") || "ninguno"}`);
+  if (claves.length !== rubros.length || !claves.every((r) => rubros.includes(r)))
+    return rechazo(s, "PESOS", `la reprogramación debe traer exactamente los rubros ${rubros.join(", ") || "(ninguno)"}; trae ${claves.join(", ") || "ninguno"}`);
   const malo = claves.find((r) => !Number.isSafeInteger(s.pesos[r]) || s.pesos[r] < 0);
   if (malo) return rechazo(s, "PESOS", s.pesos[malo] < 0
     ? `${malo} no tiene peso suficiente: quedaría en ${pct(s.pesos[malo])}`
@@ -556,10 +608,10 @@ function reprogramar(e: Estado, s: Extract<Solicitud, { tipo: "REPROGRAMACION" }
     return rechazo(s, "FIRMAS", `bajar el tope de la reserva ${res} de ${cop(tope(e, res))} a ${cop(tope(despues, res))} exige ` +
       `${e.prm.aprobaciones_reserva} firmas distintas, hay ${firmas(s.usuario, s.aprobaciones)}`);
 
-  const base = ajustar(Object.fromEntries(rubros.map((r) => [r, Math.max(0, (e.pesos_base[r] ?? 0) + s.pesos[r] - e.pesos[r])])));
+  const base = ajustar(Object.fromEntries(rubros.map((r) => [r, Math.max(0, (e.pesos_base[r] ?? 0) + s.pesos[r] - (e.pesos[r] ?? 0))])));
   despues.pesos_base = base;
   const cambios = rubros.filter((r) => s.pesos[r] !== e.pesos[r])
-    .map((r) => `${r} ${pct(e.pesos[r])} → ${pct(s.pesos[r])} (tope ${cop(tope(despues, r))})`).join("; ");
+    .map((r) => `${r} ${r in e.pesos ? pct(e.pesos[r]) : "nuevo"} → ${pct(s.pesos[r])} (tope ${cop(tope(despues, r))})`).join("; ");
   return {
     aceptado: true, regla: "", motivo: s.motivo,
     eventos: [
@@ -728,6 +780,16 @@ const alertasSinReferencia = (factura_id: string, lineas: Linea[]) => sinReferen
   `${l.nombre ?? l.item} a ${cop(l.precio_unitario)}: el ítem no tiene precio techo vigente en el catálogo; el pago se retiene hasta revisión humana`,
   l.precio_unitario, 0, "COP", { linea: l.linea, item: l.item, precio: l.precio_unitario }));
 
+// Referencia 2 (PARAMETROS §4): mediana de precios públicos del ítem. Alerta y nunca retiene: sin las condiciones de §13
+// una cohorte de mercado no decide el pago (el techo del catálogo sí).
+export function sobreprecioMercado(e: Pick<Estado, "prm">, lineas: Linea[]) {
+  return lineas.filter((l) => l.mercado && l.mercado.mediana > 0 && l.precio_unitario / l.mercado.mediana > e.prm.sobreprecio_alerta).map((l) => {
+    const ratio = l.precio_unitario / l.mercado!.mediana;
+    return { l, ratio, texto: `${l.nombre ?? l.item} a ${cop(l.precio_unitario)}; mediana de ${l.mercado!.fuente} ${cop(l.mercado!.mediana)} ` +
+      `(n = ${l.mercado!.n}, +${Math.round(100 * (ratio - 1))} %) > ${veces(e.prm.sobreprecio_alerta)}${ratio > e.prm.sobreprecio_bloqueo ? ": revisión recomendada" : ""}` };
+  });
+}
+
 // Ítems de una factura agregados: por ítem, Σ cantidad e importe (Σ cantidad × precio). Partir una compra en varias
 // líneas del mismo ítem no cambia el agregado. `items` del libro: «ítem|cantidad|precio» por línea.
 type Agregado = Map<string, { cantidad: number; importe: number }>;
@@ -800,6 +862,12 @@ function facturar(e: Estado, s: Extract<Solicitud, { tipo: "FACTURA" }>): Decisi
     ?? dup("D2", previas.find(([, f]) => norm(f.nit) === norm(s.nit) && normNumero(f.numero) === normNumero(s.numero)), "Número + NIT repetido")
     ?? (s.sha256 ? dup("D3", previas.find(([, f]) => f.sha256 && f.sha256 === s.sha256), "Archivo idéntico") : undefined);
   if (d) return d;
+  if (s.cufe_en_otra) {
+    const o = s.cufe_en_otra;
+    return rechazo(s, "D1", `CUFE repetido: la factura ${s.numero} repite el CUFE de la ${o.numero} (${o.factura_id}), ya aceptada en la emergencia ${o.emergencia_id}`,
+      base, [alertaFactura(s.factura_id, "D1", "BLOQUEA", `CUFE repetido entre emergencias: ${s.numero} repite ${o.numero} (${o.factura_id}, ${o.emergencia_id})`, 1, 0, "",
+        { original: o.factura_id, emergencia_original: o.emergencia_id })]);
+  }
 
   if (a.facturado + total > a.monto)
     return rechazo(s, "I2", `facturado ${cop(a.facturado)} + esta factura ${cop(total)} = ${cop(a.facturado + total)} > asignado ${cop(a.monto)} en ${s.asignacion_id}`, base);
@@ -808,6 +876,8 @@ function facturar(e: Estado, s: Extract<Solicitud, { tipo: "FACTURA" }>): Decisi
   const alertas = sp.map((x) => alertaFactura(s.factura_id, "SOBREPRECIO", x.nivel, x.texto, Number(x.ratio.toFixed(4)), x.umbral, "x techo",
     { linea: x.l.linea, item: x.l.item, precio: x.l.precio_unitario, techo: x.l.techo, fuente: x.l.techo_fuente }));
   alertas.push(...alertasSinReferencia(s.factura_id, s.lineas));
+  alertas.push(...sobreprecioMercado(e, s.lineas).map((x) => alertaFactura(s.factura_id, "SOBREPRECIO_MERCADO", "ALERTA", x.texto, Number(x.ratio.toFixed(4)),
+    e.prm.sobreprecio_alerta, "x mediana", { linea: x.l.linea, item: x.l.item, precio: x.l.precio_unitario, mediana: x.l.mercado!.mediana, n: x.l.mercado!.n, fuente: x.l.mercado!.fuente })));
   const d4 = casiDuplicado(e, s.nit, total, s.fecha_emision, s.lineas);
   if (d4) alertas.push(alertaFactura(s.factura_id, "D4", "BLOQUEA",
     `Casi duplicado de ${d4.f.numero} (${d4.id}): total ${cop(total)} vs ${cop(d4.f.total)} (${(100 * d4.difTotal / Math.max(d4.f.total, 1)).toLocaleString("es-CO", { maximumFractionDigits: 2 })} %), ` +

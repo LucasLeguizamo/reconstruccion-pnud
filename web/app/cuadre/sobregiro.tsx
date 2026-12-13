@@ -50,7 +50,7 @@ export function FormularioConFirma({ accion, children, enviar, falta, firmantes,
         startTransition(() => ejecutar(f));
       }}>
         {children}
-        <GlassButton type="submit" size="md" material="tinted" className="self-end bg-white text-[#0468B1]" disabled={pendiente || !!falta}>
+        <GlassButton type="submit" size="md" material="tinted" className="self-end bg-accent text-accent-foreground" disabled={pendiente || !!falta}>
           {falta ?? (pendiente ? "Evaluando…" : enviar)}
         </GlassButton>
       </form>
@@ -115,7 +115,7 @@ function Salidas({ e, f, origenes, liberables, falta, firmantes, solicitante }: 
   const comun = { falta, firmantes, solicitante };
   const mejor = origenes.reduce<Origen | null>((a, o) => (!a || o.disponible > a.disponible ? o : a), null);
   return (
-    <div className="rounded-2xl border bg-gradient-to-br from-[#0468B1] to-[#0b4f8a] p-4 text-white">
+    <div className="rounded-md border border-ink-foreground/15 bg-ink p-4 text-ink-foreground">
       <p className="text-base font-semibold">
         {f.nombre}: comprometido {cop(f.comprometido)}, tope {cop(f.tope)} → sobregiro {cop(f.sobregiro)}
       </p>

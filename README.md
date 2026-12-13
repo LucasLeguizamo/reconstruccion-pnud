@@ -79,6 +79,42 @@ La propuesta de valor para la entidad es reducir errores evitables y fraude opor
 | `/pantalla-5` | Panel Validador |
 | `/pantalla-6` | Panel Contratistas |
 
+### Paneles por actor (spec v2, ADR 0037)
+
+Validador, contratista, proveedor, ciudadano y público sobre **la misma compuerta**: ningún panel escribe en el libro por su cuenta. Decisión en [ADR 0037](docs/adr/0037-plataforma-por-actor.md); números en [PARAMETROS §25](docs/PARAMETROS.md); glosario en [CONTEXT](docs/CONTEXT.md).
+
+| Ruta | Quién | Qué |
+|---|---|---|
+| `/` | todos | portada: emergencias activas, accesos por rol, PQRS y píldoras |
+| `/transparencia` | público | cuadre tope / asignado / ejecutado / saldo, alertas, bloqueos, excepciones, línea de tiempo, donaciones, hallazgos confirmados, huella diaria y CSV sin PII. Se actualiza cada 15 s |
+| `/tenant` → `/tenant/panel` | validadores (PNUD, UNGRD; Contraloría solo lectura) | proveedores y antecedentes, rubros y topes, solicitudes con compra similar lado a lado, alertas con justificación, reportes ciudadanos, bitácora y «sincronizar ahora» |
+| `/tenant/presupuesto` | `COORDINADOR` + `APROBADOR` de otra entidad | adición, reducción, traslado y cambio de % con vista previa; ningún rubro queda bajo lo comprometido |
+| `/tenant/donaciones` | `COORDINADOR` | anunciada → recibida (evidencia) → conciliada (donante validado + `ADICION` por la compuerta) |
+| `/contractors` | `CONTRATISTA` | solicitud de gasto, cotizaciones, asignar por la compuerta, factura (CUFE en la DIAN) + recibido, derecho de respuesta |
+| `/providers`, `/login/registro` | `PROVEEDOR` / empresas nuevas | convocatorias abiertas por rubro, postulación con cotización; registro con RUT y Cámara de Comercio |
+| `/ciudadano/registro`, `/login`, `/reportes` | ciudadanía | cédula + celular únicos, OTP, CAPTCHA, Ley 1581; reporte con evidencia, EXIF, geolocalización, radicado y hash |
+| `/pildoras/guion` | comunicaciones | guion de 45 s (gancho, contexto, hallazgo, respuesta, estado) para revisión humana |
+| `POST /api/sync` | cron (`SYNC_TOKEN`) o `SUPERVISOR` | cruce con SECOP y huellas diarias |
+
+```bash
+db/apply.sh                       # esquema: tablas nuevas, roles CONTRATISTA/PROVEEDOR/CONTROL, usuarios demo, parámetros §25
+db/escena_r08.sh                  # emergencia r08-<fecha-hora> con R01–R08; imprime las URL
+cd web && CROMA_MOCK=1 pnpm dev
+```
+
+Variables nuevas en el `.env` de la raíz: `CROMA_MOCK=1` usa el respaldo **simulado y rotulado** de Croma (DIAN, antecedentes, OFAC) cuando no hay `CROMA_API_KEY` o la fuente no responde. Sin esa variable, la app falla cerrado. `SYNC_TOKEN` es el bearer del cron que llama `POST /api/sync` cada 6 h. Para la demo **sin conexión** hacen falta, además, ClickHouse local (`CLICKHOUSE_URL=http://localhost:8123`) y `CROMA_MOCK=1`.
+
+**Usuarios de demo (PIN 1234)**: `coord1`, `aprob1`, `compras1`, `pagador1` y `super1` son de PNUD; `coord2`, `aprob2` y `receptor1` son de UNGRD. `control1` es de Contraloría (solo lectura). `contratista1` y `contratista2` son contratistas. `proveedor1` es Agua Vital y `proveedor2` es Suministros Express.
+
+**Demo de 2 minutos** (escena `r08-*`):
+
+1. **Validar proveedor.** `compras1` → `/tenant/panel?v=proveedores` → «Revisar» en *Logística Express Ya*: el RUT está suspendido, así que queda `NO_VALIDADO`. *Agua Vital* sigue `VALIDADO`.
+2. **Aprobar.** `coord1` → «Solicitudes de gasto»: la de agua muestra **compra similar ALTA** lado a lado con la anterior (es una alerta, no bloquea). Aprobar la de agua y la de carpas, con justificación y evidencia.
+3. **Asignar e intentar el sobrecupo.** `contratista1` → `/contractors` → «Asignar por la compuerta» en la de agua: se aprueba. En la de carpas: **BLOQUEADO por CUPO** (`R06` está lleno).
+4. **Cargar soportes.** En la asignación de agua: factura `FE-2002`, un CUFE nuevo, 2.900 bolsas a $6.500, PDF de factura y constancia de recibido. Queda aceptada y causada.
+5. **Factura duplicada o sobreprecio.** Repetir con el CUFE de `FE-2001` (lo imprime la escena): **D1 bloquea**. Con un precio de $9.750 se acepta, pero con **alerta de sobreprecio** que retiene el pago. Un CUFE con `NOEXISTE` lo **bloquea la DIAN**.
+6. **Ver el cuadre.** `/transparencia`: el cuadre por rubro ya está actualizado, y cada bloqueo aparece con su regla y su monto.
+
 ## 4. Stack tecnológico y arquitectura
 
 Distribución de lenguajes detectada en el repositorio:

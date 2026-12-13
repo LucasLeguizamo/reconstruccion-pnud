@@ -16,7 +16,7 @@ export function GenerarPildora({ e, evento_id, falta, claro = false }: { e: stri
   const [pendiente, empezar] = useTransition();
   return (
     <GlassButton type="button" size="sm" material="tinted" disabled={pendiente || !!falta} title={falta ?? "Claude redacta el texto; las cifras salen del libro. Queda en borrador hasta que COMUNICACIONES la apruebe."}
-      className={claro ? "bg-white text-[#0468B1]" : "bg-[#0468B1] text-white"}
+      className={claro ? "bg-accent text-accent-foreground" : "bg-primary text-primary-foreground"}
       onClick={() => empezar(async () => { const r = await generarPildora(e, evento_id); if (r) avisar(r, "Píldora generada"); })}>
       {falta ?? (pendiente ? "Generando video…" : "Generar píldora")}
     </GlassButton>

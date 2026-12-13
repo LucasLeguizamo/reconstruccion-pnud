@@ -6,3 +6,5 @@ node_modules/
 .next/
 .claude/worktrees/
 .vercel/
+
+.anexos/

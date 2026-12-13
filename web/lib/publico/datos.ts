@@ -1,6 +1,7 @@
 // Lecturas de la API pública. Cada función devuelve filas ya proyectadas por la allowlist de redaccion.ts.
 // Reutiliza las consultas de db/queries (con parámetros de ClickHouse {x:Tipo}, nunca concatenando valores).
 import { leer, paginada, sql } from "./ch.ts";
+import { VISIBLES } from "../emergencias.ts";
 import { ocultarPN, persona, proyectar, textoS5, type DocumentoPN } from "./redaccion.ts";
 import { ORDEN_PRIORIDAD, REGLA_PRIORIDAD } from "../jev/vinculacion.ts";
 
@@ -72,7 +73,7 @@ export async function emergencias() {
   const filas = await leer(
     `SELECT e.id AS id, e.nombre AS nombre, e.declaratoria_ts AS declaratoria_ts, e.moneda AS moneda,
             t.total_vigente AS total_vigente, l.n AS eventos_libro, a.n AS alertas_abiertas
-     FROM (SELECT * FROM emergencias FINAL) AS e
+     FROM (SELECT * FROM emergencias FINAL WHERE ${VISIBLES}) AS e
      LEFT JOIN (SELECT emergencia_id, sum(total_delta) AS total_vigente FROM cuadre_rubro GROUP BY emergencia_id) AS t ON t.emergencia_id = e.id
      LEFT JOIN (SELECT emergencia_id, count() AS n FROM eventos_libro GROUP BY emergencia_id) AS l ON l.emergencia_id = e.id
      LEFT JOIN (SELECT emergencia_id, count() AS n FROM alertas FINAL WHERE estado = 'ABIERTA' GROUP BY emergencia_id) AS a ON a.emergencia_id = e.id
@@ -129,6 +130,15 @@ export const REGLAS: Record<string, string> = {
   S8: "Sanciones o antecedentes", S9: "Capacidad frente al patrimonio", S10: "Historial en SECOP con nivel de auditoría alto", C1: "Fraccionamiento", C2: "Concentración", C3: "Posible duplicado",
   C4: "Monto atípico", C5: "Ejecución sobre lo contratado", P1: "Cambio de parámetro rechazado",
   R1: "Rechazo por rol o separación de funciones",
+  D7: "Mismo proveedor, total y fecha con otro CUFE", SOBREPRECIO_MERCADO: "Sobreprecio frente a precios públicos (TVEC / SECOP)",
+  SIMILAR: "Compra similar", SIMILAR_FRACC: "Compras similares que suman más que una grande", AGOTAMIENTO: "Rubro que se agota pronto al ritmo actual",
+  SYNC_NO_REGISTRADO: "Contrato en SECOP sin control previo", SYNC_FUERA_DE_RUBRO: "Contrato en SECOP fuera de los rubros",
+  SYNC_RUBRO_MAL_ASIGNADO: "Contrato cargado a otro rubro", SYNC_SOBRECUPO: "Contrato en SECOP por encima del cupo",
+  SYNC_DIFERENCIA_VALOR: "Valor distinto en SECOP y en la plataforma", SYNC_VALOR_ATIPICO: "Valor atípico frente a contratos similares",
+  SYNC_ANTECEDENTES: "Contratista con antecedentes", SYNC_FACTURADO_SIN_SOPORTE: "Facturado en SECOP sin factura validada",
+  SYNC_FACTURA_PENDIENTE: "Factura sin validar o sin recibido",
+  PRENSA: "Noticias de prensa sobre un hallazgo",
+  DIAN: "CUFE no validado en la DIAN",
 };
 
 const explicar = (a: Fila) =>
@@ -244,6 +254,27 @@ export async function leerProveedores(e: string, nit = "") {
       senales: proyectar("senales", mias) };
   });
   return { emergencia_id: e, proveedores: proyectar("proveedores", datos) };
+}
+
+// Directorio de todas las emergencias: una fila por proveedor con su última evaluación. nit_interno solo agrupa; no se
+// proyecta (ADR 0024: persona natural efectiva sale con nit vacío y «Persona natural», igual que en leerProveedores).
+export type ProveedorDirectorio = {
+  nit: string; razon_social: string; estado: string; score: number; score_max: number; emergencias: number;
+  ultima_emergencia: string; ciiu: string; estado_rues: string; fecha_inscripcion: string;
+};
+export async function directorioProveedores() {
+  const filas = await leer<ProveedorDirectorio>(
+    `SELECT argMax(n, k) AS nit, argMax(rs, k) AS razon_social, argMax(es, k) AS estado,
+            toUInt8(argMax(sc, k)) AS score, toUInt8(max(sc)) AS score_max, toUInt32(uniqExact(em)) AS emergencias,
+            argMax(em, k) AS ultima_emergencia, argMax(ci, k) AS ciiu,
+            argMax(ru, k) AS estado_rues, toString(max(fi)) AS fecha_inscripcion
+     FROM (SELECT nit_interno AS ni, nit AS n, razon_social AS rs, toString(estado) AS es, score AS sc, toString(emergencia_id) AS em,
+                  toString(ciiu) AS ci, toString(estado_rues) AS ru, fecha_inscripcion AS fi, tuple(fecha_inscripcion, emergencia_id) AS k
+           FROM v_proveedores_publico WHERE emergencia_id != 'observacion'
+             AND emergencia_id NOT IN (SELECT id FROM emergencias FINAL WHERE NOT (${VISIBLES})))
+     GROUP BY ni
+     ORDER BY score DESC, razon_social`, {});
+  return filas.map((x) => ({ ...x, score: Number(x.score), score_max: Number(x.score_max), emergencias: Number(x.emergencias) }));
 }
 
 export async function auditoria(e: string, sp: URLSearchParams) {

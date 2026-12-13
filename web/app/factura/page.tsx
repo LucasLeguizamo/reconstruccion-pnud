@@ -3,6 +3,7 @@ import { Suspense } from "react";
 import Link from "next/link";
 import { io } from "next/cache";
 import { q } from "@/lib/ch.ts";
+import { emergencia } from "@/lib/paneles.ts";
 import { Badge } from "@/components/ui/badge";
 import { Card } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
@@ -34,8 +35,8 @@ export default function Page({ searchParams }: { searchParams: Promise<SP> }) {
 
 async function Facturas({ searchParams }: { searchParams: Promise<SP> }) {
   const sp = await searchParams;
-  const e = (Array.isArray(sp.e) ? sp.e[0] : sp.e) || "sismo-demo";
   await io(); // sesión y libro se leen en cada petición
+  const e = await emergencia(sp);
   const [usuario, usuarios, asignaciones, items, facturas, lineas, retenciones, rechazos, pqrs] = await Promise.all([
     usuarioActual(), usuariosDemo(),
     // Saldo por facturar de cada asignación = asignado − liberado − facturado (invariante 2).
@@ -83,7 +84,7 @@ async function Facturas({ searchParams }: { searchParams: Promise<SP> }) {
 
   return (
     <>
-      <section className="bg-gradient-to-br from-[#0468B1] via-[#0b4f8a] to-[#0f766e] text-white">
+      <section className="border-t-4 border-accent bg-ink text-ink-foreground">
         <div className="mx-auto max-w-7xl px-6 pt-8 pb-6">
           <p className="text-sm font-medium tracking-wide text-white/75 uppercase">Control integrado · ningún peso sale sin pasar la compuerta · {e}</p>
           <h1 className="mt-2 text-3xl font-semibold">Factura → recibido → pago</h1>
