@@ -25,7 +25,7 @@ DB=default ch "DROP DATABASE IF EXISTS $T" >/dev/null
 "$ROOT/db/apply.sh" "$T" || exit 1
 "$ROOT/db/apply.sh" "$T" || exit 1   # idempotencia
 check "schema idempotente: 316 parametros, sin duplicar" "$(ch "SELECT count() FROM parametros")" "316"
-check "62 objetos (61 tablas y vistas + MV)" "$(ch "SELECT count() FROM system.tables WHERE database='$T'")" "62"
+check "64 objetos (63 tablas y vistas + MV)" "$(ch "SELECT count() FROM system.tables WHERE database='$T'")" "64"
 "$ROOT/db/apply.sh" "$T" "$ROOT/db/test/escenario.sql" || exit 1
 
 echo "== 1. cuadre"
@@ -456,6 +456,11 @@ check "v_auditoria_delta: el contratista 88229077 verificado con Croma y el hall
 # de sociedad, ni una persona natural con la palabra «proveedor» seguida de un documento en el texto del hallazgo.
 L1581_NIT="match(nit_proveedor, '^[0-9]{6,10}\$') AND NOT match(nit_proveedor, '^[89][0-9]{8,9}\$') AND NOT match(lower(proveedor), 's\\\\.?a\\\\.?s|ltda|s\\\\.a\\\\.|consorcio|uni[oó]n temporal|fundaci|corporaci|asociaci|cooperativ|e\\\\.s\\\\.[ep]|\\\\bcorp\\\\b|\\\\binc\\\\b')"
 L1581_TXT="'proveedor [0-9]{6,10}\\\\b'"
+# Compuerta en vivo: la misma pn_efectiva sobre la tabla proveedores (v_proveedores_publico) y la lista de documentos que se
+# ocultan en los textos (v_pn_efectiva_documentos). Una persona natural con su cedula y una SAS en la misma emergencia.
+ch "INSERT INTO proveedores (emergencia_id,nit,razon_social,fecha_inscripcion,estado,version) VALUES ('em-pn','88229077','Pedro Ejemplo Prueba','2030-01-01','VALIDADO',1),('em-pn','900777444','Prov Ejemplo SAS','2030-01-01','VALIDADO',1)" >/dev/null
+check "v_proveedores_publico: la persona natural sin NIT ni nombre; la SAS con los suyos" "$(ch "SELECT arrayStringConcat(groupArray(concat(nit_interno,'>',nit,'|',razon_social)),',') FROM (SELECT * FROM v_proveedores_publico WHERE emergencia_id = 'em-pn' ORDER BY nit_interno)")" "88229077>|Persona natural,900777444>900777444|Prov Ejemplo SAS"
+check "v_pn_efectiva_documentos: la cedula y su nombre, no el NIT de la SAS" "$(ch "SELECT arrayStringConcat(groupArray(concat(documento,'|',nombre)),',') FROM (SELECT * FROM v_pn_efectiva_documentos ORDER BY documento)")" "88229077|Pedro Ejemplo Prueba"
 check "Ley 1581: 0 filas publicas con cedula y nombre de persona natural (v_score_contrato, desglose, v_auditoria_delta)" "$(ch "SELECT (SELECT countIf($L1581_NIT OR (persona_natural_efectiva = 1 AND (nit_proveedor != '' OR proveedor != 'Persona natural' OR arrayExists(x -> match(lower(x.condicion), $L1581_TXT), desglose)))) FROM v_score_contrato) + (SELECT countIf($L1581_NIT OR (proveedor = 'Persona natural' AND (nit_proveedor != '' OR match(lower(condicion), $L1581_TXT)))) FROM v_auditoria_delta)")" "0"
 
 echo "== resultado: $((n-fail))/$n"
