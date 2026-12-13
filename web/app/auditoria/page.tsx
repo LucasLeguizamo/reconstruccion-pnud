@@ -57,10 +57,11 @@ async function Contenido({ searchParams }: { searchParams: Promise<SP> }) {
   const sp = await searchParams;
   const f = { periodo: sp.periodo === undefined ? "CRISIS" : one(sp.periodo), nivel: one(sp.nivel), regla: one(sp.regla), id: one(sp.id), pagina: one(sp.pagina) };
   const q = new URLSearchParams(Object.entries({ periodo: f.periodo, nivel: f.nivel, regla: f.regla, pagina: f.pagina, limite: "50" }).filter(([, v]) => v));
-  const [res, reglas, detalle] = await Promise.all([
+  const [res, reglas, detalle, gate] = await Promise.all([
     d.auditoriaContratos(q),
     d.auditoriaReglas(new URLSearchParams(f.periodo ? { periodo: f.periodo } : {})),
     f.id ? d.auditoriaContrato(f.id).catch(() => null) : Promise.resolve(null),
+    d.auditoriaGate().catch(() => null),
   ]);
   const link = (c: Partial<typeof f>) => "?" + new URLSearchParams(Object.entries({ ...f, pagina: "", id: "", ...c }).filter(([k, v]) => v || k === "periodo")).toString();
   const embudo = res.embudo as { etapa: string; contratos: string }[];
@@ -114,6 +115,7 @@ async function Contenido({ searchParams }: { searchParams: Promise<SP> }) {
         </Card>
       </section>
 
+      {gate && <Compuerta g={gate} />}
       <TarjetaA19 />
       <nav className="mb-4 flex flex-wrap gap-2 text-sm">
         {PERIODOS.map(([v, l]) => (
@@ -163,7 +165,7 @@ async function Contenido({ searchParams }: { searchParams: Promise<SP> }) {
         </p>
       </section>
 
-      {detalle && <Detalle c={detalle} nombres={nombres} cerrar={link({ periodo: f.periodo, nivel: f.nivel, regla: f.regla, pagina: f.pagina })} />}
+      {detalle && <Detalle c={detalle} gate={gate} nombres={nombres} cerrar={link({ periodo: f.periodo, nivel: f.nivel, regla: f.regla, pagina: f.pagina })} />}
 
       <section>
         <h2 className="mb-2 text-xl font-semibold">Contratos por score</h2>
@@ -202,6 +204,37 @@ async function Contenido({ searchParams }: { searchParams: Promise<SP> }) {
   );
 }
 
+// S10 (ADR 0026): el histórico no es solo un tablero. El peor contrato de un contratista en este score decide, en la
+// compuerta, si asignarle en la emergencia pide segunda firma. Cifras de db/queries/45, sin NIT ni nombre.
+const RANGO = ["SIN_HALLAZGOS", "BAJO", "MEDIO", "ALTO", "CRITICO"];
+const pideS10 = (nivel: unknown, g: Fila | null) => !!g && RANGO.indexOf(String(nivel)) >= Math.max(RANGO.indexOf(String(g.nivel_min)), 2);
+
+function Compuerta({ g }: { g: Fila }) {
+  return (
+    <Card className="mb-8">
+      <CardHeader>
+        <CardTitle>Del histórico a la compuerta (S10)</CardTitle>
+        <CardDescription>
+          Asignar en la emergencia a un contratista cuyo peor contrato en SECOP tenga nivel {String(g.nivel_min)} o más
+          (score ≥ {n(g.corte)}, parámetro <span className="font-mono">gate_historial_nivel_min</span>) exige segunda firma de un
+          APROBADOR. Sin ella la compuerta rechaza la asignación y el rechazo queda en el libro con el contrato, el nivel, el
+          score y las reglas. Es una razón para revisar, no una prueba (PARAMETROS §5, ADR 0026).
+        </CardDescription>
+      </CardHeader>
+      <CardContent className="grid gap-6 md:grid-cols-[auto_1fr]">
+        <div>
+          <div className="font-mono text-5xl tabular-nums">{n(g.contratistas_s10)}</div>
+          <div className="text-sm text-muted-foreground">de {n(g.contratistas_crisis)} contratistas de la crisis pedirían segunda firma hoy</div>
+          <div className="text-sm text-muted-foreground">{n(g.contratos_s10)} contratos en {String(g.nivel_min)} o más</div>
+        </div>
+        <ul className="space-y-1 font-mono text-sm">
+          {(g.ejemplos as string[]).map((x) => <li key={x}>{x}</li>)}
+        </ul>
+      </CardContent>
+    </Card>
+  );
+}
+
 function Cobertura({ v }: { v: unknown }) {
   return v === "AUDITADO"
     ? <Badge variant="secondary" title="Contratista verificado con Croma (RUES, SECOP, Supersociedades)">verificado en Croma</Badge>
@@ -211,7 +244,7 @@ function Cobertura({ v }: { v: unknown }) {
 // Por qué un hallazgo quedó en 0 puntos: el régimen exceptúa el procedimiento, o la regla es informativa / repite otro hecho.
 const motivoCero = (h: Hallazgo) => (h.aplicacion === "EVIDENCIA_VENCIDA" ? "evidencia vencida" : Number(h.puntos_ordinario) > 0 ? "exceptuada por el régimen" : h.condicion.includes("mismo hecho") ? "mismo hecho que A19" : "informativa");
 
-function Detalle({ c, cerrar, nombres }: { c: Fila; cerrar: string; nombres: Record<string, string> }) {
+function Detalle({ c, cerrar, nombres, gate }: { c: Fila; cerrar: string; nombres: Record<string, string>; gate: Fila | null }) {
   const des = c.desglose as Hallazgo[];
   const suma = des.reduce((s, h) => s + Number(h.puntos), 0);
   return (
@@ -269,6 +302,13 @@ function Detalle({ c, cerrar, nombres }: { c: Fila; cerrar: string; nombres: Rec
             </TableRow>
           </TableBody>
         </Table>
+        {pideS10(c.nivel, gate) && (
+          <p className="mt-4 text-sm font-medium">
+            En la compuerta, asignarle a este contratista en la emergencia exige segunda firma (S10, nivel ≥ {String(gate?.nivel_min)}):{" "}
+            <span className="font-mono">historial: {String(c.id_contrato)} {String(c.nivel)} {String(c.score)}{(c.reglas as string[]).length ? ` (${(c.reglas as string[]).join(", ")})` : ""}</span>.
+            Sin ella, la asignación se rechaza y queda en el libro (PARAMETROS §5, ADR 0026).
+          </p>
+        )}
         {des.some((h) => h.regla === "A17" || h.regla === "A27") && (
           <p className="mt-4 text-sm">En la compuerta esto exige segunda firma (S9): lo asignado al proveedor frente a su patrimonio en RUES, con los mismos umbrales, antes de firmar la asignación (PARAMETROS §5, ADR 0014).</p>
         )}

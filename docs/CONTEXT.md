@@ -54,9 +54,10 @@ Si un término de este archivo choca con cómo lo usa el código o un documento,
 | Término | Definición | Dónde vive | Evitar |
 |---|---|---|---|
 | **Proveedor** | Persona jurídica o natural que vende a la emergencia por nuestra compuerta, identificada por NIT. | `proveedores` | vendedor; contratista (solo para contratos públicos, ver Contratista) |
-| **Señal** | Hecho verificable que suma puntos de riesgo a un proveedor (S1–S8 al validar; S9 capacidad al asignar), con fuente y fecha. | `proveedor_senales`; PARAMETROS §5 | bandera, flag |
+| **Señal** | Hecho verificable que suma puntos de riesgo a un proveedor (S1–S8 al validar; S9 capacidad y S10 historial en SECOP al asignar), con fuente y fecha. | `proveedor_senales`; PARAMETROS §5 | bandera, flag |
+| **Historial en la compuerta (S10)** | Señal que se evalúa al asignar: el peor contrato del proveedor en el histórico de SECOP según el score de auditoría. Con nivel ≥ `gate_historial_nivel_min` la asignación pide segunda firma; es una razón para revisar, no una prueba. Cruza a la persona natural por hash y nunca muestra su documento ni su nombre. | `historialSecop()` en `web/lib/compuerta.ts`; `proveedor_senales` código `S10`; ADR 0026 | antecedentes, lista negra |
 | **Score** | Suma de señales (0–100) que decide `VALIDADO`, `VALIDADO_CON_ALERTA` o `NO_VALIDADO`. | `proveedores.score`; `14_score_proveedor` | rating, calificación |
-| **Regla** | Criterio explicable y versionado que dispara una alerta o un rechazo (D1–D6, sobreprecio, S1–S9, C1–C5, P1, R1, CUPO). | consultas `db/queries/`, `db/agentes/`; PARAMETROS | heurística, modelo |
+| **Regla** | Criterio explicable y versionado que dispara una alerta o un rechazo (D1–D6, sobreprecio, S1–S10, C1–C5, P1, R1, CUPO). | consultas `db/queries/`, `db/agentes/`; PARAMETROS | heurística, modelo |
 | **Alerta** | Resultado de una regla: regla, nivel, entidad, número observado, umbral y texto legible. | `alertas` | aviso, notificación, score |
 | **Nivel** | Gravedad de una alerta: `INFO`, `ALERTA` o `BLOQUEA` (retiene hasta resolución autorizada). | `alertas.nivel` | severidad, prioridad |
 | **Referencia de precio** | Valor contra el que se compara un precio unitario (mediana local, SECOP o techo). | `precios_referencia`; PARAMETROS §4, §13 | precio de mercado, benchmark |

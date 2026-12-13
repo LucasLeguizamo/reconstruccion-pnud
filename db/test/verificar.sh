@@ -24,7 +24,7 @@ echo "== 0. base limpia"
 DB=default ch "DROP DATABASE IF EXISTS $T" >/dev/null
 "$ROOT/db/apply.sh" "$T" || exit 1
 "$ROOT/db/apply.sh" "$T" || exit 1   # idempotencia
-check "schema idempotente: 315 parametros, sin duplicar" "$(ch "SELECT count() FROM parametros")" "315"
+check "schema idempotente: 316 parametros, sin duplicar" "$(ch "SELECT count() FROM parametros")" "316"
 check "58 objetos (57 tablas y vistas + MV)" "$(ch "SELECT count() FROM system.tables WHERE database='$T'")" "58"
 "$ROOT/db/apply.sh" "$T" "$ROOT/db/test/escenario.sql" || exit 1
 
@@ -132,6 +132,25 @@ ch "INSERT INTO eventos_libro (id,emergencia_id,rubro,tipo,monto,ts,usuario,moti
 check "I5 con S9: solo s9-a1 (S9 disparada con una firma)" "$(qs 13_integridad_libro "anyIf(entidad, invariante='I5')" emergencia_id=s9)" "s9-a1"
 check "I4b con S9: la fila S9 no cuenta como evaluacion del proveedor" "$(qs 13_integridad_libro "toString(anyIf(ok, invariante='I4b'))" emergencia_id=s9)" "1"
 check "14 score del proveedor no mezcla S9 (sigue la evaluacion vigente)" "$(qs 14_score_proveedor "concat(toString(count()),' ',toString(any(score_total)))" emergencia_id=s9 nit=901894980)" "1 0"
+
+echo "== 7c. S10 historial en SECOP (ADR 0026): se registra por asignacion, 0 puntos, y exige segunda firma en I5"
+check "proveedor_senales acepta S10 (Enum8 migrado, ALTER idempotente)" "$(ch "SELECT count() FROM system.columns WHERE database='$T' AND table='proveedor_senales' AND name='codigo' AND position(type, '\'S10\' = 10') > 0")" "1"
+check "gate_historial_nivel_min sembrado en ALTO (PARAMETROS §5)" "$(ch "SELECT valor_txt FROM parametros_vigentes(emergencia_id='s10', a_fecha=now64(3)) WHERE clave='gate_historial_nivel_min'")" "ALTO"
+ch "INSERT INTO proveedores (emergencia_id,nit,razon_social,fecha_inscripcion,estado,score,evaluacion_id,vinculos,version) VALUES ('s10','901655627','P','2026-08-12','VALIDADO',0,'ev-0',[],1)" >/dev/null
+# s10-a1: historial CRITICO con una firma (rompe I5); s10-a2: con dos firmas (cumple); s10-a3: S10 evaluada sin disparar, una firma (cumple).
+ch "INSERT INTO proveedor_senales (emergencia_id,nit,evaluacion_id,codigo,disparada,puntos,valor,umbral,fuente,detalle,ts) VALUES
+  ('s10','901655627','ev-0','S1',0,0,'','','RUES','validado','2026-08-12 09:00:00'),
+  ('s10','901655627','s10-a1','S10',1,0,'CRITICO 85 (CO1.PCCNTR.10044137)','nivel ≥ ALTO (score ≥ 40)','SECOP','historial: CO1.PCCNTR.10044137 CRITICO 85 (A15, A21, A27)','2026-08-13 10:00:00'),
+  ('s10','901655627','s10-a2','S10',1,0,'CRITICO 85 (CO1.PCCNTR.10044137)','nivel ≥ ALTO (score ≥ 40)','SECOP','con dos firmas','2026-08-13 11:00:00'),
+  ('s10','901655627','s10-a3','S10',0,0,'MEDIO 30 (CO1.PCCNTR.1)','nivel ≥ ALTO (score ≥ 40)','SECOP','no dispara','2026-08-13 12:00:00')" >/dev/null
+ch "INSERT INTO eventos_libro (id,emergencia_id,rubro,tipo,monto,ts,usuario,motivo,pesos,proveedor_nit,asignacion_id,aprobaciones) VALUES
+  ('s10-rep','s10','GLOBAL','REPROGRAMACION',0,'2026-08-12 09:00:00','u','m',map('A',1000000),'','',[]),
+  ('s10-add','s10','GLOBAL','ADICION',100000000000,'2026-08-12 09:00:00','u','m',map(),'','',[]),
+  ('s10-a1','s10','A','ASIGNACION',10000000,'2026-08-13 10:00:00','u','m',map(),'901655627','s10-a1',[]),
+  ('s10-a2','s10','A','ASIGNACION',10000000,'2026-08-13 11:00:00','u','m',map(),'901655627','s10-a2',['u','aprob1']),
+  ('s10-a3','s10','A','ASIGNACION',10000000,'2026-08-13 12:00:00','u','m',map(),'901655627','s10-a3',[])" async_insert=0 >/dev/null
+check "I5 con S10: solo s10-a1 (historial CRITICO con una firma)" "$(qs 13_integridad_libro "anyIf(entidad, invariante='I5')" emergencia_id=s10)" "s10-a1"
+check "I4b con S10: la fila S10 no cuenta como evaluacion del proveedor" "$(qs 13_integridad_libro "toString(anyIf(ok, invariante='I4b'))" emergencia_id=s10)" "1"
 
 echo "== 8. invariantes nuevas (regresion de los errores de logica)"
 L="INSERT INTO eventos_libro (id,emergencia_id,rubro,tipo,monto,ts,usuario,motivo,pesos,proveedor_nit,asignacion_id,factura_id,aprobaciones) VALUES"
@@ -248,6 +267,9 @@ check "DV de la DIAN en las variantes del NIT (ICSSA 901450894-6)" "$(echo 90145
 check "cobertura_contratista: k8 AUDITADO, k1 NO_AUDITADO; reglas lista solo las que suman" "$(ch "SELECT arrayStringConcat(groupArray(concat(id_contrato,':',cobertura_contratista,':',toString(has(reglas,'A6')))),',') FROM (SELECT * FROM v_score_contrato WHERE id_contrato IN ('k1','k5','k8') ORDER BY id_contrato)")" "k1:NO_AUDITADO:1,k5:NO_AUDITADO:0,k8:AUDITADO:0"
 check "el desglose suma exactamente puntos_brutos y score = least(brutos, tope)" "$(ch "SELECT countIf(arraySum(arrayMap(x -> toUInt32(x.puntos), desglose)) != puntos_brutos OR score != least(puntos_brutos, 100)) FROM v_score_contrato")" "0"
 check "cada regla de §21 tiene nombre, base legal, puntos, severidad, tipo y aplicacion" "$(ch "SELECT uniqExact(clave) FROM parametros WHERE match(clave, '^aud_(nombre|base_legal|puntos|severidad|tipo|aplicacion)_A[0-9]+$')")" "180"
+echo "-- 45 S10 historial en la compuerta: contratistas de la crisis con su peor contrato en nivel >= gate_historial_nivel_min (ADR 0026)"
+check "45: nivel_min y corte salen de parametros (ALTO, 40)" "$(qs 45_gate_historial "concat(nivel_min,' ',toString(corte))" emergencia_id=s10)" "ALTO 40"
+check "45: solo k8 (CRITICO 70) pediria segunda firma; el ejemplo dice contrato, nivel, score y reglas, sin NIT ni nombre" "$(qs 45_gate_historial "concat(toString(contratistas_s10),' ',toString(contratos_s10),' ',arrayStringConcat(ejemplos,'|'))" emergencia_id=s10)" "1 1 historial: k8 CRITICO 70 (A15, A16, A27, A28)"
 check "hallazgos_contrato es append-only: una segunda corrida agrega, no reemplaza" "$(ENV_FILE="${ENV_FILE:-$ROOT/.env}" "$ROOT/db/auditoria/correr.sh" "$T" aud-test-2 >/dev/null; ch "SELECT uniqExact(corrida_id) FROM hallazgos_contrato")" "2"
 FNGRD_SIN_RED=1 "$ROOT/db/ingesta_fngrd.sh" "$T" >/dev/null; FNGRD_SIN_RED=1 "$ROOT/db/ingesta_fngrd.sh" "$T" >/dev/null   # idempotencia, sin red
 check "22 FNGRD sismo: 7 FIC, todos CUADRAN con lo declarado, 343.513.641.306,50 en 19 actos, 1 en la subcuenta SISMO 2026, 0 contratos del SNGRD en SECOP" \
@@ -327,7 +349,7 @@ check "dentro del override gana la ultima version vigente a la fecha" "$(pv prio
 ch "$PI ('*','umbral_alerta',0.90,2,'2026-05-01 00:00:00','u','global posterior al override')" async_insert=0 >/dev/null
 check "un global MAS NUEVO no tapa el override de la emergencia (el bug de C1-C4)" "$(pv prio '2026-05-15 00:00:00') / $(pv otra '2026-05-15 00:00:00')" "0.5 emergencia v1 / 0.9 global v2"
 check "una version con vigente_desde futuro no se ve antes de su fecha" "$(pv otra '2026-04-30 00:00:00')" "0.8 global v1"
-check "solo claves de la emergencia + globales: 315 claves" "$(ch "SELECT count() FROM parametros_vigentes(emergencia_id='prio', a_fecha=now64(3))")" "315"
+check "solo claves de la emergencia + globales: 316 claves" "$(ch "SELECT count() FROM parametros_vigentes(emergencia_id='prio', a_fecha=now64(3))")" "316"
 ch "$PI ('observacion','oc_fracc_min_contratos',4,2,'2026-01-01 00:00:00','u','override: C1 ahora exige 4 contratos')" async_insert=0 >/dev/null
 check "C1 respeta el override de la emergencia 'observacion' (k3 ya no completa 4 contratos)" "$(ag C1)" ""
 
