@@ -1,8 +1,11 @@
+import { metadatosPagina } from "@/lib/seo";
 import { Suspense } from "react";
 import Link from "next/link";
 import { io } from "next/cache";
 import { pildorasAprobadas } from "@/lib/publico/pildoras.ts";
 import { Tarjeta, type VistaPildora } from "./tarjeta";
+
+export const metadata = metadatosPagina("/pildoras");
 
 type SP = Record<string, string | string[] | undefined>;
 

@@ -1,9 +1,12 @@
+import { metadatosPagina } from "@/lib/seo";
 import { Suspense } from "react";
 import Link from "next/link";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import * as d from "@/lib/publico/datos.ts";
+
+export const metadata = metadatosPagina("/auditoria");
 
 // Auditoría del histórico SECOP (ADR 0010, ADR 0011, PARAMETROS §21). Lee la misma capa pública que /api/v1/contratos/auditoria:
 // sin PII, y el desglose de cada contrato suma exactamente su score. Los números de cada regla vienen en el hallazgo, no aquí.

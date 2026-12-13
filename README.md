@@ -1,4 +1,10 @@
-# Reconstrucción — PNUD × ClickHouse
+# Reconstrucción: control previo del gasto de emergencias con ClickHouse
+
+Proyecto de código público del hackathon PNUD × ClickHouse para el control previo del gasto de emergencias en Colombia. Incluye cupos por rubro, un libro auditable de movimientos y observación de contratos de urgencia manifiesta publicados en SECOP II. La app usa Next.js y TypeScript; las reglas y consultas se ejecutan sobre ClickHouse.
+
+**Estado:** prototipo de hackathon con datos de demo identificados como sintéticos. La observación externa genera indicadores para revisión; no declara fraude ni bloquea contratos de SECOP. La integración operativa con entidades está propuesta.
+
+**Explorar:** [instalación y demo](#cómo-correr-la-demo) · [arquitectura](docs/PLAN.md) · [reglas y parámetros](docs/PARAMETROS.md) · [API pública](web/public/llms.txt) · [SEO y publicación](docs/SEO.md) · [video de la demo](#video-de-la-demo).
 
 > **¿Cómo validar el gasto de una emergencia _antes_ de asignar los recursos, y no cuando el dinero ya se giró?**
 

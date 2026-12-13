@@ -8,6 +8,8 @@ import { usuarioActual } from "@/lib/sesion.ts";
 import { Decidir } from "../formularios";
 import { Tarjeta, leerDatos } from "../tarjeta";
 
+export const metadata = { title: "Cola de aprobación de píldoras", robots: { index: false, follow: true } };
+
 // Cola de aprobación. Leer es público (transparencia: se ve qué está por publicarse y qué se rechazó y por qué);
 // aprobar o rechazar exige rol COMUNICACIONES y no haber generado la píldora (lo vuelve a exigir el servidor).
 export default function Page() {

@@ -1,3 +1,4 @@
+import { metadatosPagina } from "@/lib/seo";
 import { Suspense } from "react";
 import { io } from "next/cache";
 import { readFileSync } from "node:fs";
@@ -14,6 +15,8 @@ import { esEventoPildora } from "@/lib/pildoras/hechos.ts";
 import { GenerarPildora } from "../pildoras/formularios";
 import { PrepararPqr } from "../pqr/formularios";
 import { estadoPorOrigen } from "@/lib/pqr/almacen.ts";
+
+export const metadata = metadatosPagina("/cuadre");
 
 // El cálculo del cuadre es el de db/queries/01_cuadre_actual.sql: una sola fuente, la misma que prueba verificar.sh.
 const CUADRE = readFileSync(join(process.cwd(), "../db/queries/01_cuadre_actual.sql"), "utf8");

@@ -699,3 +699,14 @@ Decisión en [ADR 0012](adr/0012-pqr-a-la-contraloria.md). Desde una alerta o un
 
 Son claves de texto: se cambian por emergencia con semilla o migración revisada, no desde `/parametros` (§16).
 
+## 23. Publicación e indexación web
+
+Configuración de presentación y despliegue, sin efecto sobre reglas de gasto ni filas de `parametros`. Decisión en [ADR 0019](adr/0019-indexacion-publica.md).
+
+| Parámetro | Valor | Uso |
+|---|---|---|
+| `SITE_URL` | sin establecer | origen HTTP(S) definitivo, sin ruta, query, fragmento ni credenciales; usado para canónicas y sitemap |
+| `seo_imagen_formato` | 1200 × 630 px, PNG | tarjeta Open Graph y Twitter, generada sin consultar datos del libro |
+
+Indexación habilitada solo con `SITE_URL` no local y entorno de producción (`VERCEL_ENV=production` en Vercel; fuera de Vercel, `NODE_ENV=production`). Desarrollo, previews y despliegues sin dominio indican `noindex` y no publican URLs en el sitemap. Login, cola de borradores y respuestas de la API indican `noindex` también en producción. La API conserva su acceso público de solo lectura.
+

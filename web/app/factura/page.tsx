@@ -1,3 +1,4 @@
+import { metadatosPagina } from "@/lib/seo";
 import { Suspense } from "react";
 import Link from "next/link";
 import { io } from "next/cache";
@@ -10,6 +11,8 @@ import { ACCION_ROL, rolesEn, type Rol } from "@/lib/permisos.ts";
 import { Ciclo, Retenciones, type FacturaOpcion } from "./formularios";
 import { PrepararPqr } from "../pqr/formularios";
 import { estadoPorOrigen } from "@/lib/pqr/almacen.ts";
+
+export const metadata = metadatosPagina("/factura");
 
 type SP = Record<string, string | string[] | undefined>;
 const cop = (n: number | string) => "$" + Math.round(Number(n)).toLocaleString("es-CO");

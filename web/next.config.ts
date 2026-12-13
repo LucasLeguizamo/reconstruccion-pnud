@@ -1,5 +1,6 @@
 import { join } from "node:path";
 import type { NextConfig } from "next";
+import { indexable } from "./lib/seo.ts";
 
 // Credenciales de ClickHouse en el .env de la raíz del repo (el mismo que usan los scripts de db/).
 try {
@@ -20,7 +21,9 @@ const nextConfig: NextConfig = {
       { key: "Access-Control-Allow-Headers", value: "Content-Type" },
     ];
     return [
-      { source: "/api/v1/:path*", headers: cors },
+      // Los bots deben poder rastrear para leer noindex, incluso en un preview enlazado.
+      ...(!indexable() ? [{ source: "/:path*", headers: [{ key: "X-Robots-Tag", value: "noindex" }] }] : []),
+      { source: "/api/v1/:path*", headers: [...cors, { key: "X-Robots-Tag", value: "noindex" }] },
       { source: "/llms.txt", headers: cors },
     ];
   },
