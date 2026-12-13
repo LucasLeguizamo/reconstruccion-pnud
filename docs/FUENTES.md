@@ -43,7 +43,8 @@ Herramientas del conector MCP de Croma **confirmadas el 12-dic-2026** (listado d
 ## 5. Fuentes oficiales leídas para NORMATIVA
 
 - Función Pública, Gestor Normativo: Decretos 1261 y 1422 de 2026; Ley 1474 de 2011, arts. 83-84.
-- UNGRD: [Res. 0765 de 2026](http://portal.gestiondelriesgo.gov.co/Documents/Resoluciones/RESOLUCION_0765_DEL_26_DE_AGOSTO_DEL_2026.pdf).
+- UNGRD: [Res. 0765 de 2026](http://portal.gestiondelriesgo.gov.co/Documents/Resoluciones/RESOLUCION_0765_DEL_26_DE_AGOSTO_DEL_2026.pdf). Las 19 resoluciones de transferencia del FNGRD a los FIC del sismo (0767–0954), con la URL de cada una, están en `db/fuentes/fngrd_sismo_transferencias.csv` (ADR 0018); el índice es el [portal de resoluciones](http://portal.gestiondelriesgo.gov.co/Paginas/Resoluciones.aspx) y el [repositorio](https://repositorio.gestiondelriesgo.gov.co).
+- UNGRD, respuesta a la Cámara del 18-oct-2026 (radicado 2026EE19247): [PDF](https://www.camara.gov.co/wp-content/uploads/2026/10/control_politico/respuestas/8049/Respuesta-UNGRD.-Prop-No.-05-oct.-21-26.pdf). Confirma que el FNGRD no ha celebrado contratos del Decreto 1171.
 - MinVivienda: [Res. 869 de 2026](https://minvivienda.gov.co/sites/default/files/normativa/0869-2026_.pdf) y la [convocatoria de vivienda nueva](https://minvivienda.gov.co/sala-de-prensa/minvivienda-abre-convocatoria-para-que-familias-damnificadas-por-el-sismo-del-10-de-agosto-accedan-subsidios-para-vivienda-nueva).
 - DIAN: [Res. 000165 de 2023](https://www.dian.gov.co/normatividad/Normatividad/Resoluci%C3%B3n%20000165%20de%2001-11-2023.pdf) y el anexo técnico 1.9.
 - PNUD: [How we buy](https://www.undp.org/procurement/doing-business-undp/how-we-buy) (umbrales de compra).

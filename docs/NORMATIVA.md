@@ -246,7 +246,7 @@ Ninguna bloquea por sí sola, salvo la inhabilidad en firme (X2). Los umbrales v
 - **R-REGIMEN**: el contrato invoca el art. 66 sin recursos del FNGRD o del fondo territorial (CCE C-1624).
 - **R-ADICION**: adición sin justificación publicada (reemplaza a C6).
 - Las cinco reglas del contratista (X1 a X5, §7.6).
-- La ingesta de SECOP filtra solo `justificacion_modalidad_de = 'Urgencia manifiesta'` (`db/ingesta_secop.sh`). Los contratos del FNGRD por el art. 66 probablemente queden fuera [POR VERIFICAR: cómo los registra SECOP II, posiblemente como «régimen especial»]. Ahí ocurrió el caso carrotanques.
+- La ingesta de SECOP trae la urgencia manifiesta y lo que el SNGRD contrata por «Contratación régimen especial» (`db/ingesta_secop.sh`, HISTORICO §9). Verificado el 12-dic-2026: el FNGRD no tiene en SECOP contratos ni procesos del sismo; su plata del sismo salió por 19 resoluciones de transferencia a FIC territoriales ($343.513 millones), que el sistema lee aparte (HISTORICO §11, ADR 0018). El caso carrotanques fue una orden de proveeduría del FNGRD.
 
 ### 7.8 Lo que el sistema no puede afirmar
 
