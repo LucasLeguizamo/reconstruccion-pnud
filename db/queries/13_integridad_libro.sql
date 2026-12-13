@@ -8,7 +8,7 @@
 -- I4c factura de un NIT distinto al proveedor de su asignacion ·
 -- I5 firmas: reserva (aprobaciones_reserva), rubro CRITICO tras asignar (aprobaciones_critico) o proveedor
 --    VALIDADO_CON_ALERTA al asignar (aprobaciones_proveedor_alerta). Firmas = usuario + aprobaciones, distintos ·
--- I6 PAGO de una factura con alerta BLOQUEA abierta · IMV el cuadre materializado coincide con el libro.
+-- I6 PAGO de una factura con alerta BLOQUEA no resuelta (ABIERTA o DESCARTADA; ADR 0007) · IMV el cuadre materializado coincide con el libro.
 -- Parametros: {emergencia_id:String}
 WITH
 prm AS (
@@ -116,7 +116,7 @@ SELECT 'I6', 'pagos de facturas con alerta BLOQUEA abierta', arrayStringConcat(g
 FROM eventos_libro
 WHERE emergencia_id = {emergencia_id:String} AND tipo = 'PAGO'
   AND factura_id IN (SELECT entidad_id FROM alertas FINAL WHERE emergencia_id = {emergencia_id:String}
-                     AND entidad_tipo = 'FACTURA' AND nivel = 'BLOQUEA' AND estado = 'ABIERTA')
+                     AND entidad_tipo = 'FACTURA' AND nivel = 'BLOQUEA' AND estado != 'RESUELTA')
 UNION ALL
 SELECT 'I4a', 'facturas sin asignacion existente', '', toInt64(count()), 0, count() = 0
 FROM facturas WHERE emergencia_id = {emergencia_id:String}

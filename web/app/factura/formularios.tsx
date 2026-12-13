@@ -5,7 +5,8 @@ import { GlassButton, GlassTabs } from "@/components/liquid-glass";
 import { GlassSelect } from "@/components/liquid-glass/glass-select";
 import { GlassInput } from "@/components/liquid-glass/glass-input";
 import { toast } from "@/components/liquid-glass/glass-toast";
-import { cargarFactura, pagar, registrarRecibido, type Resultado } from "./acciones";
+import { cargarFactura, pagar, registrarRecibido, resolverAlerta, type Resultado } from "./acciones";
+import { FormularioConFirma } from "../cuadre/sobregiro";
 
 export type AsignacionOpcion = { id: string; rubro: string; nit: string; razon: string; saldo: number };
 export type Item = { codigo: string; nombre: string; unidad: string; techo: number | null };
@@ -151,5 +152,35 @@ function Pagar({ e, facturas, falta }: { e: string; facturas: FacturaOpcion[]; f
         options={facturas.map((x) => ({ value: x.id, label: `${x.numero} · ${x.estado} · causado ${cop(x.causado)} · pagado ${cop(x.pagado)}` }))} />
       <Campo key={id} name="monto" label="Monto del giro (COP)" defaultValue={String(f ? Math.max(f.causado - f.pagado, 0) || f.total : "")} numerico />
     </Formulario>
+  );
+}
+
+export type Retencion = { id: string; factura: string; regla: string; detalle: string };
+type Firmante = { id: string; nombre: string; roles: string[] };
+
+// Salida de un pago retenido (ADR 0007): REVISOR_COMPRAS propone RESUELTA o DESCARTADA con justificación y un APROBADOR
+// distinto (y que no cargó la factura) firma con su PIN. Solo RESUELTA libera el giro; todo queda en el libro.
+export function Retenciones({ e, filas, falta, firmantes, solicitante }: {
+  e: string; filas: Retencion[]; falta: string | null; firmantes: Firmante[]; solicitante: string | null;
+}) {
+  if (!filas.length) return null;
+  return (
+    <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
+      {filas.map((r) => (
+        <div key={r.id} className="rounded-2xl border bg-gradient-to-br from-[#0468B1] to-[#0b4f8a] p-4 text-white">
+          <p className="text-base font-semibold">{r.factura} · <span className="font-mono">{r.regla}</span> · pago retenido</p>
+          <p className="mt-1 text-sm text-white/85">{r.detalle}</p>
+          <div className="mt-3">
+            <FormularioConFirma accion={resolverAlerta} enviar="Resolver con dos firmas" falta={falta} firmantes={firmantes} solicitante={solicitante}>
+              <input type="hidden" name="e" value={e} />
+              <input type="hidden" name="alerta" value={r.id} />
+              <GlassSelect name="resolucion" label={<span className={etiqueta}>Resolución</span>} defaultValue="RESUELTA" className="w-full"
+                options={[{ value: "RESUELTA", label: "RESUELTA · revisada y autorizada: libera el pago" }, { value: "DESCARTADA", label: "DESCARTADA · se cierra sin pagar la factura" }]} />
+              <Campo name="motivo" label="Justificación (obligatoria)" placeholder="Cotización de emergencia adjunta; precio de flete incluido" />
+            </FormularioConFirma>
+          </div>
+        </div>
+      ))}
+    </div>
   );
 }

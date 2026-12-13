@@ -27,6 +27,10 @@ const mill = (n: number | string) => "$" + (Number(n) / 1e6).toLocaleString("es-
 const REGLA: Record<string, string> = {
   CUPO: "Cupo agotado o insuficiente", MONTO_MAX: "Excede el máximo por asignación", PROVEEDOR: "Proveedor no validado",
   FIRMAS: "Faltan firmas", R1: "Rol o separación de funciones", MONTO: "Monto inválido", TOTAL: "Reducción mayor al total", RUBRO: "Rubro inexistente",
+  ACTOR: "Adición sin compromiso verificado", D5: "Fraccionamiento sin segunda firma", CATALOGO: "Ítem fuera del catálogo", FECHA: "Fecha de factura inválida",
+  SOBREPRECIO: "Pago retenido por sobreprecio", SIN_REFERENCIA: "Pago retenido: ítem sin techo", D4: "Pago retenido: casi duplicado",
+  D1: "CUFE repetido", D2: "Número + NIT repetido", D3: "Archivo repetido", I2: "Sobre lo asignado", I3: "Pago sin recibido", I4: "Factura sin asignación",
+  JUSTIFICACION: "Falta justificación", ALERTA: "Alerta inexistente o ya resuelta",
 };
 
 type SP = Record<string, string | string[] | undefined>;
@@ -45,7 +49,7 @@ async function Cuadre({ searchParams }: { searchParams: Promise<SP> }) {
   const sp = await searchParams;
   const e = (Array.isArray(sp.e) ? sp.e[0] : sp.e) || "sismo-demo";
   await io(); // sesión y libro se leen en cada petición (Cache Components)
-  const [usuario, usuarios, rubros, proveedores, libro, detenido, ultimos, aceptados, liberables] = await Promise.all([
+  const [usuario, usuarios, rubros, proveedores, libro, detenido, ultimos, aceptados, liberables, actores] = await Promise.all([
     usuarioActual(), usuariosDemo(),
     q<{ rubro: string; nombre: string; total_vigente: string; tope: string; comprometido: string; causado: string; pagado: string; disponible: string; sobregiro: string; uso_pct: number; estado: string }>(CUADRE, { emergencia_id: e }),
     q<{ nit: string; razon_social: string; estado: string }>(
@@ -69,6 +73,14 @@ async function Cuadre({ searchParams }: { searchParams: Promise<SP> }) {
               sumIf(monto, tipo = 'ASIGNACION') - sumIf(monto, tipo = 'LIBERACION') - sumIf(monto, tipo = 'FACTURA') AS liberable
        FROM eventos_libro WHERE emergencia_id = {e:String} AND asignacion_id != '' AND tipo IN ('ASIGNACION', 'LIBERACION', 'FACTURA')
        GROUP BY asignacion_id HAVING countIf(tipo = 'ASIGNACION') > 0 AND liberable > 0 ORDER BY liberable DESC`, { e }),
+    // Actores (PARAMETROS §8): solo uno VERIFICADO aporta, y nunca más que su compromiso (lo decide la compuerta).
+    q<{ id: string; nombre: string; tipo: string; estado: string; compromiso: string; aportado: string }>(
+      `SELECT a.id AS id, a.nombre AS nombre, toString(a.tipo) AS tipo, toString(a.estado) AS estado, a.compromiso_monto AS compromiso,
+              ifNull(l.ap, 0) AS aportado
+       FROM (SELECT * FROM actores FINAL WHERE emergencia_id = {e:String}) AS a
+       LEFT JOIN (SELECT actor_id, sumIf(monto, tipo = 'ADICION') - sumIf(monto, tipo = 'REDUCCION') AS ap FROM eventos_libro
+                  WHERE emergencia_id = {e:String} AND actor_id != '' AND tipo IN ('ADICION', 'REDUCCION') GROUP BY actor_id) AS l ON l.actor_id = a.id
+       ORDER BY a.estado, a.id`, { e }),
   ]);
   const nDetenidos = detenido.reduce((a, r) => a + Number(r.n), 0);
   const montoDetenido = detenido.reduce((a, r) => a + Number(r.bloqueado), 0);
@@ -104,7 +116,8 @@ async function Cuadre({ searchParams }: { searchParams: Promise<SP> }) {
           <div className="mt-6 grid grid-cols-1 gap-3 lg:grid-cols-2">
             <Asignar e={e} rubros={rubros.map((r) => ({ value: r.rubro, label: `${r.rubro} · ${r.nombre}${r.estado === "ABIERTO" ? "" : ` · ${r.estado}`}` }))} proveedores={proveedores}
               falta={falta(ACCION_ROL.asignar)} firmantes={firmantes} solicitante={usuario?.id ?? null} />
-            <Presupuesto e={e} falta={{ ADICION: falta(ACCION_ROL.adicion), REDUCCION: falta(ACCION_ROL.reduccion) }} />
+            <Presupuesto e={e} falta={{ ADICION: falta(ACCION_ROL.adicion), REDUCCION: falta(ACCION_ROL.reduccion) }} firmantes={firmantes} solicitante={usuario?.id ?? null}
+              actores={actores.map((a) => ({ ...a, compromiso: Number(a.compromiso), aportado: Number(a.aportado) }))} />
           </div>
         </div>
       </section>

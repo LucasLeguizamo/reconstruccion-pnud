@@ -24,7 +24,7 @@ echo "== 0. base limpia"
 DB=default ch "DROP DATABASE IF EXISTS $T" >/dev/null
 "$ROOT/db/apply.sh" "$T" || exit 1
 "$ROOT/db/apply.sh" "$T" || exit 1   # idempotencia
-check "schema idempotente: 63 parametros, sin duplicar" "$(ch "SELECT count() FROM parametros")" "63"
+check "schema idempotente: 67 parametros, sin duplicar" "$(ch "SELECT count() FROM parametros")" "67"
 check "29 objetos (28 tablas y vistas + MV)" "$(ch "SELECT count() FROM system.tables WHERE database='$T'")" "29"
 "$ROOT/db/apply.sh" "$T" "$ROOT/db/test/escenario.sql" || exit 1
 
@@ -72,6 +72,12 @@ check "proveedor C: ReplacingMergeTree deja la version 2" "$(ch "SELECT estado, 
 check "actor cooperante RETIRADO, ONG solo ANUNCIADA" "$(ch "SELECT arrayStringConcat(groupArray(concat(id,':',toString(estado))),',') FROM (SELECT id, estado FROM actores FINAL WHERE emergencia_id='$E' ORDER BY id)")" "act-coop:RETIRADO,act-gob:VERIFICADO,act-ong:ANUNCIADO,act-priv:VERIFICADO"
 check "total vigente = solo actores verificados (ADICION - REDUCCION)" "$(ch "SELECT sum(total_delta) FROM cuadre_rubro WHERE emergencia_id='$E'")" "1900000000"
 check "v_facturas_estado: duplicada RECHAZADA y pago de la factura con sobreprecio bloqueado" "$(ch "SELECT arrayStringConcat(groupArray(concat(id,':',estado,':',toString(pago_bloqueado))),',') FROM (SELECT id, estado, pago_bloqueado FROM v_facturas_estado WHERE id IN ('fac-1001','fac-1001-dup','fac-over') ORDER BY id)")" "fac-1001:PAGADA:0,fac-1001-dup:RECHAZADA:1,fac-over:RECIBIDA:1"
+# Resolucion de una alerta (ADR 0007): version nueva de la misma alerta. DESCARTADA sigue reteniendo; RESUELTA libera.
+ch "INSERT INTO alertas (id,emergencia_id,regla,nivel,entidad_tipo,entidad_id,detalle,estado,resuelta_por,version,ts) VALUES ('al-sp-1','sismo-2026','SOBREPRECIO','BLOQUEA','FACTURA','fac-over','x','DESCARTADA','compras1,aprob1',2,'2026-08-12 15:00:00')" async_insert=0 >/dev/null
+check "alerta DESCARTADA sigue reteniendo el pago" "$(ch "SELECT toString(pago_bloqueado) FROM v_facturas_estado WHERE id='fac-over' LIMIT 1")" "1"
+ch "INSERT INTO alertas (id,emergencia_id,regla,nivel,entidad_tipo,entidad_id,detalle,estado,resuelta_por,version,ts) VALUES ('al-sp-1','sismo-2026','SOBREPRECIO','BLOQUEA','FACTURA','fac-over','x','RESUELTA','compras1,aprob1',3,'2026-08-12 15:00:00')" async_insert=0 >/dev/null
+check "alerta RESUELTA (version nueva, mismo id) libera el pago" "$(ch "SELECT toString(pago_bloqueado) FROM v_facturas_estado WHERE id='fac-over' LIMIT 1")" "0"
+check "el libro acepta el evento RESOLUCION (Enum8 migrado)" "$(ch "SELECT toInt8(CAST('RESOLUCION' AS Enum8('ADICION' = 1, 'REDUCCION' = 2, 'REPROGRAMACION' = 3, 'ASIGNACION' = 4, 'LIBERACION' = 5, 'FACTURA' = 6, 'RECIBIDO' = 7, 'PAGO' = 8, 'RECHAZO' = 9, 'DESBLOQUEO' = 10, 'SOBREGIRO' = 11, 'RESOLUCION' = 12))) * (SELECT count() FROM system.columns WHERE database='$T' AND table='eventos_libro' AND name='tipo' AND position(type, 'RESOLUCION') > 0)")" "12"
 
 echo "== 5. idempotencia de inserts (insert_deduplication_token)"
 INS="INSERT INTO eventos_libro (id,emergencia_id,rubro,tipo,monto,ts,usuario,motivo) VALUES ('dd-1','dedup','ALB','ASIGNACION',1000,'2026-08-10 10:00:00','u','prueba')"
@@ -178,7 +184,7 @@ check "dentro del override gana la ultima version vigente a la fecha" "$(pv prio
 ch "$PI ('*','umbral_alerta',0.90,2,'2026-05-01 00:00:00','u','global posterior al override')" async_insert=0 >/dev/null
 check "un global MAS NUEVO no tapa el override de la emergencia (el bug de C1-C4)" "$(pv prio '2026-05-15 00:00:00') / $(pv otra '2026-05-15 00:00:00')" "0.5 emergencia v1 / 0.9 global v2"
 check "una version con vigente_desde futuro no se ve antes de su fecha" "$(pv otra '2026-04-30 00:00:00')" "0.8 global v1"
-check "solo claves de la emergencia + globales: 63 claves" "$(ch "SELECT count() FROM parametros_vigentes(emergencia_id='prio', a_fecha=now64(3))")" "63"
+check "solo claves de la emergencia + globales: 67 claves" "$(ch "SELECT count() FROM parametros_vigentes(emergencia_id='prio', a_fecha=now64(3))")" "67"
 ch "$PI ('observacion','oc_fracc_min_contratos',4,2,'2026-01-01 00:00:00','u','override: C1 ahora exige 4 contratos')" async_insert=0 >/dev/null
 check "C1 respeta el override de la emergencia 'observacion' (k3 ya no completa 4 contratos)" "$(ag C1)" ""
 

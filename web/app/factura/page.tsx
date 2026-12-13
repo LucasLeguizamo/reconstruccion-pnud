@@ -5,9 +5,9 @@ import { q } from "@/lib/ch.ts";
 import { Badge } from "@/components/ui/badge";
 import { Card } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { usuarioActual } from "@/lib/sesion.ts";
+import { usuarioActual, usuariosDemo } from "@/lib/sesion.ts";
 import { ACCION_ROL, rolesEn, type Rol } from "@/lib/permisos.ts";
-import { Ciclo, type FacturaOpcion } from "./formularios";
+import { Ciclo, Retenciones, type FacturaOpcion } from "./formularios";
 
 type SP = Record<string, string | string[] | undefined>;
 const cop = (n: number | string) => "$" + Math.round(Number(n)).toLocaleString("es-CO");
@@ -31,8 +31,8 @@ async function Facturas({ searchParams }: { searchParams: Promise<SP> }) {
   const sp = await searchParams;
   const e = (Array.isArray(sp.e) ? sp.e[0] : sp.e) || "sismo-demo";
   await io(); // sesión y libro se leen en cada petición
-  const [usuario, asignaciones, items, facturas, lineas, retenciones, rechazos] = await Promise.all([
-    usuarioActual(),
+  const [usuario, usuarios, asignaciones, items, facturas, lineas, retenciones, rechazos] = await Promise.all([
+    usuarioActual(), usuariosDemo(),
     // Saldo por facturar de cada asignación = asignado − liberado − facturado (invariante 2).
     q<{ id: string; rubro: string; nit: string; razon: string; saldo: string }>(
       `SELECT l.id AS id, l.r AS rubro, l.nit AS nit, coalesce(p.razon_social, l.nit) AS razon, l.saldo AS saldo FROM (
@@ -52,12 +52,12 @@ async function Facturas({ searchParams }: { searchParams: Promise<SP> }) {
     q<{ factura_id: string; linea: number; item: string; cantidad: number; precio: string }>(
       `SELECT factura_id, linea, item_catalogo AS item, toFloat64(cantidad) AS cantidad, precio_unitario AS precio FROM factura_items
        WHERE emergencia_id = {e:String} ORDER BY factura_id, linea LIMIT 1 BY factura_id, linea`, { e }),
-    q<{ entidad_id: string; regla: string; nivel: string; detalle: string }>(
-      `SELECT entidad_id, regla, toString(nivel) AS nivel, detalle FROM alertas FINAL
+    q<{ id: string; entidad_id: string; regla: string; nivel: string; detalle: string }>(
+      `SELECT id, entidad_id, regla, toString(nivel) AS nivel, detalle FROM alertas FINAL
        WHERE emergencia_id = {e:String} AND entidad_tipo = 'FACTURA' AND estado = 'ABIERTA' ORDER BY ts`, { e }),
     q<{ ts: string; regla: string; intentado: string; factura_id: string; monto: string; motivo: string; usuario: string }>(
       `SELECT toString(ts) AS ts, regla, toString(tipo_intentado) AS intentado, factura_id, monto, motivo, usuario FROM eventos_libro
-       WHERE emergencia_id = {e:String} AND tipo = 'RECHAZO' AND tipo_intentado IN ('FACTURA', 'RECIBIDO', 'PAGO')
+       WHERE emergencia_id = {e:String} AND tipo = 'RECHAZO' AND tipo_intentado IN ('FACTURA', 'RECIBIDO', 'PAGO', 'RESOLVER_ALERTA')
        ORDER BY ts DESC, id DESC LIMIT 12`, { e }),
   ]);
   // Solo para mostrar el botón deshabilitado con su motivo; la protección es exigir() en cada server action.
@@ -65,6 +65,11 @@ async function Facturas({ searchParams }: { searchParams: Promise<SP> }) {
   const falta = (rol: Rol) => (!usuario ? "Ingresá para operar" : mis.includes(rol) ? null : `requiere rol ${rol}`);
   const porFactura = Object.groupBy(lineas, (l) => l.factura_id);
   const alertasDe = Object.groupBy(retenciones, (a) => a.entidad_id);
+  const firmantes = usuarios.map((u) => ({ id: u.id, nombre: u.nombre, roles: rolesEn(u.roles, e) }));
+  // Alertas BLOQUEA abiertas de facturas aceptadas: las que retienen un pago y se resuelven con dos firmas.
+  const aceptadas = new Map(facturas.filter((f) => f.estado !== "RECHAZADA" && f.estado !== "CARGADA").map((f) => [f.id, f.numero]));
+  const retenidas = retenciones.filter((a) => a.nivel === "BLOQUEA" && aceptadas.has(a.entidad_id))
+    .map((a) => ({ id: a.id, factura: aceptadas.get(a.entidad_id)!, regla: a.regla, detalle: a.detalle }));
   const opciones: FacturaOpcion[] = facturas.map((f) => ({
     id: f.id, numero: f.numero, nit: f.nit, total: Number(f.total), causado: Number(f.causado ?? 0), pagado: Number(f.pagado ?? 0), estado: f.estado,
     lineas: (porFactura[f.id] ?? []).map((l) => ({ linea: Number(l.linea), item: l.item, cantidad: Number(l.cantidad), precio: Number(l.precio) })),
@@ -89,6 +94,13 @@ async function Facturas({ searchParams }: { searchParams: Promise<SP> }) {
       </section>
 
       <div className="mx-auto max-w-7xl space-y-8 px-6 py-8">
+        {retenidas.length > 0 && (
+          <section aria-labelledby="retenidas" className="space-y-3">
+            <h2 id="retenidas" className="text-lg font-semibold">Pagos retenidos · la única salida es una resolución con dos firmas</h2>
+            <p className="text-sm text-muted-foreground">Nadie libera un pago solo: REVISOR_COMPRAS propone y un APROBADOR que no cargó la factura firma con su PIN. RESUELTA libera el giro; DESCARTADA lo cierra sin pagar. Ambas quedan en el libro.</p>
+            <Retenciones e={e} filas={retenidas} falta={falta(ACCION_ROL.resolver_alerta)} firmantes={firmantes} solicitante={usuario?.id ?? null} />
+          </section>
+        )}
         <section aria-labelledby="facturas">
           <h2 id="facturas" className="mb-3 text-lg font-semibold">Facturas de la emergencia</h2>
           <Card className="py-0">

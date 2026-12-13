@@ -88,12 +88,16 @@ Evento `ADICION(monto)` o `REDUCCION(monto)` sobre la emergencia:
 | Regla | Nivel | Criterio |
 |---|---|---|
 | D1 — CUFE repetido | 🔴 bloquea | mismo CUFE (código único de la factura electrónica DIAN) ya cargado |
-| D2 — Número + NIT | 🔴 bloquea | mismo `nit_proveedor` + `numero_factura` |
+| D2 — Número + NIT | 🔴 bloquea | mismo `nit_proveedor` + `numero_factura` **normalizado**: solo letras y dígitos, en mayúsculas, sin ceros a la izquierda en cada tramo numérico (`FE-1001` = `FE1001` = `fe 001001`) |
 | D3 — Archivo idéntico | 🔴 bloquea | mismo SHA-256 del PDF/XML |
-| D4 — Casi duplicado | 🟡 alerta | mismo NIT, total dentro de ±1 %, fecha dentro de ±3 días, ≥ 80 % de ítems iguales |
-| D5 — Fraccionamiento | 🟡 alerta | ≥ 3 facturas del mismo NIT en 7 días cuya suma supera el umbral de un proceso más exigente y cada una queda justo por debajo |
+| D4 — Casi duplicado | 🔴 retiene el pago (control integrado) · 🟡 alerta (consulta) | mismo NIT, total dentro de ±1 %, fecha dentro de ±3 días, ≥ 80 % de ítems iguales |
+| D5 — Fraccionamiento | 🟡 alerta (facturas) · segunda firma (asignaciones) | facturas: ≥ 3 del mismo NIT en 7 días cuya suma supera el umbral de un proceso más exigente y cada una queda justo por debajo. Asignaciones: ver abajo |
 
-En el control integrado, D1–D3 los decide la compuerta **dentro del turno de la cola** contra las facturas **aceptadas** (evento `FACTURA`): dos cargas simultáneas de la misma factura no pasan las dos. Una factura rechazada no cuenta como previa. El rechazo queda en el libro y como alerta `BLOQUEA` sobre la factura intentada. D4–D5 siguen como consultas de alerta (`db/queries/07`, `16`).
+En el control integrado, D1–D3 los decide la compuerta **dentro del turno de la cola** contra las facturas **aceptadas** (evento `FACTURA`): dos cargas simultáneas de la misma factura no pasan las dos. Una factura rechazada no cuenta como previa. El rechazo queda en el libro y como alerta `BLOQUEA` sobre la factura intentada.
+
+**D4 en la compuerta.** Con los mismos parámetros que `db/queries/07` (similitud = |A ∩ B| / max(|A|, |B|), línea igual = mismo ítem, cantidad y precio), contra las facturas aceptadas del mismo NIT. La factura casi duplicada **se acepta** (puede ser una segunda entrega legítima) con alerta `D4` nivel `BLOQUEA` que **retiene el pago** hasta que una resolución con dos firmas la marque `RESUELTA` (§4, «Resolver una retención»).
+
+**D5 en asignaciones.** Si lo asignado al mismo NIT en el mismo rubro dentro de `fracc_ventana_dias` más la asignación nueva supera el **máximo por asignación** aplicable (`monto_max_temprano` o `monto_max_tardio` × tope, §5), la asignación exige `aprobaciones_fraccionamiento` firmas (regla `D5`): partir una compra en varias chicas no esquiva el máximo. D5 de facturas sigue como consulta de alerta (`db/queries/16`).
 
 | Parámetro | Valor |
 |---|---|
@@ -104,6 +108,7 @@ En el control integrado, D1–D3 los decide la compuerta **dentro del turno de l
 | `fracc_min_facturas` | 3 |
 | `fracc_umbral_cop` | 20.000.000 (≈ USD 5.000, tope de micro-compra del PNUD; valor de demo, pendiente de calibrar) |
 | `fracc_banda_debajo` | 0.30 («justo por debajo» = cada factura en [umbral × 0,70, umbral)) |
+| `aprobaciones_fraccionamiento` | 2 (firmas para una asignación que, sumada a las del mismo NIT y rubro en la ventana, supera el máximo por asignación) |
 
 ## 4. Sobreprecio
 
@@ -133,7 +138,23 @@ Política objetivo: `z_robusto = (precio − referencia_ajustada) / (precio_mad_
 | `ventana_referencia_meses` | 12 |
 | `prima_emergencia` | 1.10 (factor máximo de demo; solo con justificación aprobada y sin costos ya incluidos; por defecto efectivo = 1.00) |
 
-**En la compuerta (control integrado)** la retención del pago usa el **precio techo vigente** del catálogo (referencia 3): `precio / techo > sobreprecio_bloqueo` → `PAGO` rechazado con regla `SOBREPRECIO`; `> sobreprecio_alerta` → se paga con alerta. Sin prima ni z: un techo se evalúa por su propia regla (CONTROL_PRECIOS). La factura se acepta igual (con alerta `SOBREPRECIO` del nivel que corresponda); lo que se retiene es el giro. Sin techo vigente no se retiene (`SIN_REFERENCIA`). La mediana local y SECOP alertan por `db/queries/08` hasta cumplir las condiciones de §13 ([ADR 0006](adr/0006-ciclo-de-pago-en-la-compuerta.md)).
+**En la compuerta (control integrado)** la retención del pago usa el **precio techo vigente** del catálogo (referencia 3): `precio / techo > sobreprecio_bloqueo` → `PAGO` rechazado con regla `SOBREPRECIO`; `> sobreprecio_alerta` → se paga con alerta. Sin prima ni z: un techo se evalúa por su propia regla (CONTROL_PRECIOS). La factura se acepta igual (con alerta `SOBREPRECIO` del nivel que corresponda); lo que se retiene es el giro. La mediana local y SECOP alertan por `db/queries/08` hasta cumplir las condiciones de §13 ([ADR 0006](adr/0006-ciclo-de-pago-en-la-compuerta.md)).
+
+**Ítem y fecha de la factura ([ADR 0007](adr/0007-ataques-a-la-compuerta.md)):**
+
+| Caso | Efecto | Regla |
+|---|---|---|
+| Ítem que no está en el catálogo activo | se rechaza la factura | `CATALOGO` |
+| Ítem del catálogo sin precio techo vigente | se acepta con alerta `BLOQUEA` que **retiene el pago** hasta revisión humana | `SIN_REFERENCIA` |
+| Fecha de emisión anterior a la declaratoria, futura o inválida | se rechaza la factura | `FECHA` |
+
+**Resolver una retención.** Un pago retenido por `SOBREPRECIO`, `SIN_REFERENCIA`, `D4` o cualquier alerta `BLOQUEA` de la factura se libera **solo** si la alerta está `RESUELTA`. La resolución (`RESOLVER_ALERTA`) es una versión nueva de la alerta (append-only) con estado `RESUELTA` (libera) o `DESCARTADA` (se cierra sin liberar: la factura no se paga), justificación escrita y `aprobaciones_resolver_alerta` firmas distintas; el aprobador tiene rol `APROBADOR` y no es quien cargó la factura ni quien solicita. Queda en el libro como evento `RESOLUCION`. Si al pagar la retención se calcula pero la alerta no existe (el techo cambió después de cargar la factura), el rechazo la crea para que se pueda resolver.
+
+**Proveedor al pagar.** El `PAGO` relee el estado del proveedor: si hoy no está `VALIDADO` ni `VALIDADO_CON_ALERTA` (p. ej. pasó a `NO_VALIDADO` por S8 después de la asignación), el pago se retiene con regla `PROVEEDOR`.
+
+| Parámetro | Valor |
+|---|---|
+| `aprobaciones_resolver_alerta` | 2 (firmas para resolver una alerta que retiene un pago) |
 
 Toda alerta muestra **el número**: "Carpa 4 personas a $1.850.000; mediana $980.000 (+89 %)". El jurado tiene que entender la alerta sin explicación.
 
@@ -207,6 +228,13 @@ La inscripción sigue abierta toda la emergencia; quien se inscribe tarde queda 
 ## 8. Actores y total vigente
 
 `total_vigente = Σ compromisos verificados`. Cada compromiso entra como `ADICION`; cada retiro, como `REDUCCION`.
+
+**En la compuerta** ([ADR 0007](adr/0007-ataques-a-la-compuerta.md)): una `ADICION` trae `actor_id` y se rechaza con regla `ACTOR` si el actor no existe, no está `VERIFICADO`, o si lo ya aportado por él (Σ `ADICION` − Σ `REDUCCION` con su `actor_id` en el libro) más esta adición supera su `compromiso_monto`. Una adición mayor que `adicion_monto_segunda_firma` exige además `aprobaciones_adicion` firmas (segunda firma de un `APROBADOR`). Nadie reabre solo un rubro bloqueado inventando presupuesto.
+
+| Parámetro | Valor |
+|---|---|
+| `adicion_monto_segunda_firma` | 200.000.000 (10 % del presupuesto inicial de la demo; por encima, segunda firma) |
+| `aprobaciones_adicion` | 2 (firmas para una adición sobre `adicion_monto_segunda_firma`) |
 
 | Tipo | Registro | Soporte exigido para sumar al total |
 |---|---|---|
@@ -361,7 +389,7 @@ Efecto: las alertas ya emitidas conservan su `umbral`; el semáforo actual se re
 |---|---|---|
 | `ratio` (fracción) | decimal en [0, 1] | umbrales del semáforo, tolerancias, similitudes, concentraciones, montos máximos como fracción del tope, confianza |
 | `ratio` (factor ≥ 1) | decimal ≥ 1 | `sobreprecio_alerta`, `sobreprecio_bloqueo`, `prima_emergencia`, `d6_tolerancia_necesidad` (multiplicadores sobre una referencia; la semilla los rotula `ratio` y la validación los reconoce por clave, `web/lib/parametros.ts`; la pantalla los muestra como `factor`) |
-| `COP` | entero ≥ 0 | `fracc_umbral_cop` |
+| `COP` | entero ≥ 0 | `fracc_umbral_cop`, `adicion_monto_segunda_firma` |
 | `bool` | 0 o 1 | `reserva_absorbe_reducciones_primero` |
 | `puntos` | entero en [0, 100] | `s*_puntos`, `score_alerta_min`, `score_no_validado_min` |
 | `firmas` | entero ≥ 2 (una segunda firma exige al menos dos personas) | `aprobaciones_*` |
@@ -396,6 +424,11 @@ Dirección en que cada clave afloja (`*` = prefijo; misma tabla en `web/lib/para
 | `z_*` | sube | más desviación antes de alertar o retener |
 | `score_*` | sube | más riesgo de proveedor antes de alertar o rechazar |
 | `aprobaciones_*` | baja | menos firmas para operar |
+| `adicion_monto_segunda_firma` | sube | adiciones más grandes con una sola firma |
+| `dup_similitud_items` | sube | menos facturas casi duplicadas retenidas |
+| `dup_tolerancia_total` | baja | menos facturas casi duplicadas retenidas |
+| `dup_ventana_dias` | baja | menos facturas casi duplicadas retenidas |
+| `fracc_ventana_dias` | baja | menos asignaciones fraccionadas con segunda firma |
 
 Además, cualquier cambio de `umbral_critico` o `umbral_bloqueo` que los deje **iguales** afloja: desaparece el tramo `CRITICO` y el rubro pasa de `ALERTA` a `BLOQUEADO` sin segunda aprobación.
 
@@ -407,14 +440,14 @@ Decisión en [ADR 0002](adr/0002-roles-y-login.md). **Leer es público**; el log
 
 | Acción | Rol que la registra | Segunda firma (`APROBADOR`) cuando |
 |---|---|---|
-| Asignar (`ASIGNACION`) | `COORDINADOR` | rubro `CRITICO` (`aprobaciones_critico`), rubro de reserva (`aprobaciones_reserva`), proveedor `VALIDADO_CON_ALERTA` (`aprobaciones_proveedor_alerta`) |
-| Registrar adición o reducción (`ADICION` / `REDUCCION`) | `COORDINADOR` | — |
+| Asignar (`ASIGNACION`) | `COORDINADOR` | rubro `CRITICO` (`aprobaciones_critico`), rubro de reserva (`aprobaciones_reserva`), proveedor `VALIDADO_CON_ALERTA` (`aprobaciones_proveedor_alerta`), fraccionamiento D5 (`aprobaciones_fraccionamiento`, §3) |
+| Registrar adición o reducción (`ADICION` / `REDUCCION`) | `COORDINADOR` | adición sobre `adicion_monto_segunda_firma` (`aprobaciones_adicion`, §8); además la adición exige actor `VERIFICADO` con saldo de compromiso |
 | Reprogramar pesos (`REPROGRAMACION`) | `COORDINADOR` | — |
 | Resolver sobregiro: mover peso o liberar saldo (`LIBERACION`) | `COORDINADOR` | — |
 | Resolver sobregiro: aceptarlo con justificación (`SOBREGIRO` regla `ACEPTADO`) | `COORDINADOR` | siempre (`aprobaciones_sobregiro`) |
 | Validar proveedor | `REVISOR_COMPRAS` | — |
 | Cargar factura (`FACTURA`) | `REVISOR_COMPRAS` | — |
-| Resolver alertas de precio y duplicado | `REVISOR_COMPRAS` | — |
+| Resolver una alerta que retiene un pago (`RESOLVER_ALERTA` → `RESOLUCION`) | `REVISOR_COMPRAS` | siempre (`aprobaciones_resolver_alerta`, §4); el aprobador no es quien cargó la factura |
 | Excepción de precio | la solicita `REVISOR_COMPRAS` | siempre (`precio_aprobadores_excepcion`, §13) |
 | Constancia de recibido (`RECIBIDO`) | `RECEPTOR` | — |
 | Giro (`PAGO`) | `PAGADOR` | — |
@@ -432,6 +465,7 @@ Se rechaza en el servidor y cada rechazo queda como alerta regla `R1` (nivel `BL
 | Nadie se firma a sí mismo: la segunda firma es de un usuario distinto del solicitante | `coord1` asigna en rubro crítico y pone su propio usuario como aprobador |
 | Nadie aprueba su propia excepción | `aprob1` solicita una excepción de precio y luego la firma |
 | Quien registró el recibido de una factura no registra su pago | el usuario del `RECIBIDO` de `fac-1` intenta el `PAGO` de `fac-1` |
+| Quien cargó una factura no firma la resolución de su alerta | `compras1` cargó `fac-1` y aparece como aprobador de la resolución de su `SOBREPRECIO` |
 | Quien generó una píldora no la aprueba ni la rechaza (§19) | `comunica1` genera una píldora y luego intenta aprobarla |
 | Producción: nadie se otorga un rol a sí mismo | `super1` se otorga `PAGADOR` |
 

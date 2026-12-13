@@ -15,7 +15,7 @@ const RAIZ = resolve(import.meta.dirname, "../..");
 process.loadEnvFile(process.env.ENV_FILE ?? resolve(RAIZ, ".env"));
 const { cliente } = await import("../lib/ch.ts");
 const { registrar, simular, leerEstado } = await import("../lib/libro.ts");
-const { semaforo, tope } = await import("../lib/compuerta.ts");
+const { pideFirma, semaforo, tope } = await import("../lib/compuerta.ts");
 
 const pad = (n: number) => String(n).padStart(2, "0");
 const d = new Date();
@@ -54,11 +54,19 @@ const ACTORES = [ // 2.000 M = «Presupuesto inicial» de PARAMETROS §6 (demo)
   { id: "act-coop", nombre: "Cooperante (sintetico)", tipo: "COOPERANTE", compromiso_monto: 400_000_000, soporte_url: "convenio-003.pdf", soporte_tipo: "CONVENIO" },
 ];
 await ins("actores", ACTORES.map((a) => ({ ...a, emergencia_id: id, nit: "", rol: "financiador", estado: "VERIFICADO", version: 1 })));
+// Para el guion (PLAN §4, adición en vivo): un compromiso VERIFICADO que todavía no entró al total y uno ANUNCIADO (sin
+// soporte), que la compuerta rechaza con regla ACTOR. No suman al total inicial.
+await ins("actores", [
+  { id: "act-ong", nombre: "ONG Socorro (sintetica)", tipo: "ONG", compromiso_monto: 500_000_000, soporte_url: "convenio-004.pdf", soporte_tipo: "CONVENIO", estado: "VERIFICADO" },
+  { id: "act-anun", nombre: "Donante anunciado (sintetico)", tipo: "PRIVADO", compromiso_monto: 50_000_000_000_000, soporte_url: "", soporte_tipo: "", estado: "ANUNCIADO" },
+].map((a) => ({ ...a, emergencia_id: id, nit: "", rol: "financiador", version: 1 })));
 const PROV = [ // (nit, razón, matrícula, ciiu, inscripción, estado, score)
   ["900100001", "Carpas del Pacifico SAS (sintetica)", "2015-03-01", "1392", temprana, "VALIDADO", 0],
   ["900100002", "Agua Segura del Choco SAS (sintetica)", "2012-05-01", "3600", temprana, "VALIDADO", 15],
   ["900100005", "Insumos Medicos del Pacifico SAS (sintetica)", "2016-09-01", "4645", temprana, "VALIDADO", 0],
   ["900100003", "Importadora Rapida SAS (sintetica)", dia(Date.now() - 12 * DIA), "6201", tardia, "NO_VALIDADO", 90],
+  // Sin asignaciones previas: la asignación de 10 M a ALB del guion no suma con nada en la ventana de D5.
+  ["900100006", "Albergues Andinos SAS (sintetica)", "2014-02-01", "1392", temprana, "VALIDADO", 0],
 ] as const;
 await ins("proveedores", PROV.map(([nit, razon_social, m, ciiu, insc, estado, score]) => ({
   emergencia_id: id, nit, razon_social, fecha_matricula: m, ciiu, municipio_dane: "27001", estado_rues: "ACTIVA", ultimo_anio_renovado: new Date().getFullYear(),
@@ -70,8 +78,11 @@ await ins("eventos_libro", [{ id: `${id}:rep`, emergencia_id: id, rubro: "GLOBAL
 
 const motivos: Record<string, string> = { "act-gob": "Compromiso con CDP 001", "act-priv": "Carta de compromiso 002", "act-coop": "Convenio 003" };
 for (const a of ACTORES) {
-  const r = await registrar({ emergencia_id: id, tipo: "ADICION", id: `${id}:${a.id}`, monto: a.compromiso_monto, usuario: COORD, actor_id: a.id, motivo: motivos[a.id] }, c);
-  if (!r.aceptado) throw new Error(`adición rechazada: ${r.motivo}`);
+  const pedido = { emergencia_id: id, tipo: "ADICION" as const, id: `${id}:${a.id}`, monto: a.compromiso_monto, usuario: COORD, actor_id: a.id, motivo: motivos[a.id] };
+  // Sobre adicion_monto_segunda_firma la compuerta pide la firma de aprob1 (PARAMETROS §8).
+  const s = await simular(pedido, c);
+  const r = await registrar(!s.aceptado && pideFirma(s.regla) ? { ...pedido, aprobaciones: [APROB] } : pedido, c);
+  if (!r.aceptado) throw new Error(`adición rechazada: ${r.regla} ${r.motivo}`);
 }
 
 // Llena un rubro hasta `objetivo` (razón comprometido/tope) en asignaciones del máximo permitido por la compuerta.
@@ -83,9 +94,10 @@ async function llenar(rubro: string, nit: string, objetivo: number, motivo: stri
     if (faltan <= 0) return;
     const monto = Math.min(faltan, Math.floor(t * e.prm.monto_max_temprano));
     const pedido = { emergencia_id: id, tipo: "ASIGNACION" as const, id: `${id}:${rubro}:${i}`, rubro, monto, proveedor_nit: nit, usuario: COORD, motivo };
-    // Si la compuerta exige otra firma (uso ≥ umbral_critico), la da aprob1 con su firma registrada en el evento.
+    // Si la compuerta exige otra firma (uso ≥ umbral_critico o fraccionamiento D5 al mismo NIT), la da aprob1 con su
+    // firma registrada en el evento.
     const s = await simular(pedido, c);
-    const r = await registrar(!s.aceptado && s.regla === "FIRMAS" ? { ...pedido, aprobaciones: [APROB] } : pedido, c);
+    const r = await registrar(!s.aceptado && pideFirma(s.regla) ? { ...pedido, aprobaciones: [APROB] } : pedido, c);
     if (!r.aceptado) throw new Error(`${rubro}: la compuerta rechazó ${monto}: ${r.regla} ${r.motivo}`);
   }
   throw new Error(`${rubro}: no llegó al objetivo en 100 asignaciones`);
@@ -103,7 +115,7 @@ const est = Object.fromEntries(Object.keys(e.pesos).map((r) => [r, semaforo(e, r
 const esperado: Record<string, string> = { AGUA: "BLOQUEADO", SAL: "CRITICO", ALB: "ALERTA", ALI: "ABIERTO", LOG: "ABIERTO", RES: "ABIERTO" };
 for (const [r, s] of Object.entries(esperado)) if (est[r] !== s) throw new Error(`${r} quedó ${est[r]}, se esperaba ${s}`);
 const RECORTE = 400_000_000; // recorte del guion (PLAN §4)
-const sim = await simular({ emergencia_id: id, tipo: "REDUCCION", id: `${id}:simul`, monto: RECORTE, usuario: COORD, motivo: "simulación" }, c);
+const sim = await simular({ emergencia_id: id, tipo: "REDUCCION", id: `${id}:simul`, monto: RECORTE, usuario: COORD, actor_id: "act-coop", motivo: "simulación" }, c);
 const sobregiros = sim.eventos.filter((v) => v.tipo === "SOBREGIRO").map((v) => v.rubro);
 if (!sobregiros.includes("SAL")) throw new Error(`el recorte de ${RECORTE} no deja a SAL SOBREGIRADO (sobregiros: ${sobregiros.join(",") || "ninguno"})`);
 
@@ -142,7 +154,9 @@ const mm = (n: number) => (n / 1e6).toLocaleString("es-CO", { maximumFractionDig
 console.log(`Escena creada: ${id}  (total vigente $${mm(e.total)} M)`);
 for (const r of Object.keys(e.pesos)) console.log(`  ${r.padEnd(5)} ${est[r].padEnd(11)} comprometido $${mm(e.comprometido[r] ?? 0)} M de tope $${mm(tope(e, r))} M`);
 console.log(`Máximo por asignación (temprana): ${prm.monto_max_temprano * 100} % del tope del rubro`);
-console.log(`Recorte del guion: $${mm(RECORTE)} M -> sobregiro en ${sobregiros.join(", ")}`);
+console.log(`Recorte del guion: $${mm(RECORTE)} M (act-coop) -> sobregiro en ${sobregiros.join(", ")}`);
+console.log(`Adición del guion: act-anun (ANUNCIADO) -> ACTOR · act-ong $500 M -> pide segunda firma (aprob1) y reabre`);
+console.log(`Asignación de 10 M a ALB del guion: con Albergues Andinos (900100006), sin asignaciones previas en la ventana de D5`);
 console.log(`Abrir: http://localhost:3000/cuadre?e=${id}`);
 console.log(`Ciclo de pago: http://localhost:3000/factura?e=${id}`);
 console.log(`  pagar FE-1001 (pagador1) → pasa · cargar (compras1, asignación ${A0}) el CUFE cufe-${id}-FE-1001 con otro número → D1 · número FE-1001 con otro CUFE → D2`);

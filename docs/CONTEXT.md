@@ -9,7 +9,7 @@ Si un término de este archivo choca con cómo lo usa el código o un documento,
 | Término | Definición | Dónde vive | Evitar |
 |---|---|---|---|
 | **Emergencia** | Evento declarado (p. ej. un sismo) que agrupa una bolsa de recursos, sus rubros, actores y movimientos. | `emergencias`; `emergencia_id` en casi todas las tablas | desastre, proyecto, caso |
-| **Actor** | Quien compromete recursos a la emergencia: público, privado, ONG o cooperante. | `actores` | donante (solo es un tipo), fuente |
+| **Actor** | Quien compromete recursos a la emergencia: público, privado, ONG o cooperante. Solo uno `VERIFICADO` suma al total, y nunca más que su compromiso (PARAMETROS §8). | `actores` | donante (solo es un tipo), fuente |
 | **Total vigente** | Suma de los compromisos verificados de todos los actores; base de todos los topes. | `cuadre_rubro` fila `GLOBAL` (Σ `ADICION` − Σ `REDUCCION`) | presupuesto total, bolsa |
 | **Rubro** | Categoría de gasto con su propio cupo (agua, albergue, salud, alimentación, logística, reserva). | `rubros`; códigos en PARAMETROS §1 | línea, partida, categoría |
 | **Reserva** | Rubro de contingencia: absorbe primero las reducciones y no se asigna sin segunda firma. | rubro de `rubro_reserva` (PARAMETROS §1–2) | colchón, fondo |
@@ -24,6 +24,8 @@ Si un término de este archivo choca con cómo lo usa el código o un documento,
 | **Semáforo** | Estado del rubro según su uso (`ABIERTO`, `ALERTA`, `CRITICO`, `BLOQUEADO`, `SOBREGIRADO`); se recalcula al leer. | consultas 01–03; umbrales en PARAMETROS §2 | estado de color, nivel |
 | **Sobregiro** | Rubro con comprometido > tope tras un recorte; no cancela nada, bloquea asignaciones nuevas y exige resolverse. | evento `SOBREGIRO`; estado `SOBREGIRADO` | déficit, exceso |
 | **Cola de reprogramación** | Rubros sobregirados sin resolver, con la cifra exacta y tres salidas: mover peso, liberar saldo o aceptar el sobregiro con dos firmas. | `/cuadre`; PARAMETROS §2 | lista de pendientes |
+| **Retención de pago** | Pago que la compuerta no deja girar mientras la factura tenga una alerta `BLOQUEA` sin resolver (sobreprecio, ítem sin techo, casi duplicado) o el proveedor no esté validado hoy. La factura sigue aceptada. | `PAGO` rechazado con la regla de la alerta; ADR 0006 y 0007 | bloqueo de factura, congelamiento |
+| **Resolución de alerta** | Decisión con justificación y dos firmas (el aprobador no cargó la factura) que cierra una alerta que retiene un pago: `RESUELTA` libera el giro, `DESCARTADA` lo cierra sin pagar. Versión nueva de la alerta, nunca una edición. | `RESOLVER_ALERTA` → evento `RESOLUCION` + `alertas.estado`; ADR 0007 | aprobación, excepción (la excepción de precio es un caso) |
 | **Aceptación de sobregiro** | Decisión firmada de mantener un sobregiro sin moverlo ni liberarlo; el rubro sigue bloqueado pero sale de la cola. | evento `SOBREGIRO` regla `ACEPTADO` | perdón, excepción |
 | **Compuerta** | Servicio que evalúa cada movimiento contra reglas e invariantes antes de registrarlo; serializa por emergencia. | `web/lib/compuerta.ts`, `web/lib/libro.ts` | validador, middleware |
 | **Invariante** | Condición del libro que nunca se rompe (comprometido ≤ tope, causado ≤ comprometido, pagado ≤ causado, todo cuelga de algo). | PARAMETROS §2; `13_integridad_libro` | regla (las reglas son de alerta) |

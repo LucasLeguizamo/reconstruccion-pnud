@@ -11,8 +11,19 @@ export type Prm = {
   aprobaciones_sobregiro: number; reserva_absorbe_reducciones_primero: number;
   monto_max_temprano: number; monto_max_tardio: number; dias_inscripcion_temprana: number;
   sobreprecio_alerta: number; sobreprecio_bloqueo: number; tolerancia_cantidad: number;
+  // Adición (PARAMETROS §8): por encima de adicion_monto_segunda_firma exige aprobaciones_adicion firmas.
+  adicion_monto_segunda_firma: number; aprobaciones_adicion: number;
+  // D4 casi duplicado y D5 fraccionamiento (PARAMETROS §3), decididos en la compuerta.
+  dup_tolerancia_total: number; dup_ventana_dias: number; dup_similitud_items: number;
+  fracc_ventana_dias: number; aprobaciones_fraccionamiento: number;
+  // Resolver una alerta que retiene un pago (ADR 0007).
+  aprobaciones_resolver_alerta: number;
   rubro_reserva: string;
 };
+
+// Quien compromete recursos (tabla `actores`). `aportado` = Σ ADICION − Σ REDUCCION del libro con su actor_id.
+// Solo un actor VERIFICADO suma al total, y nunca más que su compromiso (PARAMETROS §8).
+export type Actor = { id: string; estado: "ANUNCIADO" | "VERIFICADO" | "RETIRADO"; compromiso_monto: number; aportado: number };
 
 export type Proveedor = {
   nit: string;
@@ -20,22 +31,34 @@ export type Proveedor = {
   fecha_inscripcion: string; // YYYY-MM-DD
 };
 
-// Una asignación y lo que ya colgó de ella. `monto` es lo asignado menos lo liberado.
-export type Asignacion = { rubro: string; proveedor_nit: string; monto: number; facturado: number; causado: number; pagado: number };
+// Una asignación y lo que ya colgó de ella. `monto` es lo asignado menos lo liberado. `fecha` (YYYY-MM-DD) del evento
+// ASIGNACION: la ventana de fraccionamiento (D5) se mide con ella.
+export type Asignacion = { rubro: string; proveedor_nit: string; monto: number; facturado: number; causado: number; pagado: number; fecha: string };
 
 // Factura ACEPTADA (con evento FACTURA en el libro). Las rechazadas no cuentan para D1–D3 ni para el cupo.
+// `fecha` = emisión y `items` = firma de cada línea (ítem|cantidad|precio), para D4; `cargada_por` = usuario del evento
+// FACTURA (no firma la resolución de sus alertas).
 export type Factura = {
   asignacion_id: string; nit: string; numero: string; cufe: string; sha256: string; total: number;
   causado: number; pagado: number; receptores: string[]; // usuarios que registraron su RECIBIDO
+  fecha: string; items: string[]; cargada_por: string;
 };
 
-// Línea de factura. `nombre`, `techo` y `techo_fuente` los pone libro.ts desde catalogo_items (precio techo vigente,
-// PARAMETROS §4 referencia 3); nunca vienen del formulario.
-export type Linea = { linea: number; item: string; cantidad: number; precio_unitario: number; nombre?: string; techo?: number | null; techo_fuente?: string };
+// Línea de factura. `en_catalogo`, `nombre`, `techo` y `techo_fuente` los pone libro.ts desde catalogo_items (precio
+// techo vigente, PARAMETROS §4 referencia 3); nunca vienen del formulario. Sin `en_catalogo: true` la línea se trata
+// como fuera del catálogo (falla cerrado).
+export type Linea = { linea: number; item: string; cantidad: number; precio_unitario: number; en_catalogo?: boolean; nombre?: string; techo?: number | null; techo_fuente?: string };
+
+// Alerta ya guardada (última versión en `alertas`), tal como la lee libro.ts dentro del turno de la cola.
+export type AlertaGuardada = {
+  id: string; regla: string; nivel: "INFO" | "ALERTA" | "BLOQUEA"; estado: "ABIERTA" | "RESUELTA" | "DESCARTADA";
+  entidad_tipo: string; entidad_id: string; valor: number; umbral: number; unidad: string; detalle: string; evidencia: string;
+};
 
 export type Estado = {
   emergencia_id: string;
   declaratoria: string; // YYYY-MM-DD
+  hoy: string; // YYYY-MM-DD: lo fija libro.ts al leer (la función sigue pura)
   total: number; // total vigente = Σ ADICION − Σ REDUCCION
   pesos: Record<string, number>; // vigentes: última REPROGRAMACION, ppm
   // Pesos base (PARAMETROS §2): la distribución que decidieron personas. Recortes y adiciones mueven los vigentes,
@@ -46,6 +69,7 @@ export type Estado = {
   sobregiro_aceptado: Record<string, number>;
   asignaciones: Record<string, Asignacion>;
   facturas: Record<string, Factura>;
+  actores: Record<string, Actor>;
   prm: Prm;
 };
 
@@ -53,7 +77,7 @@ type Base = { id: string; usuario: string; motivo: string; actor_id?: string };
 export type Solicitud =
   | (Base & { tipo: "ASIGNACION"; rubro: string; monto: number; proveedor?: Proveedor; aprobaciones?: string[];
       municipio_dane?: string; item_catalogo?: string; cantidad?: number })
-  | (Base & { tipo: "ADICION" | "REDUCCION"; monto: number })
+  | (Base & { tipo: "ADICION" | "REDUCCION"; monto: number; aprobaciones?: string[] })
   // Salida 1 del sobregiro: pesos nuevos completos (Σ = 100 %). `marcar_sobregiro` = rubros que se aceptan por debajo
   // de lo comprometido a sabiendas (quedan SOBREGIRADO en la cola); sin marca, eso se rechaza.
   // `pesos_previos`: los vigentes sobre los que se armó el pedido; si cambiaron antes del turno en la cola, se rechaza.
@@ -69,7 +93,11 @@ export type Solicitud =
       fecha_emision: string; lineas: Linea[] })
   | (Base & { tipo: "RECIBIDO"; factura_id: string; lugar: string; municipio_dane?: string; evidencia: string;
       cantidades: Record<number, number>; lineas?: Linea[] })
-  | (Base & { tipo: "PAGO"; factura_id: string; monto: number; lineas?: Linea[]; bloqueos?: { regla: string; detalle: string }[] });
+  // PAGO: libro.ts agrega las alertas BLOQUEA de la factura (cualquier estado) y el proveedor releído hoy.
+  | (Base & { tipo: "PAGO"; factura_id: string; monto: number; lineas?: Linea[]; alertas?: AlertaGuardada[]; proveedor?: Proveedor })
+  // Resolver una alerta que retiene un pago: nueva versión de la alerta (RESUELTA libera, DESCARTADA no) con
+  // justificación (motivo) y firmas. `alerta` la lee libro.ts del turno de la cola, nunca viene del formulario.
+  | (Base & { tipo: "RESOLVER_ALERTA"; alerta_id: string; resolucion: "RESUELTA" | "DESCARTADA"; aprobaciones?: string[]; alerta?: AlertaGuardada });
 
 type Presupuesto = Extract<Solicitud, { tipo: "ADICION" | "REDUCCION" }>;
 
@@ -82,9 +110,10 @@ export type Evento = {
 };
 
 // Alerta explicable que acompaña la decisión (tabla `alertas`): regla, nivel, el número y el umbral.
+// Con `id` y `estado` es una versión nueva de una alerta existente (resolución, ADR 0007).
 export type Alerta = {
-  regla: string; nivel: "ALERTA" | "BLOQUEA"; entidad_tipo: string; entidad_id: string; valor: number; umbral: number; unidad: string;
-  detalle: string; evidencia?: string;
+  regla: string; nivel: "INFO" | "ALERTA" | "BLOQUEA"; entidad_tipo: string; entidad_id: string; valor: number; umbral: number; unidad: string;
+  detalle: string; evidencia?: string; id?: string; estado?: AlertaGuardada["estado"]; resuelta_por?: string;
 };
 
 export type Decision = { aceptado: boolean; regla: string; motivo: string; eventos: Evento[]; alertas?: Alerta[] };
@@ -113,6 +142,9 @@ const pct = (ppm: number) => `${(ppm / 10_000).toLocaleString("es-CO", { maximum
 const dias = (desde: string, hasta: string) => (Date.parse(hasta) - Date.parse(desde)) / 86_400_000;
 const firmas = (usuario: string, aprobaciones: string[] = []) => new Set([usuario, ...aprobaciones]).size;
 
+// Reglas cuyo rechazo se resuelve con otra firma: la UI abre el modal del aprobador y reenvía el mismo pedido.
+export const pideFirma = (regla: string) => regla === "FIRMAS" || regla === "D5";
+
 export function evaluar(e: Estado, s: Solicitud): Decision {
   if ("monto" in s && (!Number.isSafeInteger(s.monto) || s.monto <= 0)) return rechazo(s, "MONTO", `monto inválido: ${s.monto}`);
   switch (s.tipo) {
@@ -125,6 +157,7 @@ export function evaluar(e: Estado, s: Solicitud): Decision {
     case "FACTURA": return facturar(e, s);
     case "RECIBIDO": return recibir(e, s);
     case "PAGO": return pagar(e, s);
+    case "RESOLVER_ALERTA": return resolverAlerta(e, s);
   }
 }
 
@@ -160,16 +193,30 @@ function asignar(e: Estado, s: Extract<Solicitud, { tipo: "ASIGNACION" }>): Deci
   if (s.monto > max)
     return rechazo(s, "MONTO_MAX", `monto ${cop(s.monto)} > máximo por asignación ${cop(max)} (${tardia ? "inscripción tardía" : "inscripción temprana"}, ${Math.round(100 * (tardia ? e.prm.monto_max_tardio : e.prm.monto_max_temprano))} % del tope de ${s.rubro})`);
 
-  // Firmas: el usuario cuenta como una; se exige la mayor de las tres reglas (misma lógica que la invariante I5).
+  // D5 en asignaciones (PARAMETROS §3): lo asignado al mismo NIT en el mismo rubro dentro de fracc_ventana_dias más
+  // esta asignación no puede superar el máximo por asignación sin segunda firma. Partir una compra grande en varias
+  // chicas no esquiva el máximo.
+  const ventana = Object.values(e.asignaciones).filter((a) => a.rubro === s.rubro && a.proveedor_nit === p.nit && a.monto > 0
+    && dias(a.fecha, e.hoy) < e.prm.fracc_ventana_dias);
+  const previo = ventana.reduce((x, a) => x + a.monto, 0);
+  const fracc = previo + s.monto > max;
+
+  // Firmas: el usuario cuenta como una; se exige la mayor de las reglas que apliquen (misma lógica que la invariante I5).
   const hay = firmas(s.usuario, s.aprobaciones);
   const usoDespues = t === 0 ? 1 : (comp + s.monto) / t;
-  const exigencias: [number, string][] = [
-    [s.rubro === e.prm.rubro_reserva ? e.prm.aprobaciones_reserva : 1, "rubro de reserva"],
-    [usoDespues >= e.prm.umbral_critico ? e.prm.aprobaciones_critico : 1, `uso tras asignar ${Math.round(100 * usoDespues)} %`],
-    [p.estado === "VALIDADO_CON_ALERTA" ? e.prm.aprobaciones_proveedor_alerta : 1, "proveedor validado con alerta"],
+  const exigencias: [number, string, string][] = [
+    [s.rubro === e.prm.rubro_reserva ? e.prm.aprobaciones_reserva : 1, "rubro de reserva", "FIRMAS"],
+    [usoDespues >= e.prm.umbral_critico ? e.prm.aprobaciones_critico : 1, `uso tras asignar ${Math.round(100 * usoDespues)} %`, "FIRMAS"],
+    [p.estado === "VALIDADO_CON_ALERTA" ? e.prm.aprobaciones_proveedor_alerta : 1, "proveedor validado con alerta", "FIRMAS"],
+    [fracc ? e.prm.aprobaciones_fraccionamiento : 1, `posible fraccionamiento (D5): ${ventana.length} asignación(es) a ${p.nit} en ${s.rubro} ` +
+      `en los últimos ${e.prm.fracc_ventana_dias} días suman ${cop(previo)}; con esta, ${cop(previo + s.monto)} > máximo por asignación ${cop(max)}`, "D5"],
   ];
-  const [requeridas, por] = exigencias.reduce((a, b) => (b[0] > a[0] ? b : a));
-  if (hay < requeridas) return rechazo(s, "FIRMAS", `${por}: exige ${requeridas} firmas distintas, hay ${hay}`);
+  const faltan = exigencias.filter(([n]) => hay < n);
+  if (faltan.length) {
+    const requeridas = Math.max(...faltan.map(([n]) => n));
+    return rechazo(s, faltan.every((x) => x[2] === "D5") ? "D5" : "FIRMAS",
+      `${faltan.map(([, por]) => por).join("; ")}: exige ${requeridas} firmas distintas, hay ${hay}`);
+  }
 
   return {
     aceptado: true, regla: "", motivo: s.motivo,
@@ -229,14 +276,34 @@ function sobregiros(antes: Estado, despues: Estado, id: string, regla: string, r
   });
 }
 
-// Adición (PARAMETROS §2.4): cada rubro recibe monto × peso BASE. Si los pesos vigentes difieren de los base (la
-// reserva absorbió un recorte), la adición los acerca: la reserva se recupera. Se emite REPROGRAMACION solo si cambian.
+// Adición (PARAMETROS §2.4 y §8): solo entra lo comprometido por un actor VERIFICADO y nunca más que su compromiso
+// (lo ya aportado + esta adición ≤ compromiso_monto); por encima de adicion_monto_segunda_firma exige aprobaciones_adicion
+// firmas. Así nadie reabre un rubro bloqueado inventando presupuesto. Cada rubro recibe monto × peso BASE. Si los pesos
+// vigentes difieren de los base (la reserva absorbió un recorte), la adición los acerca: la reserva se recupera. Se
+// emite REPROGRAMACION solo si cambian.
 function adicionar(e: Estado, s: Presupuesto): Decision {
+  const actor = s.actor_id ? e.actores[s.actor_id] : undefined;
+  if (!actor) return rechazo(s, "ACTOR", s.actor_id
+    ? `el actor ${s.actor_id} no está registrado en la emergencia: solo suman al total los compromisos verificados (PARAMETROS §8)`
+    : "la adición no dice de qué actor viene: solo suman al total los compromisos verificados de un actor (PARAMETROS §8)");
+  if (actor.estado !== "VERIFICADO")
+    return rechazo(s, "ACTOR", `${actor.id} está ${actor.estado}: sin soporte verificado su compromiso no suma al total ni abre cupo (PARAMETROS §8)`);
+  const libre = actor.compromiso_monto - actor.aportado;
+  if (s.monto > libre)
+    return rechazo(s, "ACTOR", `${actor.id} comprometió ${cop(actor.compromiso_monto)} y ya aportó ${cop(actor.aportado)}: ` +
+      `la adición de ${cop(s.monto)} supera su saldo verificado de ${cop(Math.max(0, libre))}`);
+  const hay = firmas(s.usuario, s.aprobaciones);
+  if (s.monto > e.prm.adicion_monto_segunda_firma && hay < e.prm.aprobaciones_adicion)
+    return rechazo(s, "FIRMAS", `adición de ${cop(s.monto)} > ${cop(e.prm.adicion_monto_segunda_firma)} (adicion_monto_segunda_firma): ` +
+      `exige ${e.prm.aprobaciones_adicion} firmas distintas, hay ${hay}`);
+
   const total = e.total + s.monto;
   const deseados = Object.fromEntries(Object.keys(e.pesos).map((r) => [r, tope(e, r) + (s.monto * (e.pesos_base[r] ?? 0)) / PPM]));
   const pesos = aPpm(deseados, total, e.pesos);
   const despues: Estado = { ...e, total, pesos };
-  const eventos: Evento[] = [{ id: s.id, tipo: "ADICION", rubro: "GLOBAL", monto: s.monto, usuario: s.usuario, motivo: s.motivo, actor_id: s.actor_id }];
+  const eventos: Evento[] = [{ id: s.id, tipo: "ADICION", rubro: "GLOBAL", monto: s.monto, usuario: s.usuario, actor_id: s.actor_id,
+    aprobaciones: s.aprobaciones ?? [],
+    motivo: `${s.motivo} · ${actor.id} aporta ${cop(s.monto)} (lleva ${cop(actor.aportado + s.monto)} de ${cop(actor.compromiso_monto)} comprometidos)` }];
   if (!iguales(pesos, e.pesos)) {
     const res = e.prm.rubro_reserva;
     eventos.push(reprogramacion(`${s.id}:rep`, s.usuario, pesos, e.pesos_base, `Adición de ${cop(s.monto)} repartida por pesos base` +
@@ -271,7 +338,7 @@ function reducir(e: Estado, s: Presupuesto): Decision {
 
   const despues: Estado = { ...e, total, pesos };
   const eventos: Evento[] = [
-    { id: s.id, tipo: "REDUCCION", rubro: "GLOBAL", monto: s.monto, usuario: s.usuario, motivo: s.motivo, actor_id: s.actor_id },
+    { id: s.id, tipo: "REDUCCION", rubro: "GLOBAL", monto: s.monto, usuario: s.usuario, motivo: s.motivo, actor_id: s.actor_id, aprobaciones: s.aprobaciones ?? [] },
     reprogramacion(`${s.id}:rep`, s.usuario, pesos, e.pesos_base,
       `Reducción de ${cop(s.monto)}: la reserva absorbe ${cop(absorbe)} y ${cop(resto)} se reparte por pesos`, { regla: "RECORTE" }),
     ...sobregiros(e, despues, s.id, "RECORTE"),
@@ -369,18 +436,20 @@ function aceptarSobregiro(e: Estado, s: Extract<Solicitud, { tipo: "ACEPTAR_SOBR
 // Aplica los eventos aceptados al estado en memoria (lo usan los tests; el estado real se relee del libro).
 export function aplicar(e: Estado, eventos: Evento[]): Estado {
   const n: Estado = { ...e, pesos: { ...e.pesos }, pesos_base: { ...e.pesos_base }, comprometido: { ...e.comprometido },
-    sobregiro_aceptado: { ...e.sobregiro_aceptado }, asignaciones: { ...e.asignaciones }, facturas: { ...e.facturas } };
+    sobregiro_aceptado: { ...e.sobregiro_aceptado }, asignaciones: { ...e.asignaciones }, facturas: { ...e.facturas }, actores: { ...e.actores } };
   const asig = (id = "") => (n.asignaciones[id] = { ...n.asignaciones[id] });
   for (const v of eventos) {
     if (v.tipo === "ADICION") n.total += v.monto;
     if (v.tipo === "REDUCCION") n.total -= v.monto;
+    if ((v.tipo === "ADICION" || v.tipo === "REDUCCION") && v.actor_id && n.actores[v.actor_id])
+      n.actores[v.actor_id] = { ...n.actores[v.actor_id], aportado: n.actores[v.actor_id].aportado + (v.tipo === "ADICION" ? v.monto : -v.monto) };
     if (v.tipo === "REPROGRAMACION" && v.pesos) {
       n.pesos = { ...v.pesos };
       n.pesos_base = v.detalle ? { ...JSON.parse(v.detalle).pesos_base } : { ...v.pesos };
     }
     if (v.tipo === "ASIGNACION") {
       n.comprometido[v.rubro] = (n.comprometido[v.rubro] ?? 0) + v.monto;
-      n.asignaciones[v.id] = { rubro: v.rubro, proveedor_nit: v.proveedor_nit ?? "", monto: v.monto, facturado: 0, causado: 0, pagado: 0 };
+      n.asignaciones[v.id] = { rubro: v.rubro, proveedor_nit: v.proveedor_nit ?? "", monto: v.monto, facturado: 0, causado: 0, pagado: 0, fecha: e.hoy };
     }
     if (v.tipo === "LIBERACION") {
       n.comprometido[v.rubro] = (n.comprometido[v.rubro] ?? 0) - v.monto;
@@ -391,9 +460,9 @@ export function aplicar(e: Estado, eventos: Evento[]): Estado {
       else delete n.sobregiro_aceptado[v.rubro];
     }
     if (v.tipo === "FACTURA" && v.factura_id && v.detalle) {
-      const c = JSON.parse(v.detalle) as { nit: string; numero: string; cufe: string; sha256: string };
+      const c = JSON.parse(v.detalle) as { nit: string; numero: string; cufe: string; sha256: string; fecha?: string; items?: string[] };
       n.facturas[v.factura_id] = { asignacion_id: v.asignacion_id ?? "", nit: c.nit, numero: c.numero, cufe: c.cufe, sha256: c.sha256,
-        total: v.monto, causado: 0, pagado: 0, receptores: [] };
+        total: v.monto, causado: 0, pagado: 0, receptores: [], fecha: c.fecha ?? "", items: c.items ?? [], cargada_por: v.usuario };
       asig(v.asignacion_id).facturado += v.monto;
     }
     if ((v.tipo === "RECIBIDO" || v.tipo === "PAGO") && v.factura_id) {
@@ -406,18 +475,23 @@ export function aplicar(e: Estado, eventos: Evento[]): Estado {
   return n;
 }
 
-// ── Ciclo factura → recibido → pago (PARAMETROS §2 invariantes 2–4, §3 D1–D3, §4 sobreprecio, §6 constancia) ────────
+// ── Ciclo factura → recibido → pago (PARAMETROS §2 invariantes 2–4, §3 D1–D4, §4 sobreprecio, §6 constancia) ────────
 
 const subtotal = (l: Pick<Linea, "cantidad" | "precio_unitario">) => Math.round(l.cantidad * l.precio_unitario);
 const norm = (x: string) => x.trim().toUpperCase().replace(/\s+/g, "");
+// D2 (PARAMETROS §3): el número se compara solo alfanumérico, en mayúsculas y sin ceros a la izquierda en cada tramo
+// numérico, así FE-1001, FE1001 y «fe 001001» son el mismo número.
+export const normNumero = (x: string) => x.toUpperCase().replace(/[^A-Z0-9]/g, "").replace(/\d+/g, (d) => d.replace(/^0+(?=\d)/, ""));
 const veces = (x: number) => `×${x.toLocaleString("es-CO", { maximumFractionDigits: 2 })}`;
+const firmaLinea = (l: Pick<Linea, "item" | "cantidad" | "precio_unitario">) => `${l.item}|${l.cantidad}|${l.precio_unitario}`;
+const fechaValida = (x: string) => /^\d{4}-\d{2}-\d{2}$/.test(x) && !Number.isNaN(Date.parse(x));
+const conTecho = (l: Linea): l is Linea & { techo: number } => typeof l.techo === "number" && l.techo > 0;
 
 // Sobreprecio contra el precio techo del catálogo (PARAMETROS §4, referencia 3: límite de política con responsable y
 // vigencia, sin prima ni z; CONTROL_PRECIOS). La mediana local y SECOP siguen alertando por db/queries/08 sin retener
 // en la compuerta hasta cumplir las condiciones de evidencia de §13.
 export function sobreprecios(e: Estado, lineas: Linea[] = []) {
-  return lineas.flatMap((l) => {
-    if (!l.techo || l.techo <= 0) return [];
+  return lineas.filter(conTecho).flatMap((l) => {
     const ratio = l.precio_unitario / l.techo;
     const nivel = ratio > e.prm.sobreprecio_bloqueo ? "BLOQUEA" : ratio > e.prm.sobreprecio_alerta ? "ALERTA" : null;
     if (!nivel) return [];
@@ -427,13 +501,37 @@ export function sobreprecios(e: Estado, lineas: Linea[] = []) {
   });
 }
 
+// Líneas de un ítem del catálogo sin precio techo vigente: no hay contra qué comparar (SIN_REFERENCIA, PARAMETROS §4).
+const sinReferencia = (lineas: Linea[] = []) => lineas.filter((l) => !conTecho(l));
+
 const alertaFactura = (factura_id: string, regla: string, nivel: Alerta["nivel"], detalle: string, valor = 1, umbral = 0, unidad = "", evidencia?: object): Alerta =>
   ({ regla, nivel, entidad_tipo: "FACTURA", entidad_id: factura_id, valor, umbral, unidad, detalle, evidencia: evidencia && JSON.stringify(evidencia) });
 
-// FACTURA: cuelga de una asignación existente del mismo proveedor (inv. 4), no repite CUFE, NIT+número ni archivo
-// (D1–D3, decididos aquí, dentro del turno de la cola: dos cargas simultáneas de la misma factura no pasan las dos) y
-// no lleva lo facturado de la asignación por encima de lo asignado (inv. 2). Un sobreprecio no rechaza la factura:
-// queda como alerta y retiene el pago.
+const alertasSinReferencia = (factura_id: string, lineas: Linea[]) => sinReferencia(lineas).map((l) => alertaFactura(factura_id, "SIN_REFERENCIA", "BLOQUEA",
+  `${l.nombre ?? l.item} a ${cop(l.precio_unitario)}: el ítem no tiene precio techo vigente en el catálogo; el pago se retiene hasta revisión humana`,
+  l.precio_unitario, 0, "COP", { linea: l.linea, item: l.item, precio: l.precio_unitario }));
+
+// D4 casi duplicado (PARAMETROS §3, misma regla que db/queries/07): mismo NIT, total dentro de ±dup_tolerancia_total,
+// emisión dentro de ±dup_ventana_dias y al menos dup_similitud_items de líneas iguales (ítem, cantidad y precio).
+// similitud = |A ∩ B| / max(|A|, |B|).
+function casiDuplicado(e: Estado, nit: string, total: number, fecha: string, lineas: Linea[]) {
+  const a = new Set(lineas.map(firmaLinea));
+  for (const [id, f] of Object.entries(e.facturas)) {
+    if (norm(f.nit) !== norm(nit) || !f.items.length || !fechaValida(f.fecha)) continue;
+    const b = new Set(f.items);
+    const sim = [...a].filter((x) => b.has(x)).length / Math.max(a.size, b.size, 1);
+    const difTotal = Math.abs(total - f.total), difDias = Math.abs(dias(f.fecha, fecha));
+    if (difTotal <= e.prm.dup_tolerancia_total * f.total && difDias <= e.prm.dup_ventana_dias && sim >= e.prm.dup_similitud_items)
+      return { id, f, sim, difTotal, difDias };
+  }
+  return null;
+}
+
+// FACTURA: fecha de emisión entre la declaratoria y hoy; cada ítem en el catálogo; cuelga de una asignación existente
+// del mismo proveedor (inv. 4); no repite CUFE, NIT+número normalizado ni archivo (D1–D3, decididos aquí, dentro del
+// turno de la cola: dos cargas simultáneas de la misma factura no pasan las dos) y no lleva lo facturado de la
+// asignación por encima de lo asignado (inv. 2). Sobreprecio, ítem sin techo y casi duplicado (D4) no rechazan la
+// factura: quedan como alerta BLOQUEA y retienen el pago hasta que una resolución con dos firmas la libere.
 function facturar(e: Estado, s: Extract<Solicitud, { tipo: "FACTURA" }>): Decision {
   const total = (s.lineas ?? []).reduce((a, l) => a + subtotal(l), 0);
   const a = e.asignaciones[s.asignacion_id];
@@ -442,6 +540,14 @@ function facturar(e: Estado, s: Extract<Solicitud, { tipo: "FACTURA" }>): Decisi
   if (!s.lineas?.length || mala)
     return rechazo(s, "FACTURA", mala ? `línea ${mala.linea} inválida: cantidad ${mala.cantidad}, precio ${mala.precio_unitario}` : "la factura no trae líneas", base);
   if (!s.numero.trim() || !s.cufe.trim()) return rechazo(s, "FACTURA", "la factura electrónica exige número y CUFE", base);
+  if (!fechaValida(s.fecha_emision ?? "")) return rechazo(s, "FECHA", `fecha de emisión inválida: «${s.fecha_emision ?? ""}» (AAAA-MM-DD)`, base);
+  if (s.fecha_emision < e.declaratoria)
+    return rechazo(s, "FECHA", `la factura ${s.numero} se emitió el ${s.fecha_emision}, antes de la declaratoria del ${e.declaratoria}: no es gasto de esta emergencia`, base);
+  if (s.fecha_emision > e.hoy) return rechazo(s, "FECHA", `la factura ${s.numero} tiene fecha de emisión futura (${s.fecha_emision}; hoy es ${e.hoy})`, base);
+  const fuera = s.lineas.filter((l) => l.en_catalogo !== true);
+  if (fuera.length)
+    return rechazo(s, "CATALOGO", `${fuera.map((l) => `línea ${l.linea}: «${l.item}»`).join(", ")} no está en el catálogo de la emergencia: ` +
+      `sin ítem de catálogo no hay precio de referencia ni rubro`, base);
   if (!a) return rechazo(s, "I4", `la factura ${s.numero} no cuelga de ninguna asignación existente (${s.asignacion_id || "vacía"}): no hay factura sin reserva previa`, base);
   if (norm(s.nit) !== norm(a.proveedor_nit))
     return rechazo(s, "I4", `la factura es del NIT ${s.nit} y la asignación ${s.asignacion_id} es del proveedor ${a.proveedor_nit}`, base);
@@ -451,7 +557,7 @@ function facturar(e: Estado, s: Extract<Solicitud, { tipo: "FACTURA" }>): Decisi
     `${que}: la factura ${s.numero} repite ${regla === "D1" ? `el CUFE de la ${f[1].numero}` : regla === "D2" ? `NIT ${f[1].nit} + número ${f[1].numero}` : `el archivo de la ${f[1].numero}`} (${f[0]}), ya aceptada`,
     base, [alertaFactura(s.factura_id, regla, "BLOQUEA", `${que}: ${s.numero} repite ${f[1].numero} (${f[0]})`, 1, 0, "", { original: f[0] })]);
   const d = dup("D1", previas.find(([, f]) => norm(f.cufe) === norm(s.cufe)), "CUFE repetido")
-    ?? dup("D2", previas.find(([, f]) => norm(f.nit) === norm(s.nit) && norm(f.numero) === norm(s.numero)), "Número + NIT repetido")
+    ?? dup("D2", previas.find(([, f]) => norm(f.nit) === norm(s.nit) && normNumero(f.numero) === normNumero(s.numero)), "Número + NIT repetido")
     ?? (s.sha256 ? dup("D3", previas.find(([, f]) => f.sha256 && f.sha256 === s.sha256), "Archivo idéntico") : undefined);
   if (d) return d;
 
@@ -461,12 +567,24 @@ function facturar(e: Estado, s: Extract<Solicitud, { tipo: "FACTURA" }>): Decisi
   const sp = sobreprecios(e, s.lineas);
   const alertas = sp.map((x) => alertaFactura(s.factura_id, "SOBREPRECIO", x.nivel, x.texto, Number(x.ratio.toFixed(4)), x.umbral, "x techo",
     { linea: x.l.linea, item: x.l.item, precio: x.l.precio_unitario, techo: x.l.techo, fuente: x.l.techo_fuente }));
-  const aviso = sp.length ? ` · ${sp.map((x) => `${x.nivel === "BLOQUEA" ? "pago retenido" : "alerta"}: ${x.texto}`).join("; ")}` : "";
+  alertas.push(...alertasSinReferencia(s.factura_id, s.lineas));
+  const d4 = casiDuplicado(e, s.nit, total, s.fecha_emision, s.lineas);
+  if (d4) alertas.push(alertaFactura(s.factura_id, "D4", "BLOQUEA",
+    `Casi duplicado de ${d4.f.numero} (${d4.id}): total ${cop(total)} vs ${cop(d4.f.total)} (${(100 * d4.difTotal / Math.max(d4.f.total, 1)).toLocaleString("es-CO", { maximumFractionDigits: 2 })} %), ` +
+    `${d4.difDias} día(s) de diferencia, ${Math.round(100 * d4.sim)} % de ítems iguales`,
+    Number(d4.sim.toFixed(4)), e.prm.dup_similitud_items, "similitud de ítems", { original: d4.id }));
+  const retiene = alertas.filter((x) => x.nivel === "BLOQUEA");
+  const avisos = alertas.filter((x) => x.nivel !== "BLOQUEA");
+  const aviso = [
+    ...retiene.map((x) => `pago retenido (${x.regla}): ${x.detalle}`),
+    ...avisos.map((x) => `alerta: ${x.detalle}`),
+  ];
   return {
     aceptado: true, regla: "", motivo: s.motivo, alertas,
     eventos: [{ id: s.id, tipo: "FACTURA", usuario: s.usuario, actor_id: s.actor_id, ...base,
-      motivo: `Factura ${s.numero} de ${s.nit} por ${cop(total)} contra ${s.asignacion_id} (facturado ${cop(a.facturado + total)} de ${cop(a.monto)})${aviso}`,
-      detalle: JSON.stringify({ nit: s.nit, numero: s.numero, cufe: s.cufe, sha256: s.sha256 ?? "" }) }],
+      motivo: `Factura ${s.numero} de ${s.nit} por ${cop(total)} contra ${s.asignacion_id} (facturado ${cop(a.facturado + total)} de ${cop(a.monto)})` +
+        (aviso.length ? ` · ${aviso.join("; ")}` : ""),
+      detalle: JSON.stringify({ nit: s.nit, numero: s.numero, cufe: s.cufe, sha256: s.sha256 ?? "", fecha: s.fecha_emision, items: s.lineas.map(firmaLinea) }) }],
   };
 }
 
@@ -509,9 +627,12 @@ function recibir(e: Estado, s: Extract<Solicitud, { tipo: "RECIBIDO" }>): Decisi
   };
 }
 
-// PAGO: exige recibido (inv. 3), que quien registró el recibido no pague (separación de funciones, R1), que ninguna
-// línea supere el techo × sobreprecio_bloqueo y que la factura no tenga alertas BLOQUEA abiertas (I6). Sobre
-// sobreprecio_alerta paga, pero deja la alerta.
+// PAGO: exige recibido (inv. 3), que quien registró el recibido no pague (separación de funciones, R1), que el
+// proveedor siga validado HOY (se relee al pagar: una sanción posterior a la asignación retiene el giro, S8), y que no
+// haya retención sin resolver: línea sobre techo × sobreprecio_bloqueo, ítem sin techo vigente (SIN_REFERENCIA) o
+// cualquier alerta BLOQUEA de la factura (D4, I6) que no esté RESUELTA. Una retención calculada sin alerta guardada (el
+// techo cambió después de cargar la factura) crea su alerta, para que se pueda resolver. Sobre sobreprecio_alerta
+// paga, pero deja la alerta.
 function pagar(e: Estado, s: Extract<Solicitud, { tipo: "PAGO" }>): Decision {
   const f = e.facturas[s.factura_id];
   if (!f) return rechazo(s, "FACTURA", `no hay una factura aceptada ${s.factura_id || "(vacía)"}: no se paga lo que no se facturó`);
@@ -523,22 +644,81 @@ function pagar(e: Estado, s: Extract<Solicitud, { tipo: "PAGO" }>): Decision {
     const r1 = conflictoFunciones({ tipo: "PAGO", factura_id: f.numero, receptor, pagador: s.usuario });
     if (r1) return rechazo(s, "R1", r1, base);
   }
+  const p = s.proveedor;
+  if (!p || (p.estado !== "VALIDADO" && p.estado !== "VALIDADO_CON_ALERTA"))
+    return rechazo(s, "PROVEEDOR", `el proveedor ${f.nit} está ${p?.estado ?? "sin registro"} hoy: no se gira a un proveedor que dejó de estar validado ` +
+      `después de la asignación (S8: sanciones, responsabilidad fiscal o antecedentes); pago retenido`, base);
+
+  const alertas = s.alertas ?? [];
   const sp = sobreprecios(e, s.lineas);
-  const retiene = sp.filter((x) => x.nivel === "BLOQUEA");
-  if (retiene.length)
-    return rechazo(s, "SOBREPRECIO", `${retiene.map((x) => x.texto).join("; ")} > límite ${veces(e.prm.sobreprecio_bloqueo)}: pago retenido hasta resolución autorizada`, base);
-  const bloqueo = (s.bloqueos ?? [])[0];
-  if (bloqueo) return rechazo(s, bloqueo.regla, `alerta ${bloqueo.regla} abierta sobre la factura ${f.numero}: ${bloqueo.detalle}`, base);
+  const caros = sp.filter((x) => x.nivel === "BLOQUEA");
+  const sinRef = sinReferencia(s.lineas);
+  const calculadas: { regla: string; texto: string; nuevas: Alerta[] }[] = [];
+  if (caros.length) calculadas.push({ regla: "SOBREPRECIO", texto: `${caros.map((x) => x.texto).join("; ")} > límite ${veces(e.prm.sobreprecio_bloqueo)}`,
+    nuevas: caros.map((x) => alertaFactura(s.factura_id, "SOBREPRECIO", "BLOQUEA", x.texto, Number(x.ratio.toFixed(4)), x.umbral, "x techo",
+      { linea: x.l.linea, item: x.l.item, precio: x.l.precio_unitario, techo: x.l.techo, fuente: x.l.techo_fuente })) });
+  if (sinRef.length) calculadas.push({ regla: "SIN_REFERENCIA",
+    texto: `${sinRef.map((l) => `${l.nombre ?? l.item} a ${cop(l.precio_unitario)}`).join("; ")} sin precio techo vigente en el catálogo`,
+    nuevas: alertasSinReferencia(s.factura_id, s.lineas ?? []) });
+  for (const r of calculadas) {
+    const suyas = alertas.filter((x) => x.regla === r.regla);
+    if (suyas.length && suyas.every((x) => x.estado === "RESUELTA")) continue;
+    const descartada = suyas.find((x) => x.estado === "DESCARTADA");
+    return rechazo(s, r.regla, `${r.texto}: pago retenido hasta resolución autorizada` +
+      (descartada ? ` (la alerta ${descartada.id} fue DESCARTADA: la factura no se paga)` : ""), base, suyas.length ? undefined : r.nuevas);
+  }
+  const bloqueo = alertas.find((x) => x.nivel === "BLOQUEA" && x.estado !== "RESUELTA");
+  if (bloqueo) return rechazo(s, bloqueo.regla, `alerta ${bloqueo.regla} ${bloqueo.estado === "ABIERTA" ? "abierta" : "DESCARTADA"} sobre la factura ${f.numero}: ${bloqueo.detalle}` +
+    (bloqueo.estado === "ABIERTA" ? "; pago retenido hasta resolución autorizada" : ""), base);
   const saldo = f.causado - f.pagado;
   if (s.monto > saldo)
     return rechazo(s, "I3", `pago ${cop(s.monto)} > causado sin pagar ${cop(saldo)} (causado ${cop(f.causado)}, pagado ${cop(f.pagado)})`, base);
 
   const avisos = sp.filter((x) => x.nivel === "ALERTA");
+  const resueltas = alertas.filter((x) => x.nivel === "BLOQUEA" && x.estado === "RESUELTA");
   return {
     aceptado: true, regla: "", motivo: s.motivo,
     alertas: avisos.map((x) => alertaFactura(s.factura_id, "SOBREPRECIO", "ALERTA", x.texto, Number(x.ratio.toFixed(4)), x.umbral, "x techo")),
     eventos: [{ id: s.id, tipo: "PAGO", monto: s.monto, usuario: s.usuario, actor_id: s.actor_id, ...base,
       motivo: `Giro de ${cop(s.monto)} por ${f.numero} (pagado ${cop(f.pagado + s.monto)} de ${cop(f.causado)} causado)` +
-        (avisos.length ? ` · alerta: ${avisos.map((x) => x.texto).join("; ")}` : "") }],
+        (avisos.length ? ` · alerta: ${avisos.map((x) => x.texto).join("; ")}` : "") +
+        (resueltas.length ? ` · retención liberada por resolución de ${resueltas.map((x) => `${x.regla} (${x.id})`).join(", ")}` : "") }],
+  };
+}
+
+// RESOLVER_ALERTA (ADR 0007): la única salida de un pago retenido. Solo alertas BLOQUEA ABIERTAS de una factura
+// aceptada; justificación escrita (motivo); aprobaciones_resolver_alerta firmas distintas, y quien cargó la factura no
+// firma la resolución de su propia alerta (R1). Append-only: la alerta no se edita, se escribe una versión nueva con
+// estado RESUELTA (libera el pago) o DESCARTADA (se cierra sin liberar: la factura no se paga), y el libro registra el
+// evento RESOLUCION con las firmas. Que el aprobador tenga rol APROBADOR lo exige la server action (segunda firma).
+function resolverAlerta(e: Estado, s: Extract<Solicitud, { tipo: "RESOLVER_ALERTA" }>): Decision {
+  const al = s.alerta;
+  if (!al || al.id !== s.alerta_id) return rechazo(s, "ALERTA", `la alerta ${s.alerta_id || "(vacía)"} no existe en la emergencia`);
+  const f = al.entidad_tipo === "FACTURA" ? e.facturas[al.entidad_id] : undefined;
+  if (!f) return rechazo(s, "ALERTA", `la alerta ${al.regla} ${al.id} no es de una factura aceptada: no retiene ningún pago`);
+  const extra = { rubro: e.asignaciones[f.asignacion_id]?.rubro ?? "GLOBAL", asignacion_id: f.asignacion_id, factura_id: al.entidad_id, proveedor_nit: f.nit };
+  if (al.nivel !== "BLOQUEA") return rechazo(s, "ALERTA", `la alerta ${al.regla} de ${f.numero} es ${al.nivel}: no retiene el pago, no hay nada que resolver`, extra);
+  if (al.estado !== "ABIERTA") return rechazo(s, "ALERTA", `la alerta ${al.regla} de ${f.numero} ya está ${al.estado}`, extra);
+  if (s.resolucion !== "RESUELTA" && s.resolucion !== "DESCARTADA")
+    return rechazo(s, "ALERTA", `resolución inválida: «${s.resolucion}» (RESUELTA o DESCARTADA)`, extra);
+  if (!s.motivo.trim()) return rechazo(s, "JUSTIFICACION", `resolver la alerta ${al.regla} de ${f.numero} exige una justificación escrita`, extra);
+  const propia = (s.aprobaciones ?? []).find((x) => x === f.cargada_por);
+  if (propia) return rechazo(s, "R1", `${propia} cargó la factura ${f.numero} y no puede firmar la resolución de su alerta ${al.regla}`, extra);
+  const hay = firmas(s.usuario, s.aprobaciones);
+  if (hay < e.prm.aprobaciones_resolver_alerta)
+    return rechazo(s, "FIRMAS", `resolver la alerta ${al.regla} de ${f.numero} exige ${e.prm.aprobaciones_resolver_alerta} firmas distintas, hay ${hay}`, extra);
+
+  const quienes = [s.usuario, ...(s.aprobaciones ?? [])];
+  const efecto = s.resolucion === "RESUELTA" ? "el pago se libera" : "la factura no se paga";
+  let previa: object = {};
+  try { previa = al.evidencia ? JSON.parse(al.evidencia) : {}; } catch { previa = { texto: al.evidencia }; }
+  return {
+    aceptado: true, regla: "", motivo: s.motivo,
+    alertas: [{ id: al.id, regla: al.regla, nivel: al.nivel, entidad_tipo: al.entidad_tipo, entidad_id: al.entidad_id, valor: al.valor, umbral: al.umbral,
+      unidad: al.unidad, detalle: al.detalle, estado: s.resolucion, resuelta_por: quienes.join(","),
+      evidencia: JSON.stringify({ ...previa, resolucion: { estado: s.resolucion, justificacion: s.motivo, firmas: quienes, evento: s.id } }) }],
+    eventos: [{ id: s.id, tipo: "RESOLUCION", monto: 0, usuario: s.usuario, actor_id: s.actor_id, regla: al.regla, aprobaciones: s.aprobaciones ?? [], ...extra,
+      motivo: `Alerta ${al.regla} de ${f.numero} ${s.resolucion} (${efecto}) con las firmas de ${quienes.join(" y ")}: ${s.motivo}`,
+      detalle: JSON.stringify({ alerta_id: al.id, resolucion: s.resolucion }) }],
   };
 }
