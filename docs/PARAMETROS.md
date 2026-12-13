@@ -824,7 +824,7 @@ A23 y A29 se miden sobre `v_procesos_std` (procesos de SECOP II `p6dx-8zbt` del 
 
 ### Ciclo de auditoría (ADR 0022)
 
-`db/ciclo.sh` corre solo, cada cierto tiempo, las ingestas de datos abiertos, los agentes C1–C5, Croma para los contratistas nuevos y la corrida de auditoría con los parámetros vigentes; cada paso queda en `ciclo_corridas` y lo que cambió, en `v_auditoria_delta`. Croma: solo los contratistas con NIT de la crisis que nunca se auditaron ni tienen perfil en `croma_cache`, de mayor a menor valor, con el embudo `secop/profile` + `rues/entity-by-nit` (sin Procuraduría). No se empieza un contratista cuyo embudo no cabe en lo que queda del presupuesto. Lo que no entra queda `NO_AUDITADO` y se cuenta en el resumen. El tope de cuenta `croma_creditos_tope_demo` (§11) sigue rigiendo encima.
+El ciclo (cron de Vercel `/api/cron/ciclo`, ADR 0032; `db/ciclo.sh` a mano) corre solo, cada cierto tiempo, las ingestas de datos abiertos, los agentes C1–C5, Croma para los contratistas nuevos y la corrida de auditoría con los parámetros vigentes; cada paso queda en `ciclo_corridas` y lo que cambió, en `v_auditoria_delta`. Croma: solo los contratistas con NIT de la crisis que nunca se auditaron ni tienen perfil en `croma_cache`, de mayor a menor valor, con el embudo `secop/profile` + `rues/entity-by-nit` (sin Procuraduría). No se empieza un contratista cuyo embudo no cabe en lo que queda del presupuesto. Lo que no entra queda `NO_AUDITADO` y se cuenta en el resumen. El tope de cuenta `croma_creditos_tope_demo` (§11) sigue rigiendo encima.
 
 | Parámetro | Valor |
 |---|---|
@@ -832,8 +832,13 @@ A23 y A29 se miden sobre `v_procesos_std` (procesos de SECOP II `p6dx-8zbt` del 
 
 | Dato operativo | Valor |
 |---|---|
-| Frecuencia del ciclo | diaria, 11:17 UTC (06:17 en Bogotá), `cron: '17 11 * * *'` en `.github/workflows/ciclo-auditoria.yml`; también se lanza a mano (`workflow_dispatch`). Los datos abiertos de SECOP se actualizan una vez al día: correr más seguido no trae nada nuevo |
-| Tiempo máximo del job | 60 minutos |
+| Frecuencia del ciclo | diaria, en dos entradas de `web/vercel.json`: `fase=ingesta` a las 11:17 UTC (06:17 en Bogotá, `17 11 * * *`) y `fase=auditoria` a las 12:17 UTC (`17 12 * * *`). En el plan Hobby cada una corre en cualquier minuto de su hora: la hora de diferencia mantiene el orden. También se lanza a mano: `GET /api/cron/ciclo?fase=todo` con el Bearer. Los datos abiertos de SECOP se actualizan una vez al día: correr más seguido no trae nada nuevo |
+| Tope de la función (`maxDuration`) | 300 s (máximo del plan Hobby; en Pro se puede subir hasta 800 s) |
+| Margen antes del tope | 45 s: un paso que no empieza antes de 300 − 45 s queda `OMITIDO` y corre en el ciclo siguiente |
+| Ventana del turno | tope + 60 s: un ciclo sin cierre más viejo que eso ya no bloquea (la función murió a mitad) |
+| Horas entre ciclos de la misma fase | 12: una fase que terminó OK hace menos no se repite (`YA_CORRIO`) salvo `forzar=1` |
+| Lote del historial de proveedores | 40 NIT por consulta a rpmr-utcd, que no puede devolver 50.000 filas o más (se truncaría) |
+| Duración medida (13-dic-2026, `next dev`) | `fase=ingesta` 67 s (carril más lento: procesos SECOP, 66–92 s); `fase=auditoria` 22 s; `fase=todo` 123 s. Detalle en ADR 0032 |
 
 ## 22. PQR a la Contraloría desde una anomalía
 

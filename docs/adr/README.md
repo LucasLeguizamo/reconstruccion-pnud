@@ -25,7 +25,7 @@ Decisiones difíciles de revertir, con su contexto y las alternativas descartada
 | [0019](0019-indexacion-publica.md) | Vistas públicas indexables con origen explícito, canónicas y exclusión de rutas de operación | Aceptada | 2026-12-12 |
 | [0020](0020-system-one-dos-proveedores.md) | System One con dos proveedores: Jev para juicios cortos y SubQ para contexto largo | Aceptada | 2026-12-13 |
 | [0021](0021-comunidad-open-source.md) | Licencia MIT, contribución, convivencia y comprobaciones públicas sin secretos | Aceptada | 2026-12-12 |
-| [0022](0022-ciclo-de-auditoria-programado.md) | Ciclo de auditoría programado: ingesta, agentes, Croma con presupuesto por ciclo y delta entre corridas | Aceptada | 2026-12-13 |
+| [0022](0022-ciclo-de-auditoria-programado.md) | Ciclo de auditoría programado: ingesta, agentes, Croma con presupuesto por ciclo y delta entre corridas | Aceptada (programación reemplazada por 0032) | 2026-12-13 |
 | [0022](0022-actualizaciones-dependencias.md) | Actualizaciones verificadas, parejas compatibles y límites explícitos del toolchain | Aceptada | 2026-12-13 |
 | [0023](0023-reputacion-de-contratistas-con-croma.md) | Reputación de los contratistas de la crisis con Croma: antecedentes, vínculos y capacidad para todos, por valor y con presupuesto propio | Aceptada | 2026-12-13 |
 | [0024](0024-persona-natural-efectiva-ley-1581.md) | Persona natural efectiva: lo público no muestra la cédula ni el nombre de quien SECOP marca como jurídica (Ley 1581) | Aceptada | 2026-12-13 |
@@ -36,6 +36,7 @@ Decisiones difíciles de revertir, con su contexto y las alternativas descartada
 | [0029](0029-entidad-clasificada-como-persona-natural.md) | Consorcios, sociedades y convenios del Decreto 092 que SECOP llama persona natural van por la ruta de empresa; A32 marca a la persona natural con contrato de cuantía atípica | Aceptada (calibración preliminar) | 2026-12-13 |
 | [0030](0030-valores-con-decimales-de-secop.md) | La ingesta de SECOP lee los valores con decimales como Decimal128 y los redondea al peso; antes los guardaba como $0 | Aceptada | 2026-12-13 |
 | [0031](0031-compuerta-en-varias-instancias.md) | La compuerta escribe desde varias instancias con un turno en ClickHouse y un reverso compensatorio | Aceptada | 2026-12-13 |
+| [0032](0032-ciclo-de-auditoria-en-vercel-cron.md) | El ciclo de auditoría corre en un cron de Vercel (dos fases, un ciclo a la vez) con el SQL en un solo lugar para bash y TypeScript; reemplaza la programación en GitHub Actions de 0022 | Aceptada | 2026-12-13 |
 
 ## Cómo agregar una
 

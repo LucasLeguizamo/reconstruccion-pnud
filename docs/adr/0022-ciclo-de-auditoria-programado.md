@@ -1,6 +1,6 @@
 # ADR-0022: Ciclo de auditoría programado, con presupuesto de Croma por ciclo y delta entre corridas
 
-**Estado**: Aceptada
+**Estado**: Aceptada; el punto 8 (programación en GitHub Actions) y la alternativa «Cron en Vercel» quedan reemplazados por [0032](0032-ciclo-de-auditoria-en-vercel-cron.md)
 **Fecha**: 2026-12-13
 **Relacionadas**: [0009](0009-umbrales-de-observacion-calibrados-con-el-historico.md) · [0010](0010-score-de-auditoria.md) · [0013](0013-recalibracion-de-ruido-del-score.md) · [0015](0015-experiencia-y-precio-unitario-con-datos-abiertos.md) · [0016](0016-procesos-contra-contratos-y-universo-art66.md) · [0018](0018-fngrd-sismo-se-audita-por-transferencias.md) · [PARAMETROS.md](../PARAMETROS.md) §11 y §21 «Ciclo de auditoría» · [HISTORICO.md](../HISTORICO.md) · [AUDITORIA_CRISIS.md](../AUDITORIA_CRISIS.md)
 
