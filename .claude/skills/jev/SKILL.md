@@ -30,6 +30,8 @@ Todo desde `web/`. La key viene de `JEV_KEY` o `TYPESAFE_API_KEY` en el `.env` d
 | Volver a medir otra política sin gastar llamadas | `pnpm jev:evaluar --recalcular docs/evaluaciones/<x>.json --prob-min 0.8` |
 | Desde código de servidor o una herramienta de agente | `evaluarComparabilidad(par)` en `lib/jev/comparabilidad.ts` |
 | Llamada cruda con validación y reintento | `preguntar(state, questions)` en `lib/jev/client.ts` |
+| Arnés de vinculación contrato↔emergencia | `pnpm jev:evaluar --caso vinculacion [--solo id1,id2]` |
+| Priorizar los contratos de A19 (población real) | `pnpm jev:a19 --presupuesto <tokens que quedan hoy>`: reanudable, una llamada por objeto distinto |
 | Tests sin red | `node --test test/jev.test.ts` |
 
 ## Contrato (REST)
@@ -50,6 +52,10 @@ Las preguntas de una misma llamada son independientes: ninguna ve la respuesta d
 5. **Umbrales solo desde PARAMETROS §15.** Hoy no están fijados, así que no hay automatización. La `confidence` resume cuán concentrada está la distribución; no es la probabilidad de acertar.
 6. **Si cambia una pregunta, se corre el arnés** y se commitea el informe nuevo. El hash de las preguntas queda en el informe. Si cambia el texto, sube `VERSION_PREGUNTAS`.
 7. **Caso nuevo de uso** (por ejemplo, vinculación contrato↔emergencia): archivo nuevo `lib/jev/<caso>.ts` con preguntas, `estado()` y composición; corpus en `test/fixtures/jev-<caso>.json`, con `"fuente": "SIMULADA"` o datos públicos minimizados; pares que fallan a propósito; y su informe.
+
+## Lección de vinculacion-v2 → v3
+
+El arnés dio 26/27, pero al correrlo sobre la población real apareció un error que el corpus no cubría: «apoyo técnico y profesional en las actividades requeridas por la Secretaría de Gestión del Riesgo» se clasificó como ATENCION_DESASTRE, y era un objeto que se repite 84 veces. **Después de cada corrida sobre la población, revisá a mano los objetos que más pesan (por contratos o por valor) y agregá los errores al corpus.** Los criterios dicen qué NO cuenta («contratar personas para apoyo no es una acción concreta»).
 
 ## Errores y límites
 

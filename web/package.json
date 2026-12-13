@@ -14,7 +14,8 @@
     "test:cola": "node --test test/cola.test.ts",
     "pildoras:diario": "node scripts/pildoras.ts diario",
     "pildoras": "node scripts/pildoras.ts",
-    "jev:evaluar": "node scripts/evaluar-jev.ts"
+    "jev:evaluar": "node scripts/evaluar-jev.ts",
+    "jev:a19": "node scripts/jev-vinculacion.ts"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.20.0",
