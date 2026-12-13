@@ -199,6 +199,7 @@ export const AFLOJA: Afloja[] = [
   { patron: "aud_nomina_salto_min", afloja: "sube", porque: "hace falta un salto mayor de contratos de servicios por urgencia antes de A30" },
   { patron: "aud_proceso_sin_contrato_dias", afloja: "sube", porque: "un proceso tarda más en contar como sin contrato en A23 y A29" },
   { patron: "aud_publicidad_max_sin_contrato", afloja: "sube", porque: "una entidad tolera más procesos sin contrato antes de A29" },
+  { patron: "aud_socio_participacion_min", afloja: "sube", porque: "menos socios cuentan como vínculo compartido en A16" },
   { patron: "aud_nomina_min_contratos_mes", afloja: "sube", porque: "hacen falta más contratos en el mes antes de A30" },
   { patron: "aud_smmlv_cop", afloja: "sube", porque: "más monto en contratación directa antes de A18" },
   { patron: "amp_iva_max", afloja: "sube", porque: "referencia del Acuerdo Marco más alta: más sobreprecio pasa (A14)" },
@@ -216,6 +217,8 @@ export const SIN_DIRECCION: { clave: string; porque: string }[] = [
   { clave: "hist_croma_presupuesto", porque: "límite de gasto en Croma del histórico, no un control" },
   { clave: "hist_procesos_croma_presupuesto", porque: "límite de gasto en Croma de la muestra de procesos, no un control" },
   { clave: "ciclo_croma_presupuesto", porque: "límite de gasto en Croma por ciclo de auditoría; lo que no entra queda NO_AUDITADO y a la vista, no limpio" },
+  { clave: "aud_reputacion_croma_presupuesto", porque: "límite de gasto en Croma de la reputación de los contratistas, no un control (con menos, más contratistas quedan NO_AUDITADO, visibles)" },
+  { clave: "aud_reputacion_cache_ttl_horas", porque: "cada cuánto se vuelve a pagar una consulta de la reputación, no un control" },
   { clave: "aud_nomina_base_meses", porque: "más larga suaviza la línea base de A30, más corta la vuelve sensible a meses atípicos" },
 ];
 // Y además, sin importar la dirección: un cambio que deja umbral_critico = umbral_bloqueo (desaparece el tramo CRITICO).
