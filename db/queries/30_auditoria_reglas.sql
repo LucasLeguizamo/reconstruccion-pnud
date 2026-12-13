@@ -1,4 +1,4 @@
--- 30 · Criterios de auditoria de contratos A1-A28 (A14, A20, A23-A26 reservadas: PENDIENTE, sin consulta; A29 es de entidad, query 36) (PARAMETROS §21, ADR 0010). Una fila por contrato x regla INCUMPLIDA,
+-- 30 · Criterios de auditoria de contratos A1-A28 (A14, A20, A23-A26 reservadas: PENDIENTE, sin consulta; A29 y A30 son de entidad, queries 36 y 37) (PARAMETROS §21, ADR 0010). Una fila por contrato x regla INCUMPLIDA,
 -- con la condicion en texto legible, el numero observado, el umbral, la severidad, el tipo de regla y los puntos.
 -- Regimen del contrato: v_contratos_std.regimen (PR #30, NORMATIVA §7): ESPECIAL_DESASTRE (SNGRD, Ley 1523 art. 66, derecho
 -- privado), URGENCIA_MANIFIESTA_DL1420 (urgencia del ambito del sismo que el DL 1420 da por comprobada),
@@ -36,7 +36,7 @@ mods AS (
 ),
 -- A8: concentracion por entidad y ano (misma definicion que C2).
 ent AS (SELECT nit_entidad_std, toYear(fecha_ref) AS anio, sum(valor) AS total, count() AS n FROM c WHERE apto_linea_base GROUP BY nit_entidad_std, anio),
-prov AS (SELECT nit_entidad_std, toYear(fecha_ref) AS anio, proveedor_id, sum(valor) AS suma, count() AS n_prov FROM c WHERE apto_linea_base GROUP BY nit_entidad_std, anio, proveedor_id),
+prov AS (SELECT nit_entidad_std, toYear(fecha_ref) AS anio, proveedor_nit_std AS proveedor_id, sum(valor) AS suma, count() AS n_prov FROM c WHERE apto_linea_base GROUP BY nit_entidad_std, anio, proveedor_id),
 conc AS (
     SELECT p.nit_entidad_std AS nit_entidad_std, p.anio AS anio, p.proveedor_id AS proveedor_id, p.suma / e.total AS part, p.suma AS suma, e.total AS total, p.n_prov AS n_prov, e.n AS n
     FROM prov AS p INNER JOIN ent AS e ON e.nit_entidad_std = p.nit_entidad_std AND e.anio = p.anio
@@ -61,7 +61,7 @@ monto AS (
 -- A11/A12: proveedores auditados con Croma (web/scripts/auditoria.ts, emergencia 'auditoria'), ultima evaluacion.
 pa AS (SELECT nit, evaluacion_id, fecha_matricula, toString(estado_rues) AS estado_rues, ultimo_anio_renovado FROM proveedores FINAL WHERE emergencia_id = 'auditoria'),
 sen AS (
-    SELECT s.nit AS nit, s.codigo AS codigo, s.detalle AS detalle, s.croma_endpoint AS endpoint
+    SELECT s.nit AS nit, s.codigo AS codigo, s.detalle AS detalle, s.valor AS valor, s.croma_endpoint AS endpoint
     FROM proveedor_senales AS s INNER JOIN pa ON pa.nit = s.nit AND pa.evaluacion_id = s.evaluacion_id
     WHERE s.emergencia_id = 'auditoria' AND s.disparada = 1
 ),
@@ -129,7 +129,7 @@ h AS (
     SELECT 'A5', id_contrato, url,
            concat('UNSPSC ', if(unspsc = '', 'sin codigo', unspsc), ' fuera de los rubros de respuesta (rubro sugerido OTRO, tabla unspsc_rubro)'),
            0, 0, '', 'SECOP_DATOS_ABIERTOS'
-    FROM cu WHERE rubro_sugerido = 'OTRO'
+    FROM cu WHERE rubro_sugerido = 'OTRO' AND tipo_de_contrato IN ('Obra', 'Suministros', 'Compraventa')
 
     UNION ALL
     SELECT 'A6', id_contrato, url,
@@ -143,8 +143,8 @@ h AS (
                   ' dias, suma $', cop(sum(b.valor)), ' (este: $', cop(any(a.valor)), '); minimo ', toString(pn['oc_fracc_min_contratos'])),
            count(), pn['oc_fracc_min_contratos'], 'contratos en la ventana', 'SECOP_DATOS_ABIERTOS'
     FROM (SELECT * FROM cu WHERE fecha_firma IS NOT NULL AND valor > 0) AS a
-    INNER JOIN (SELECT id_contrato, nit_entidad_std, proveedor_id, fecha_firma, valor FROM cu WHERE fecha_firma IS NOT NULL AND valor > 0) AS b
-        ON a.nit_entidad_std = b.nit_entidad_std AND a.proveedor_id = b.proveedor_id
+    INNER JOIN (SELECT id_contrato, nit_entidad_std, proveedor_nit_std, fecha_firma, valor FROM cu WHERE fecha_firma IS NOT NULL AND valor > 0) AS b
+        ON a.nit_entidad_std = b.nit_entidad_std AND a.proveedor_nit_std = b.proveedor_nit_std
     WHERE b.fecha_firma <= a.fecha_firma AND b.fecha_firma > a.fecha_firma - toIntervalDay(toUInt32(pn['oc_fracc_ventana_dias']))
     GROUP BY a.id_contrato
     HAVING count() >= pn['oc_fracc_min_contratos']
@@ -155,7 +155,7 @@ h AS (
                   cop(k.suma), ' de $', cop(k.total), ' (', toString(k.n_prov), ' de ', toString(k.n), ' contratos); umbral ',
                   toString(round(100 * pn['oc_concentracion'])), ' %'),
            k.part, pn['oc_concentracion'], 'participacion', 'SECOP_DATOS_ABIERTOS'
-    FROM c INNER JOIN conc AS k ON k.nit_entidad_std = c.nit_entidad_std AND k.anio = toYear(c.fecha_ref) AND k.proveedor_id = c.proveedor_id
+    FROM c INNER JOIN conc AS k ON k.nit_entidad_std = c.nit_entidad_std AND k.anio = toYear(c.fecha_ref) AND k.proveedor_id = c.proveedor_nit_std
     WHERE c.apto_linea_base AND c.es_urgencia
 
     UNION ALL
@@ -190,15 +190,18 @@ h AS (
       AND dateDiff('day', p.fecha_matricula, toDate(c.fecha_firma)) < pn['aud_matricula_min_dias']
 
     UNION ALL
-    SELECT 'A15', c.id_contrato, c.url, concat('Proveedor ', c.proveedor_id, ' sin experiencia proporcional en SECOP: ', s.detalle), 1, 0, 'senal S4',
-           'CROMA:secop_profile'
+    -- ponytail: el multiplo sale del texto de la senal S4 («= 24.9 × su mayor contrato previo»); columna numerica en proveedor_senales si se necesita mas
+    SELECT 'A15', c.id_contrato, c.url, concat('Proveedor ', c.proveedor_id, ' sin experiencia proporcional en SECOP: ', s.detalle),
+           toFloat64OrZero(extract(s.detalle, '= ([0-9.]+) ×')), pn['aud_experiencia_multiplo'], 'x mayor contrato previo', 'CROMA:secop_profile'
     FROM c INNER JOIN (SELECT nit, any(detalle) AS detalle FROM sen WHERE codigo = 'S4' GROUP BY nit) AS s ON s.nit = c.proveedor_id
     WHERE c.es_crisis
 
     UNION ALL
-    SELECT 'A22', c.id_contrato, c.url, concat('Proveedor ', c.proveedor_id, ' sin historial suficiente en SECOP: ', s.detalle), 1, 0, 'senal S3',
-           'CROMA:secop_profile'
-    FROM c INNER JOIN (SELECT nit, any(detalle) AS detalle FROM sen WHERE codigo = 'S3' GROUP BY nit) AS s ON s.nit = c.proveedor_id
+    SELECT 'A22', c.id_contrato, c.url, concat('Proveedor ', c.proveedor_id, ' sin historial suficiente en SECOP: ', s.detalle),
+           -- años en SECOP al decreto: negativo si su primer contrato es posterior (ya en la crisis)
+           round(dateDiff('day', toDate(extract(s.valor, '([0-9]{4}-[0-9]{2}-[0-9]{2})')), toDate(pt['aud_fecha_decreto_desastre'])) / 365.25, 1),
+           pn['aud_experiencia_min_anios'], 'años en SECOP', 'CROMA:secop_profile'
+    FROM c INNER JOIN (SELECT nit, any(detalle) AS detalle, any(valor) AS valor FROM sen WHERE codigo = 'S3' GROUP BY nit) AS s ON s.nit = c.proveedor_id
     WHERE c.es_crisis
 
     UNION ALL
@@ -210,13 +213,16 @@ h AS (
     WHERE p.estado_rues NOT IN ('', 'NO_APLICA') AND (p.estado_rues != 'ACTIVA' OR p.ultimo_anio_renovado < anio_exigible)
 
     UNION ALL
-    SELECT 'A19', id_contrato, url, concat('Conexidad no documentada: ', crisis_motivo, '. El DL 1420 exige conexidad directa con el sismo'),
+    SELECT 'A19', id_contrato, url, concat('El objeto no nombra el sismo (', crisis_motivo, '). El DL 1420 exige conexidad directa con el sismo; ',
+                                          'puede estar documentada en los estudios previos: revisarlos'),
            0, 0, '', 'SECOP_DATOS_ABIERTOS'
-    FROM c WHERE crisis_estado = 'CANDIDATO'
+    FROM c WHERE crisis_estado = 'CANDIDATO' AND regimen = 'URGENCIA_MANIFIESTA_DL1420'
 
     UNION ALL
-    SELECT 'A16', c.id_contrato, c.url, concat('Proveedor ', c.proveedor_id, ': ', s.detalle), 1, 0, 'senal S5', 'CROMA:rues_entity_by_nit'
-    FROM c INNER JOIN (SELECT nit, any(detalle) AS detalle FROM sen WHERE codigo = 'S5' GROUP BY nit) AS s ON s.nit = c.proveedor_id
+    SELECT 'A16', c.id_contrato, c.url, concat('Proveedor ', c.proveedor_id, ': ', s.detalle, '. Compartir representante no es inhabilidad; ',
+                                                'sin coincidencia de proceso medida entre los vinculados'),
+           countMatches(s.valor, '[0-9]{9,10}'), 0, 'proveedores vinculados', 'CROMA:rues_entity_by_nit'
+    FROM c INNER JOIN (SELECT nit, any(detalle) AS detalle, any(valor) AS valor FROM sen WHERE codigo = 'S5' GROUP BY nit) AS s ON s.nit = c.proveedor_id
 
     UNION ALL
     SELECT if(k.adjudicado > pn['aud_capacidad_multiplo_grave'] * k.activos, 'A27', 'A17'), c.id_contrato, c.url,
@@ -251,12 +257,15 @@ h AS (
 )
 SELECT h.id_contrato AS id_contrato, h.regla AS regla, pt[concat('aud_tipo_', h.regla)] AS tipo_regla, pt[concat('aud_aplicacion_', h.regla)] AS aplicacion,
        r.regimen AS regimen,
-       concat(if(aplicacion = 'CONDICIONADA', 'Indicador, no prueba irregularidad: ', ''), h.condicion,
-              if(no_aplica, multiIf(r.regimen = 'ESPECIAL_DESASTRE', '. Regimen especial de desastre (Ley 1523 art. 66): habria sido irregular en regimen ordinario; 0 puntos',
-                                    r.regimen = 'URGENCIA_MANIFIESTA_DL1420', '. Urgencia del sismo (DL 1420 de 2026) la exceptua: habria sido irregular en regimen ordinario; 0 puntos',
-                                    '. Urgencia manifiesta: causal legal de contratacion directa (Ley 1150 art. 2 num. 4 lit. a); 0 puntos'), '')) AS condicion,
+       concat(if(aplicacion = 'CONDICIONADA', 'Indicador, no es prueba de un incumplimiento: ', ''), h.condicion,
+              if(no_aplica, multiIf(r.regimen = 'ESPECIAL_DESASTRE', '. Regimen especial de desastre (Ley 1523 art. 66): se habria marcado en regimen ordinario; 0 puntos',
+                                    r.regimen = 'URGENCIA_MANIFIESTA_DL1420', '. Urgencia del sismo (DL 1420 de 2026) la exceptua: se habria marcado en regimen ordinario; 0 puntos',
+                                    '. Urgencia manifiesta: causal legal de contratacion directa (Ley 1150 art. 2 num. 4 lit. a); 0 puntos'), ''),
+              if(mismo_hecho, '. No suma: es el mismo hecho que A19 (0 puntos)', ''),
+              if(puntos_ordinario = 0 AND NOT mismo_hecho, '. Informativa: 0 puntos', '')) AS condicion,
        toDecimal64(round(h.valor_observado, 4), 4) AS valor_observado, toDecimal64(round(h.umbral, 4), 4) AS umbral, h.unidad AS unidad,
-       pt[concat('aud_severidad_', h.regla)] AS severidad, toUInt8(pn[concat('aud_puntos_', h.regla)]) AS puntos_ordinario,
+       h.regla = 'A6' AND h.id_contrato IN (SELECT id_contrato FROM c WHERE crisis_estado = 'CANDIDATO' AND regimen = 'URGENCIA_MANIFIESTA_DL1420') AS mismo_hecho,
+       pt[concat('aud_severidad_', h.regla)] AS severidad, toUInt8(if(mismo_hecho, 0, pn[concat('aud_puntos_', h.regla)])) AS puntos_ordinario,
        (tipo_regla = 'PROCEDIMIENTO_LEY80' AND r.regimen IN ('ESPECIAL_DESASTRE', 'URGENCIA_MANIFIESTA_DL1420')) OR (h.regla = 'A18' AND r.regimen != 'ORDINARIO') AS no_aplica,
        toUInt8(if(no_aplica, 0, puntos_ordinario)) AS puntos, h.fuente AS fuente, h.url AS url
 FROM h INNER JOIN (SELECT id_contrato, regimen FROM c) AS r ON r.id_contrato = h.id_contrato

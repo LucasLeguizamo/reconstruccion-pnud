@@ -21,7 +21,7 @@ run "CREATE DATABASE IF NOT EXISTS $DB" ""
 n=0
 # Parte el archivo en sentencias: quita comentarios -- y corta en lineas que terminan en ';'
 while IFS= read -r -d $'\x01' stmt; do
-  [[ -z "${stmt//[[:space:]]/}" ]] && continue
+  [[ "$stmt" =~ [^[:space:]] ]] || continue   # sin ${stmt//...}: en bash 3.2 es cuadratico y tarda minutos con semillas grandes
   n=$((n+1))
   if ! out=$(run "$stmt" "$DB" 2>&1); then
     echo "FALLO sentencia $n:" >&2; echo "$stmt" | head -3 >&2; echo "$out" >&2; exit 1

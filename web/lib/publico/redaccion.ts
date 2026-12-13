@@ -27,9 +27,11 @@ export const SALIDA = {
   // Score de auditoría de contratos SECOP (ADR 0010). nit_proveedor vacío si es persona natural (Ley 1581).
   score_contrato: ["id_contrato", "url", "entidad", "departamento", "nit_proveedor", "proveedor", "tipo_de_contrato", "rubro_sugerido",
     "fecha_firma", "valor", "periodo", "crisis_estado", "regimen", "score", "nivel", "score_ordinario", "nivel_ordinario",
-    "puntos_brutos", "n_hallazgos", "reglas", "desglose"],
+    "puntos_brutos", "n_hallazgos", "reglas", "desglose", "cobertura_contratista"],
+  corrida_auditoria: ["corrida_id", "ts", "contratos", "hallazgos", "version_parametros", "creditos_croma"],
   embudo_auditoria: ["etapa", "contratos"],
-  reglas_auditoria: ["regla", "tipo_regla", "aplicacion", "severidad", "contratos", "con_puntos", "exceptuados", "puntos_max"],
+  reglas_auditoria: ["regla", "nombre_regla", "base_legal", "tipo_regla", "aplicacion", "severidad", "contratos", "con_puntos", "exceptuados",
+    "puntos_max", "evaluados", "universo"],
   pildora_datos: ["tipo", "regla", "nombre_regla", "rubro", "cifra", "etiqueta_cifra", "lineas", "fecha", "fuente"],
   // PQR a la Contraloría FIRMADAS o RADICADAS (ADR 0012). El texto se arma sin PII; personas = rol + id.
   // Sin `causantes` ni `motivo`: quién originó la anomalía no es el objeto de la lectura pública.
