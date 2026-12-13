@@ -6,6 +6,8 @@ import { datosDeEvento, datosDeResumen, numerosDe, type Datos, type DiaLibro, ty
 import { htmlPapel, type VozPapel } from "./plantilla-papel.ts";
 import { guionNarrado } from "./guion.ts";
 import { elegirHook } from "./hooks.ts";
+import { PILDORA_SECOP } from "./config.ts";
+import { datosDePanorama, datosDeSecop, type AlertaSecop, type PanoramaSecop } from "./secop.ts";
 import type { Locutor } from "./voz.ts";
 import { verificarTexto, type TextoClaude } from "./verificar.ts";
 import type { Redactor } from "./claude.ts";
@@ -19,12 +21,16 @@ export type Fuente = {
   dia(e: string, fecha: string): Promise<DiaLibro>;
   proveedores(e: string): Promise<{ nit: string; razon_social: string }[]>;
   existente(e: string, clave: { evento_id?: string; fecha_resumen?: string }): Promise<Pildora | undefined>;
+  // Solo para la emergencia de observación (SECOP II): una señal abierta con su contrato, y el panorama de N días.
+  secop?(alerta_id: string): Promise<AlertaSecop | undefined>;
+  panorama?(hasta: string, dias: number): Promise<PanoramaSecop>;
 };
 
 // locutor: opcional. Sin él (sin ELEVENLABS_API_KEY) la píldora sale muda, como en ADR 0004.
 export type Deps = {
   fuente: Fuente; redactor: Redactor; renderizar: Renderizador; insertar: (f: Fila) => Promise<void>; nuevoId?: () => string;
   locutor?: Locutor;
+  sonidos?: Adjunto[]; // música y efectos (sonido.ts); sin ellos la píldora sale sin música
 };
 
 export type Pedido = { emergencia_id: string; generada_por: string } & ({ evento_id: string } | { fecha: string });
@@ -43,7 +49,21 @@ export async function generar(p: Pedido, d: Deps): Promise<Resultado> {
   if (previa && previa.estado !== "RECHAZADA") return { ok: true, id: previa.id, estado: "BORRADOR", mp4: previa.mp4, repetida: true };
 
   let datos: Datos, entrada: EntradaClaude;
-  if ("evento_id" in p) {
+  let prohibidos: { nit: string; razon_social: string }[] | undefined; // SECOP: el proveedor del contrato, que el texto no puede nombrar
+  if (e === PILDORA_SECOP.emergencia) {
+    // Observación externa (secop.ts): evento_id = id de la alerta (p. ej. «C4:CO1.PCCNTR.123»), fecha = panorama.
+    if (!d.fuente.secop || !d.fuente.panorama) return { ok: false, motivo: "esta fuente no lee SECOP" };
+    try {
+      if ("evento_id" in p) {
+        const a = await d.fuente.secop(p.evento_id);
+        if (!a) return { ok: false, motivo: `la señal ${p.evento_id} no existe o ya no está abierta` };
+        ({ datos, entrada, prohibidos } = datosDeSecop(a));
+      } else {
+        ({ datos, entrada } = datosDePanorama(await d.fuente.panorama(p.fecha, PILDORA_SECOP.ventana_panorama_dias)));
+        prohibidos = [];
+      }
+    } catch (err) { return { ok: false, motivo: (err as Error).message }; }
+  } else if ("evento_id" in p) {
     const ev = await d.fuente.evento(e, p.evento_id);
     if (!ev) return { ok: false, motivo: `el evento ${p.evento_id} no existe en ${e}` };
     const ctx = {
@@ -56,7 +76,7 @@ export async function generar(p: Pedido, d: Deps): Promise<Resultado> {
   }
 
   const texto: TextoClaude = await d.redactor.redactar(entrada);
-  const proveedores = await d.fuente.proveedores(e);
+  const proveedores = prohibidos ?? await d.fuente.proveedores(e);
   const permitido = { numeros: numerosDe(datos), proveedores };
   const problemas = verificarTexto(texto, permitido);
   // Hook (ADR 0009): el primero de los tres que pasa la verificación; las tres propuestas quedan en `datos` para auditar.
@@ -89,7 +109,8 @@ export async function generar(p: Pedido, d: Deps): Promise<Resultado> {
     }
   }
   const modelo = audio && d.locutor ? `${d.redactor.modelo} + ${d.locutor.modelo}` : d.redactor.modelo;
-  const mp4 = await d.renderizar(htmlPapel(datos, texto, audio), id, adjuntos);
+  const sonido = !!d.sonidos?.length;
+  const mp4 = await d.renderizar(htmlPapel(datos, texto, audio, sonido), id, [...(d.sonidos ?? []), ...adjuntos]);
   await d.insertar(filaNueva({ ...base, modelo, estado: "BORRADOR", usuario: p.generada_por, mp4 }));
   return { ok: true, id, estado: "BORRADOR", mp4, ...(audio ? { voz: true } : {}), ...(avisos.length ? { aviso: avisos.join(". ") } : {}) };
 }

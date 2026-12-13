@@ -2,6 +2,10 @@
 //
 //   node scripts/pildoras.ts diario <emergencia> [AAAA-MM-DD]   resumen del día (por defecto hoy, hora de Colombia)
 //   node scripts/pildoras.ts evento <emergencia> <evento_id>     una píldora de un evento del libro
+//   node scripts/pildoras.ts secop senales [n]                  señales abiertas de los agentes C1–C5 sobre contratos reales de
+//                                                                SECOP II que aún no tienen píldora (las más fuertes primero)
+//   node scripts/pildoras.ts secop <id_señal>                    una píldora de esa señal (p. ej. C4:CO1.PCCNTR.123)
+//   node scripts/pildoras.ts secop panorama [AAAA-MM-DD]         contratos de urgencia firmados en los últimos 30 días
 //   node scripts/pildoras.ts muestra <emergencia> [n]            SOLO render de prueba de la plantilla, sin Claude ni base:
 //                                                                texto fijo marcado «MUESTRA», a public/pildoras/muestra-*.mp4
 //                                                                (con voz si hay ELEVENLABS_API_KEY)
@@ -28,6 +32,7 @@ const hoy = new Intl.DateTimeFormat("en-CA", { timeZone: PILDORA.zona_horaria })
 
 if (modo === "papel") {
   const { datosDeEvento, datosDeResumen, numerosDe } = await import("../lib/pildoras/hechos.ts");
+  const { datosDeSecop, datosDePanorama } = await import("../lib/pildoras/secop.ts");
   const { verificarTexto } = await import("../lib/pildoras/verificar.ts");
   const { elegirHook } = await import("../lib/pildoras/hooks.ts");
   const { guionNarrado } = await import("../lib/pildoras/guion.ts");
@@ -77,10 +82,26 @@ if (modo === "papel") {
       titular: "Así se movió hoy la plata del sismo",
       regla_en_claro: "Nada sale sin pasar por los controles.",
       frase: "Lo que se detuvo no se perdió: queda registrado para que cualquiera lo revise." } },
+    // SECOP: contrato y entidad SINTÉTICOS con la forma real de SECOP II (mayúsculas, «No Definido»…). Solo diseño.
+    { ...datosDeSecop({ alerta_id: "C4:CO1.PCCNTR.000", regla: "C4", valor: 7.34, umbral: 5, abierta_ts: "2026-12-10 14:00:00.000",
+      contrato: { id_contrato: "CO1.PCCNTR.000", entidad: "MUNICIPIO DE EJEMPLO (SINTÉTICO)", departamento: "Putumayo", ciudad: "MOCOA",
+        fecha_firma: "2026-11-28 15:00:00.000", valor: 1_250_000_000, valor_facturado: 0, valor_pagado: 0, rubro: "ALB",
+        objeto: "SUMINISTRO DE CARPAS Y KITS DE ALBERGUE TEMPORAL PARA FAMILIAS DAMNIFICADAS", url: "", persona_natural: false,
+        proveedor: "Proveedor de Ejemplo SAS" } }), texto: {
+      hooks: ["{CIFRA} en carpas para Mocoa, en un solo contrato", "¿Por qué este contrato de carpas es tan grande?", "Un contrato de urgencia muy por encima de los demás"],
+      titular: "Un contrato de carpas en Mocoa llama la atención",
+      regla_en_claro: "Un contrato mucho más grande que los de su tipo se revisa.",
+      frase: "Es mucho más grande que los demás de su categoría. Está en SECOP para que cualquiera lo mire." } },
+    { ...datosDePanorama({ hasta: "2026-12-12", dias: 30, contratos: 300, total: 200_000_000_000, entidades: 50, departamentos: 18,
+      por_rubro: [{ rubro: "OTRO", valor: 110e9, n: 80 }, { rubro: "SAL", valor: 50e9, n: 120 }, { rubro: "ALB", valor: 25e9, n: 60 }] }), texto: {
+      hooks: ["{CIFRA} contratados sin licitación en un mes", "¿En qué se gasta la plata de las urgencias?", "Sin licitación, pero a la vista: esto contrató el Estado"],
+      titular: "Así se contrató por urgencia el último mes",
+      regla_en_claro: "En una emergencia se puede contratar sin licitación, pero todo se publica.",
+      frase: "Cada contrato queda en SECOP: cualquiera puede ver quién compró, qué y por cuánto." } },
   ];
   for (const ejemplo of ejemplos) {
     const texto = ejemplo.texto;
-    const permitido = { numeros: numerosDe(ejemplo.datos), proveedores: [] };
+    const permitido = { numeros: numerosDe(ejemplo.datos), proveedores: "prohibidos" in ejemplo ? ejemplo.prohibidos : [] };
     const problemas = verificarTexto(texto, permitido);
     if (problemas.length) throw new Error(`el ejemplo ${ejemplo.datos.tipo} no pasa la verificación: ${problemas.join("; ")}`);
     const datos = { ...ejemplo.datos, ...elegirHook(texto.hooks, ejemplo.datos, permitido) };
@@ -161,13 +182,28 @@ if (modo === "muestra") {
   process.exit(0);
 }
 
+if (modo === "secop" && e === "senales") {
+  const { senalesSinPildora } = await import("../lib/pildoras/fuente.ts");
+  const xs = await senalesSinPildora(Number(extra ?? 10) || 10).catch((err: Error) => {
+    console.error(`No se pudo leer ClickHouse (CLICKHOUSE_URL en el .env de la raíz): ${err.message}`);
+    process.exit(1);
+  });
+  if (!xs.length) console.log("No hay señales abiertas sin píldora. ¿Corriste db/ingesta_secop.sh y db/agentes/correr.sh?");
+  for (const x of xs) console.log(`${x.alerta_id.padEnd(28)} ${x.detalle.slice(0, 110)}`);
+  process.exit(0);
+}
+
 const { generar } = await import("../lib/pildoras/generar.ts");
+const { PILDORA_SECOP } = await import("../lib/pildoras/config.ts");
 const { depsReales } = await import("../lib/pildoras/servicio.ts");
 let deps;
 try { deps = depsReales(); } catch (err) { console.error((err as Error).message); process.exit(1); }
 const pedido = modo === "diario"
   ? { emergencia_id: e, fecha: extra ?? hoy, generada_por: "sistema" }
-  : modo === "evento" && extra ? { emergencia_id: e, evento_id: extra, generada_por: "sistema" } : null;
+  : modo === "evento" && extra ? { emergencia_id: e, evento_id: extra, generada_por: "sistema" }
+  // SECOP (ADR 0009): «secop panorama [fecha]» o «secop <id de la señal>» (los ids los lista «secop senales»).
+  : modo === "secop" && e === "panorama" ? { emergencia_id: PILDORA_SECOP.emergencia, fecha: extra ?? hoy, generada_por: "sistema" }
+  : modo === "secop" ? { emergencia_id: PILDORA_SECOP.emergencia, evento_id: e, generada_por: "sistema" } : null;
 if (!pedido) { console.error(`modo desconocido o falta evento_id: ${modo}`); process.exit(2); }
 const r = await generar(pedido, deps);
 if (r.ok) console.log(`${r.repetida ? "Ya existía" : "BORRADOR"}${r.voz ? " con voz" : ""} ${r.id}: web/public${r.mp4}  → aprobar en /pildoras/cola${r.aviso ? `\n${r.aviso}` : ""}`);

@@ -38,7 +38,7 @@ export function locutorEleven(o: { apiKey: string; voz?: string; fetch?: typeof 
         body: JSON.stringify({
           text: guion,
           model_id: VOZ.modelo,
-          voice_settings: { stability: VOZ.estabilidad, similarity_boost: VOZ.similitud, speed: VOZ.velocidad },
+          voice_settings: { stability: VOZ.estabilidad, similarity_boost: VOZ.similitud, style: VOZ.estilo, use_speaker_boost: VOZ.refuerzo_locutor, speed: VOZ.velocidad },
         }),
         signal: AbortSignal.timeout(VOZ.tope_ms),
       });

@@ -560,9 +560,9 @@ Son configuración de la app (no filas de `parametros`: no cambian ninguna regla
 | `voz_modelo` | `eleven_multilingual_v2` | modelo de ElevenLabs (español; el más estable para narración) |
 | `voz_id` | `ELEVENLABS_VOICE_ID` (respaldo `JBFqnCBsd6RMkjVDRZzb`) | voz de la Voice Library; elegir una en español latinoamericano |
 | `voz_formato` | `mp3_44100_128` | audio que se mezcla en el MP4 |
-| `voz_ajustes` | estabilidad 0,6 · similitud 0,75 · velocidad 1,0 | `voice_settings` de ElevenLabs |
-| `voz_max_caracteres_guion` | 450 | ≈ 25–30 s de voz; más largo = sin voz y con aviso |
-| `voz_margen_final_s` | 1 | el video dura lo que la voz más este margen… |
+| `voz_ajustes` | estabilidad 0,45 · similitud 0,8 · estilo 0,2 · refuerzo del locutor sí · velocidad 1,2 | `voice_settings` de ElevenLabs: entonación viva y ritmo de red social (1,2 es el máximo), sin sonar inestable |
+| `voz_max_caracteres_guion` | 400 | ≈ 18–20 s de voz a velocidad 1,2; más largo = sin voz y con aviso |
+| `voz_margen_final_s` | 0,5 | el video dura lo que la voz más este margen… |
 | `voz_duracion_max_s` | 30 | …sin pasar de este tope ni bajar de `pildora_duracion_s` |
 | `voz_tope_ms` | 60000 | espera máxima de la llamada a ElevenLabs |
 
@@ -570,9 +570,41 @@ Son configuración de la app (no filas de `parametros`: no cambian ninguna regla
 
 | Parámetro | Valor de demo | Uso |
 |---|---|---|
-| `papel_duracion_muda_s` | 16 | sin voz: duración total |
-| `papel_inicios_mudos_s` | 0 · 3,5 · 8 · 12 | sin voz: cuándo entra cada escena |
-| `papel_duracion_min_con_voz_s` | 10 | con voz: mínimo (el tope es `voz_duracion_max_s`) |
-| `papel_adelanto_escena_s` | 0,15 | la escena entra un poco antes de que la voz empiece su parte |
-| `papel_palabras_por_subtitulo` | 4 | palabras por bloque de subtítulo (también corta en puntuación) |
+| `papel_duracion_muda_s` | 11 | sin voz: duración total |
+| `papel_inicios_mudos_s` | 0 · 2,2 · 5,2 · 8,2 | sin voz: cuándo entra cada escena |
+| `papel_duracion_min_con_voz_s` | 8 | con voz: mínimo (el tope es `voz_duracion_max_s`) |
+| `papel_adelanto_escena_s` | 0,1 | la escena entra un poco antes de que la voz empiece su parte |
+| `papel_palabras_por_subtitulo` | 3 | palabras por bloque de subtítulo (también corta en puntuación) |
+| `papel_marca_demo` | sí | las píldoras del libro llevan «Demo · datos simulados» mientras la emergencia sea de demostración |
 | `papel_cabezote` | «Boletín del gasto» · «Edición ciudadana» | nombre del periódico en el cabezote |
+| `papel_presentador` | sí · «Tigre Vigía» | un tigre dibujado presenta la noticia y mueve la boca con la voz; su lugar cambia con el estilo |
+| `papel_presentador_zoom_escena` | 0,72 | con presentador, la tarjeta de cada escena se reduce a este tamaño |
+
+**Píldoras desde SECOP (ADR 0009).** Señales C1–C5 sobre contratos reales de urgencia manifiesta y el panorama de lo contratado. Copia en `PILDORA_SECOP` de `web/lib/pildoras/config.ts`.
+
+| Parámetro | Valor | Efecto |
+|---|---|---|
+| `pildora_secop_mostrar_entidad` | sí | la entidad pública aparece en el tiquete; el proveedor nunca |
+| `pildora_secop_max_caracteres_objeto` | 160 | largo del objeto del contrato que ve Claude, ya sin cifras |
+| `pildora_secop_max_caracteres_objeto_pantalla` | 120 | «Qué se compró» en el video: el objeto del contrato tal cual, cortado en palabra |
+| `pildora_secop_ventana_panorama_dias` | 30 | días que resume la píldora de panorama |
+| `pildora_secop_orden_reglas` | C5 · C4 · C3 · C1 · C2 | qué señales se proponen primero como píldora |
+
+**Música y efectos (ADR 0009).** Base musical y efectos sintetizados por `web/scripts/sonidos.ts` (sin muestras de terceros, sin licencias), mezclados en el MP4: papel al entrar cada escena, rotulador en el resaltado, golpe del sello, campanita al aparecer la cifra. Si faltan los archivos, la píldora sale sin sonido. Copia en `SONIDO` de `web/lib/pildoras/config.ts`.
+
+| Parámetro | Valor | Efecto |
+|---|---|---|
+| `sonido_musica_con_voz` | 0,12 | volumen de la música cuando hay voz en off |
+| `sonido_musica_sin_voz` | 0,35 | volumen de la música en una píldora muda |
+| `sonido_efectos` | 0,6 | volumen de los efectos |
+
+**Vigía (ADR 0009).** Rondas que generan como BORRADOR las píldoras de los hechos nuevos. Copia en `VIGIA` de `web/lib/pildoras/config.ts`.
+
+| Parámetro | Valor | Efecto |
+|---|---|---|
+| `vigia_cada_min` | 15 | minutos entre rondas con `--cada` |
+| `vigia_max_por_ronda` | 5 | píldoras por ronda (cada una gasta una llamada a Claude y a ElevenLabs) |
+| `vigia_max_secop_por_ronda` | 2 | de esas, cuántas pueden venir de SECOP |
+| `vigia_ventana_eventos_h` | 48 | solo hechos del libro de las últimas horas |
+| `vigia_reintentos_verificador` | 2 | rechazos del verificador tras los que el hecho se deja |
+| `vigia_hora_resumen` | 20 | desde esta hora (Colombia) se generan el resumen del día y el panorama |

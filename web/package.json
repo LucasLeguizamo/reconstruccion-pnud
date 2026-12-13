@@ -8,7 +8,7 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
-    "test": "node --test test/compuerta.test.ts test/publico.test.ts test/permisos.test.ts test/parametros.test.ts test/rechazos.test.ts test/croma.test.ts test/pildoras.test.ts test/voz.test.ts test/papel.test.ts test/hooks.test.ts",
+    "test": "node --test test/compuerta.test.ts test/publico.test.ts test/permisos.test.ts test/parametros.test.ts test/rechazos.test.ts test/croma.test.ts test/pildoras.test.ts test/voz.test.ts test/papel.test.ts test/hooks.test.ts test/secop.test.ts test/vigia.test.ts test/explicador.test.ts test/tigre.test.ts",
     "escena": "node scripts/escena.ts",
     "test:cola": "node --test test/cola.test.ts",
     "pildoras:diario": "node scripts/pildoras.ts diario",

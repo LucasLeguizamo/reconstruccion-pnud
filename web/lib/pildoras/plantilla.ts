@@ -11,7 +11,7 @@ const esc = (s: string) =>
 
 const KICKER: Record<Datos["tipo"], string> = {
   RECHAZO: "El control actuó", SOBREGIRO: "Rubro bloqueado", DESBLOQUEO: "Rubro reabierto",
-  ADICION: "Entraron recursos", REDUCCION: "Bajó el presupuesto", RESUMEN: "Resumen del día",
+  ADICION: "Entraron recursos", REDUCCION: "Bajó el presupuesto", RESUMEN: "Resumen del día", SECOP: "Lupa a SECOP", PANORAMA: "Contratos de urgencia",
 };
 
 // Tamaño de la cifra para que quepa en una línea del ancho útil (90 % del cuadro).

@@ -31,10 +31,14 @@ export function verificarTexto(t: TextoClaude, permitido: Permitido): string[] {
 }
 
 /** Las reglas de ADR 0004 sobre un solo texto (también lo usan los hooks). Lista vacía = pasa. */
+// Palabras de acusación: un control detuvo algo o un agente vio una señal; eso no es un delito probado (ADR 0004 y 0009).
+const ACUSACION = /\b(fraude|fraudulent\w*|rob[oóa]\w*|robar\w*|ladr[oó]n\w*|corrup\w*|estafa\w*|desfalc\w*|delito\w*|peculado|malvers\w*|sobrecost\w*|irregularidad\w*|ilegal\w*|saque[oó]\w*|saqueo|chanchull\w*|serrucho)\b/;
+
 export function problemasCampo(k: string, texto: string, max: number, permitido: Permitido): string[] {
   const v = texto.trim();
   if (!v) return [`${k}: vacío`];
   const problemas: string[] = [];
+  if (ACUSACION.test(sinTildes(v).toLowerCase())) problemas.push(`${k}: acusa o insinúa un delito`);
   const numeros = new Set(permitido.numeros.flatMap((x) => String(x).match(/\d+(?:[.,]\d+)*/g) ?? []).map(soloDigitos));
   if (v.length > max) problemas.push(`${k}: ${v.length} caracteres, máximo ${max}`);
   for (const m of v.match(/\d+(?:[.,]\d+)*/g) ?? [])
