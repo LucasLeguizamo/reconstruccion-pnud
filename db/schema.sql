@@ -1948,7 +1948,7 @@ WITH
     (SELECT valor_num FROM parametros_vigentes(emergencia_id = 'auditoria', a_fecha = now64(3)) WHERE clave = 'aud_nivel_alto_min') AS p_alto,
     (SELECT valor_num FROM parametros_vigentes(emergencia_id = 'auditoria', a_fecha = now64(3)) WHERE clave = 'aud_nivel_medio_min') AS p_medio,
     -- Ley 1581 (ADR 0024): el documento de una persona natural no sale en el texto del hallazgo.
-    ((t, id) -> replaceRegexpAll(replaceRegexpAll(t, concat('(El p|P)roveedor ', id, '\\b'), 'El contratista'), concat('\\b', id, '\\b'), 'el contratista')) AS sin_documento
+    ((t, id) -> replaceRegexpAll(replaceRegexpAll(replaceRegexpAll(t, '(El p|P)roveedor [0-9][0-9.\\-]*', 'El contratista'), concat('(El p|P)roveedor ', id, '\\b'), 'El contratista'), concat('\\b', id, '\\b'), 'el contratista')) AS sin_documento
 SELECT
     c.id_contrato AS id_contrato, c.url AS url, c.entidad_std AS entidad, c.nit_entidad_std AS nit_entidad,
     c.departamento_std_nombre AS departamento, c.proveedor_id AS proveedor_id, c.persona_natural AS persona_natural,
@@ -2568,7 +2568,7 @@ WITH
     (SELECT valor_num FROM parametros_vigentes(emergencia_id = 'auditoria', a_fecha = now64(3)) WHERE clave = 'aud_nivel_alto_min') AS p_alto,
     (SELECT valor_num FROM parametros_vigentes(emergencia_id = 'auditoria', a_fecha = now64(3)) WHERE clave = 'aud_nivel_medio_min') AS p_medio,
     (SELECT groupUniqArray(proveedor_id) FROM v_contratos_std WHERE persona_natural_efectiva = 1 AND persona_natural = 0) AS a_pn,
-    ((t, id) -> replaceRegexpAll(replaceRegexpAll(t, concat('(El p|P)roveedor ', id, '\\b'), 'El contratista'), concat('\\b', id, '\\b'), 'el contratista')) AS sin_documento
+    ((t, id) -> replaceRegexpAll(replaceRegexpAll(replaceRegexpAll(t, '(El p|P)roveedor [0-9][0-9.\\-]*', 'El contratista'), concat('(El p|P)roveedor ', id, '\\b'), 'El contratista'), concat('\\b', id, '\\b'), 'el contratista')) AS sin_documento
 SELECT
     c_act AS corrida_actual, ts_act AS ts_actual, c_ant AS corrida_anterior, ts_ant AS ts_anterior,
     d.tipo AS tipo, d.id_contrato AS id_contrato, d.regla AS regla,
