@@ -4,7 +4,7 @@
 > profesional en las actividades requeridas por la Secretaría de Gestión del Riesgo» (84 + 23 contratos) salieron ATENCION_DESASTRE y
 > deberían ser GENERICO_RIESGO. v3 lo corrige (ver [jev-vinculacion-2026-12-13-parcial](jev-vinculacion-2026-12-13-parcial.md)). La fila
 > CONEXIDAD_PLAUSIBLE de abajo está inflada en 107 contratos; PRIORIDAD_ALTA (Secretaría de Gobierno) no cambia. Falta además el 24 %
-> de los contratos, que quedaron sin evaluar por el tope diario de tokens. Volver a correr con v3: `pnpm jev:a19`.
+> de los contratos, que quedaron sin evaluar por el tope diario de tokens. **La corrida completa con v3 está en [jev-vinculacion-a19-2026-12-13-subq](jev-vinculacion-a19-2026-12-13-subq.md).**
 
 Población: contratos de urgencia del DL 1420 en la crisis cuyo objeto no nombra el sismo (regla A19, 485 contratos, $61.001 M).
 Jev lee cada objeto y dice qué necesidad describe; el código lo convierte en prioridad de revisión. **Modo OBSERVACION:** A19 y sus puntos no cambian;
