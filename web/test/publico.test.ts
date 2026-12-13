@@ -92,3 +92,53 @@ test("en vivo: ningún endpoint devuelve PII", { skip: !vivo && "sin credenciale
   assert.equal(a19.efecto_operativo, "NINGUNO");
   for (const f of a19.datos) assert.ok(!("proveedor" in f) && !("nit_proveedor" in f), "A19 no expone al contratista");
 });
+
+// --- Ley 1581 (ADR 0024): SECOP marca como jurídica a quien firma con su cédula como NIT. Ninguna salida pública trae
+// ese NIT ni el nombre. El criterio de este test es propio (no lee los patrones de PARAMETROS §18) para no validar la
+// definición consigo misma: NIT con forma de cédula y nombre sin forma de sociedad = persona natural.
+const SOCIEDAD = /s\.?a\.?s\b|ltda|\bs\.?a\b|consorcio|uni[oó]n temporal|fundaci|corporaci|asociaci|cooperativ|e\.s\.[ep]|\bcorp\b|\binc\b/i;
+const pareceCedula = (nit: unknown, nombre: unknown) =>
+  /^\d{6,10}$/.test(String(nit ?? "")) && !/^[89]\d{8,9}$/.test(String(nit)) && !SOCIEDAD.test(String(nombre ?? ""));
+
+test("pareceCedula: cédula con nombre de persona sí; NIT de empresa, consorcio o vacío no", () => {
+  assert.ok(pareceCedula("88229077", "PEDRO EJEMPLO PRUEBA"));
+  assert.ok(pareceCedula("1126596164", "Ana Ejemplo"));
+  assert.ok(!pareceCedula("900777444", "Prov SAS"));
+  assert.ok(!pareceCedula("9007773337", "Prov 10"));
+  assert.ok(!pareceCedula("000000000", "CONSORCIO EJEMPLO"));
+  assert.ok(!pareceCedula("", "Persona natural"));
+});
+
+test("en vivo: ninguna fila pública trae la cédula ni el nombre de una persona natural (Ley 1581)", { skip: !vivo && "sin credenciales de ClickHouse" }, async () => {
+  const d = await import("../lib/publico/datos.ts");
+  const { leer } = await import("../lib/publico/ch.ts");
+  const fuga = (f: Record<string, unknown>) =>
+    pareceCedula(f.nit_proveedor, f.proveedor) || (f.proveedor === "Persona natural" &&
+      (f.nit_proveedor !== "" || /proveedor \d{6,10}\b/i.test(JSON.stringify(f.condicion ?? f.desglose ?? ""))));
+  // API: una página de cada vista pública, y los contratistas verificados con Croma (la fuga que dejaba v_auditoria_delta).
+  const paginas = [
+    (await d.auditoriaContratos(new URLSearchParams("limite=500"))).datos,
+    (await d.auditoriaDelta(new URLSearchParams("limite=500"))).datos,
+    (await d.auditoriaDelta(new URLSearchParams("limite=500&tipo=CONTRATISTA_AUDITADO"))).datos,
+  ];
+  for (const filas of paginas) assert.deepEqual(filas.filter(fuga), []);
+  // Todo el universo, contado en ClickHouse con el mismo criterio (la API pagina y tiene tope de filas).
+  const nit = `match(nit_proveedor, '^[0-9]{6,10}$') AND NOT match(nit_proveedor, '^[89][0-9]{8,9}$')
+    AND NOT match(lower(proveedor), 's\\\\.?a\\\\.?s|ltda|consorcio|uni[oó]n temporal|fundaci|corporaci|asociaci|cooperativ|e\\\\.s\\\\.[ep]|\\\\bcorp\\\\b|\\\\binc\\\\b')`;
+  const txt = `'proveedor [0-9]{6,10}\\\\b'`;
+  const [r] = await leer<{ score: string; delta: string }>(`SELECT
+    (SELECT countIf(${nit} OR (proveedor = 'Persona natural' AND nit_proveedor != '')
+       OR (proveedor = 'Persona natural' AND arrayExists(x -> match(lower(x.condicion), ${txt}), desglose))) FROM v_score_contrato) AS score,
+    (SELECT countIf(${nit} OR (proveedor = 'Persona natural' AND (nit_proveedor != '' OR match(lower(condicion), ${txt})))) FROM v_auditoria_delta) AS delta`);
+  assert.equal(Number(r.score), 0, "v_score_contrato / /api/v1/contratos/auditoria");
+  assert.equal(Number(r.delta), 0, "v_auditoria_delta / /api/v1/contratos/auditoria/delta");
+  // El caso que encontró el jurado: SECOP lo marca persona jurídica y firma con su cédula.
+  const [k] = await leer<{ id: string; doc: string }>(`SELECT id_contrato AS id, proveedor_id AS doc FROM v_score_contrato
+    WHERE persona_natural = 0 AND persona_natural_efectiva = 1 AND n_hallazgos > 0 ORDER BY id_contrato LIMIT 1`);
+  if (k) {
+    const c = await d.auditoriaContrato(k.id);
+    assert.equal(c.nit_proveedor, "");
+    assert.equal(c.proveedor, "Persona natural");
+    assert.ok(!JSON.stringify(c).includes(k.doc), "el documento no sale en ninguna columna ni en el desglose");
+  }
+});

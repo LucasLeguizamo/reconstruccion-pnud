@@ -24,7 +24,8 @@ export const SALIDA = {
   // Píldoras APROBADAS (ADR 0004). `datos` = cifras que pintó la plantilla; personas = rol + id.
   pildoras: ["id", "emergencia_id", "aprobada_ts", "origen", "evento_id", "fecha_resumen", "titular", "frase", "regla_en_claro",
     "datos", "modelo", "mp4", "aprobada_por", "generada_por"],
-  // Score de auditoría de contratos SECOP (ADR 0010). nit_proveedor vacío si es persona natural (Ley 1581).
+  // Score de auditoría de contratos SECOP (ADR 0010). Persona natural efectiva (ADR 0024): nit_proveedor vacío, proveedor
+  // «Persona natural» y su documento fuera de desglose.condicion; lo resuelve v_score_contrato.
   score_contrato: ["id_contrato", "url", "entidad", "departamento", "nit_proveedor", "proveedor", "tipo_de_contrato", "rubro_sugerido",
     "fecha_firma", "valor", "periodo", "crisis_estado", "regimen", "score", "nivel", "score_ordinario", "nivel_ordinario",
     "puntos_brutos", "n_hallazgos", "reglas", "desglose", "cobertura_contratista"],
@@ -35,7 +36,7 @@ export const SALIDA = {
   a19_priorizada: ["id_contrato", "url", "entidad", "departamento", "fecha_firma", "valor", "objeto", "eleccion", "probabilidad",
     "probabilidades", "prioridad", "regla", "motivo", "efecto_operativo"],
   embudo_auditoria: ["etapa", "contratos"],
-  // Qué cambió entre la última corrida y la anterior (v_auditoria_delta, ADR 0022). nit_proveedor ya viene vacío si es persona natural.
+  // Qué cambió entre la última corrida y la anterior (v_auditoria_delta, ADR 0022). Igual que score_contrato (ADR 0024), también en CONTRATISTA_AUDITADO.
   delta_auditoria: ["tipo", "id_contrato", "regla", "nit_proveedor", "proveedor", "entidad", "periodo", "valor", "nivel_anterior", "nivel_actual",
     "score_anterior", "score_actual", "puntos", "critico_nuevo", "condicion"],
   delta_resumen: ["corrida_actual", "ts_actual", "corrida_anterior", "ts_anterior", "hay_anterior", "entran_medio_o_mas", "salen_medio_o_mas",

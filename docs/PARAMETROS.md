@@ -579,6 +579,14 @@ Valores operativos de demo, implementados en `web/lib/publico/` (PR #12); recali
 | `api_max_filas_consulta` | 5000 | `max_result_rows` de ClickHouse en consultas públicas |
 | `api_max_segundos_consulta` | 10 | `max_execution_time` de ClickHouse; excedido → `503` |
 
+**Persona natural efectiva** (Ley 1581, [ADR 0024](adr/0024-persona-natural-efectiva-ley-1581.md); `v_contratos_std.persona_natural_efectiva`). SECOP marca como jurídica a quien firma con su cédula como NIT. Es persona natural efectiva el proveedor con `persona_natural = 1`, o con un documento que coincide con `pub_pn_documento_patron`, no coincide con `pub_pn_nit_empresa_patron` y cuyo nombre (sin tildes, en minúscula, signos como espacio) no coincide con `pub_pn_razon_social_patron`. Para ella las salidas públicas (`v_score_contrato`, `v_auditoria_delta`, `/api/v1/contratos/auditoria`, `/auditoria`, `/observacion`, el texto de C2) dejan el NIT vacío, el nombre como `Persona natural` y cambian su documento por «el contratista» en el texto del hallazgo. Las tablas internas guardan el dato crudo. Se leen con `parametros_vigentes(emergencia_id = 'historico', …)`; cambian por migración.
+
+| Parámetro | Valor |
+|---|---|
+| `pub_pn_documento_patron` | `^[0-9]{6,10}$` (documento solo numérico de 6 a 10 dígitos: cédula, o NIT) |
+| `pub_pn_nit_empresa_patron` | `^[89][0-9]{8,9}$` (NIT de persona jurídica: 9 dígitos que empiezan por 8 o 9, o 10 con el dígito de verificación) |
+| `pub_pn_razon_social_patron` | `(^\| )(s a s\|sas\|s a\|sa\|ltda\|limitada\|sociedad\|cia\|compania\|fundacion\|corporacion\|corp\|asociacion\|consorcio\|union temporal\|ut\|e s p\|esp\|e s e\|ese\|e u\|eu\|cooperativa\|coop\|s en c\|s c a\|sca\|inc\|llc)( \|$)` (sufijo o forma de sociedad en el nombre: con él, un documento con forma de cédula es de una empresa) |
+
 ## 19. Píldoras para la ciudadanía
 
 Decisión en [ADR 0004](adr/0004-pildoras-de-video-para-la-ciudadania.md). Videos verticales cortos, solo texto en pantalla, sobre hechos del libro (rechazo por regla, sobregiro, desbloqueo, adición, reducción) y un resumen diario. Claude redacta titular, frase y regla en claro; **las cifras salen del evento o de la API y van directo a la plantilla**. Una verificación rechaza el texto si trae un número que no está en los datos, un monto en palabras o el nombre o NIT de un proveedor. Aprueba `COMUNICACIONES` (§17), distinto de quien generó.

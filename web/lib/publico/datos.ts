@@ -235,7 +235,7 @@ export async function integridad(e: string) {
 // Lee la última corrida de db/auditoria/correr.sh; el desglose suma exactamente puntos_brutos (score = tope de eso).
 const PERIODOS = ["", "CRISIS", "PRE_CRISIS", "OTRO"];
 const NIVELES = ["", "CRITICO", "ALTO", "MEDIO", "BAJO", "SIN_HALLAZGOS"];
-const sinPersona = (f: Fila): Fila => ({ ...f, nit_proveedor: Number(f.persona_natural) ? "" : f.proveedor_id });
+// Ley 1581 (ADR 0024): nit_proveedor y proveedor salen de v_score_contrato ya ocultos si es persona natural efectiva.
 
 export async function auditoriaContratos(sp: URLSearchParams) {
   const pg = pagina(sp);
@@ -259,14 +259,14 @@ export async function auditoriaContratos(sp: URLSearchParams) {
   ]);
   return { periodo: periodo || null, nivel: nivel || null, regla: regla || null, corrida: proyectar("corrida_auditoria", corrida)[0] ?? null,
     embudo: proyectar("embudo_auditoria", embudo), pagina: pg.pagina, limite: pg.limite,
-    hay_mas: filas.length > pg.limite, datos: proyectar("score_contrato", filas.slice(0, pg.limite).map(sinPersona)) };
+    hay_mas: filas.length > pg.limite, datos: proyectar("score_contrato", filas.slice(0, pg.limite)) };
 }
 
 export async function auditoriaContrato(id: string) {
   if (!/^[\w.-]{1,64}$/.test(id)) throw new ErrorApi(400, "id de contrato inválido");
   const filas = await leer(`SELECT * FROM v_score_contrato WHERE id_contrato = {id:String}`, { id });
   if (!filas.length) throw new ErrorApi(404, `contrato ${id} no existe`);
-  return proyectar("score_contrato", filas.map(sinPersona))[0];
+  return proyectar("score_contrato", filas)[0];
 }
 
 // Qué cambió desde la corrida anterior (v_auditoria_delta y db/queries/44, ADR 0022): resumen con las cifras y una página

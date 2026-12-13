@@ -24,7 +24,7 @@ echo "== 0. base limpia"
 DB=default ch "DROP DATABASE IF EXISTS $T" >/dev/null
 "$ROOT/db/apply.sh" "$T" || exit 1
 "$ROOT/db/apply.sh" "$T" || exit 1   # idempotencia
-check "schema idempotente: 312 parametros, sin duplicar" "$(ch "SELECT count() FROM parametros")" "312"
+check "schema idempotente: 315 parametros, sin duplicar" "$(ch "SELECT count() FROM parametros")" "315"
 check "58 objetos (57 tablas y vistas + MV)" "$(ch "SELECT count() FROM system.tables WHERE database='$T'")" "58"
 "$ROOT/db/apply.sh" "$T" "$ROOT/db/test/escenario.sql" || exit 1
 
@@ -327,7 +327,7 @@ check "dentro del override gana la ultima version vigente a la fecha" "$(pv prio
 ch "$PI ('*','umbral_alerta',0.90,2,'2026-05-01 00:00:00','u','global posterior al override')" async_insert=0 >/dev/null
 check "un global MAS NUEVO no tapa el override de la emergencia (el bug de C1-C4)" "$(pv prio '2026-05-15 00:00:00') / $(pv otra '2026-05-15 00:00:00')" "0.5 emergencia v1 / 0.9 global v2"
 check "una version con vigente_desde futuro no se ve antes de su fecha" "$(pv otra '2026-04-30 00:00:00')" "0.8 global v1"
-check "solo claves de la emergencia + globales: 312 claves" "$(ch "SELECT count() FROM parametros_vigentes(emergencia_id='prio', a_fecha=now64(3))")" "312"
+check "solo claves de la emergencia + globales: 315 claves" "$(ch "SELECT count() FROM parametros_vigentes(emergencia_id='prio', a_fecha=now64(3))")" "315"
 ch "$PI ('observacion','oc_fracc_min_contratos',4,2,'2026-01-01 00:00:00','u','override: C1 ahora exige 4 contratos')" async_insert=0 >/dev/null
 check "C1 respeta el override de la emergencia 'observacion' (k3 ya no completa 4 contratos)" "$(ag C1)" ""
 
@@ -392,6 +392,11 @@ check "ciclo: el error del paso queda explicado" "$(ch "SELECT countIf(error LIK
 # entran a MEDIO o mas (k11 es persona natural: su NIT no sale), k9 no cambia, y el NIT 900777444 se verifica con Croma entre las dos.
 ch "INSERT INTO contratos_observados (id_contrato,nit_entidad,entidad,departamento,ciudad,estado_contrato,tipo_de_contrato,justificacion,modalidad,unspsc,objeto,fecha_firma,persona_natural,proveedor_id,proveedor,valor)
   VALUES ('k11','E9','Ent 9','Choco','Quibdo','Activo','Obra','Urgencia manifiesta','Contratación directa','72141104','Obra por el sismo','2026-09-29',1,'PN-0123456789abcdef','Persona natural',100000000)" >/dev/null
+# Ley 1581 (ADR 0024): k12 es una persona natural que SECOP marca como juridica (cedula como NIT, nombre sin sufijo de
+# sociedad); k13 es un consorcio con un NIT de relleno de 9 ceros: es empresa. Nombres ficticios.
+ch "INSERT INTO contratos_observados (id_contrato,nit_entidad,entidad,departamento,ciudad,estado_contrato,tipo_de_contrato,justificacion,modalidad,unspsc,objeto,fecha_firma,persona_natural,proveedor_id,proveedor,valor)
+  VALUES ('k12','E9','Ent 9','Choco','Quibdo','Activo','Obra','Urgencia manifiesta','Contratación directa','72141105','Obra por el sismo','2026-09-30',0,'88229077','Pedro Ejemplo Prueba',50000000),
+  ('k13','E9','Ent 9','Choco','Quibdo','Activo','Obra','Urgencia manifiesta','Contratación directa','72141106','Obra por el sismo','2026-09-30',0,'000000000','CONSORCIO EJEMPLO S.A.S.',50000000)" >/dev/null
 ch "INSERT INTO auditoria_corridas (corrida_id,ts,contratos,hallazgos,version_parametros) VALUES ('aud-d1','2030-01-01 00:00:00',0,3,'t'),('aud-d2','2030-01-02 00:00:00',0,6,'t')" >/dev/null
 HC="INSERT INTO hallazgos_contrato (corrida_id,ts,id_contrato,regla,tipo_regla,aplicacion,regimen,condicion,valor_observado,umbral,unidad,severidad,puntos,puntos_ordinario,fuente,version_parametros) VALUES"
 ch "$HC ('aud-d1','2030-01-01 00:00:00','k7','A1','PROCEDIMIENTO_LEY80','APLICA','ORDINARIO','c',0,0,'','ALTA',20,20,'t','t'),
@@ -402,14 +407,25 @@ ch "$HC ('aud-d1','2030-01-01 00:00:00','k7','A1','PROCEDIMIENTO_LEY80','APLICA'
   ('aud-d2','2030-01-02 00:00:00','k9','A12','CONTRATISTA','CONDICIONADA','ORDINARIO','c',0,0,'','MEDIA',10,10,'t','t'),
   ('aud-d2','2030-01-02 00:00:00','k10','A15','CONTRATISTA','APLICA','ORDINARIO','c',0,0,'','MEDIA',15,15,'t','t'),
   ('aud-d2','2030-01-02 00:00:00','k10','A21','CONTRATISTA','APLICA','ORDINARIO','c',0,0,'','ALTA',30,30,'t','t'),
-  ('aud-d2','2030-01-02 00:00:00','k11','A6','PRINCIPIO','CONDICIONADA','ORDINARIO','c',0,0,'','BAJA',25,25,'t','t')" >/dev/null
-ch "INSERT INTO proveedor_senales (emergencia_id,nit,evaluacion_id,codigo,disparada,puntos,fuente,detalle,valor,ts) VALUES ('auditoria','900777444','ev-d','S3',0,0,'SECOP','x','','2030-01-01 12:00:00')" >/dev/null
+  ('aud-d2','2030-01-02 00:00:00','k11','A6','PRINCIPIO','CONDICIONADA','ORDINARIO','c',0,0,'','BAJA',25,25,'t','t'),
+  ('aud-d2','2030-01-02 00:00:00','k12','A15','CONTRATISTA','APLICA','ORDINARIO','El proveedor 88229077 recibio \$1; Proveedor 88229077: x',0,0,'','MEDIA',0,0,'t','t')" >/dev/null
+ch "INSERT INTO proveedor_senales (emergencia_id,nit,evaluacion_id,codigo,disparada,puntos,fuente,detalle,valor,ts) VALUES ('auditoria','900777444','ev-d','S3',0,0,'SECOP','x','','2030-01-01 12:00:00'),
+  ('auditoria','88229077','ev-d','S3',0,0,'SECOP','x','','2030-01-01 12:00:00')" >/dev/null
 check "v_auditoria_delta: cambios de nivel, entradas y salidas de MEDIO o mas, hallazgos nuevos y desaparecidos, contratista verificado" \
   "$(ch "SELECT arrayStringConcat(arraySort(groupArray(concat(tipo,':',if(tipo='CONTRATISTA_AUDITADO', nit_proveedor, concat(id_contrato, regla)),':',toString(critico_nuevo)))),',') FROM v_auditoria_delta")" \
-  "CAMBIO_NIVEL:k7:1,CONTRATISTA_AUDITADO:900777444:0,ENTRA_MEDIO_O_MAS:k10:0,ENTRA_MEDIO_O_MAS:k11:0,HALLAZGO_DESAPARECIDO:k8A11:0,HALLAZGO_NUEVO:k10A15:0,HALLAZGO_NUEVO:k10A21:0,HALLAZGO_NUEVO:k11A6:0,HALLAZGO_NUEVO:k7A27:0,SALE_MEDIO_O_MAS:k8:0"
+  "CAMBIO_NIVEL:k7:1,CONTRATISTA_AUDITADO:900777444:0,CONTRATISTA_AUDITADO::0,ENTRA_MEDIO_O_MAS:k10:0,ENTRA_MEDIO_O_MAS:k11:0,HALLAZGO_DESAPARECIDO:k8A11:0,HALLAZGO_NUEVO:k10A15:0,HALLAZGO_NUEVO:k10A21:0,HALLAZGO_NUEVO:k11A6:0,HALLAZGO_NUEVO:k12A15:0,HALLAZGO_NUEVO:k7A27:0,SALE_MEDIO_O_MAS:k8:0"
 check "v_auditoria_delta: k7 MEDIO (20) -> CRITICO (60) con los cortes vigentes; compara aud-d1 con aud-d2" "$(ch "SELECT concat(corrida_anterior,'>',corrida_actual,' ',nivel_anterior,'(',toString(score_anterior),')>',nivel_actual,'(',toString(score_actual),')') FROM v_auditoria_delta WHERE id_contrato='k7' AND tipo='CAMBIO_NIVEL'")" "aud-d1>aud-d2 MEDIO(20)>CRITICO(60)"
 check "v_auditoria_delta sin PII: la persona natural sale sin NIT; la juridica con el suyo" "$(ch "SELECT arrayStringConcat(groupArray(concat(id_contrato,'=',nit_proveedor)),',') FROM (SELECT id_contrato, nit_proveedor FROM v_auditoria_delta WHERE tipo='ENTRA_MEDIO_O_MAS' ORDER BY id_contrato)")" "k10=9007773337,k11="
-check "44 resumen del delta: entran, salen, cambios, CRITICO nuevos, hallazgos nuevos, desaparecidos, contratistas" "$(qs 44_auditoria_delta_resumen "concat(corrida_anterior,'>',corrida_actual,' ',toString(entran_medio_o_mas),' ',toString(salen_medio_o_mas),' ',toString(cambios_nivel),' ',toString(criticos_nuevos),' ',toString(hallazgos_nuevos),' ',toString(hallazgos_desaparecidos),' ',toString(contratistas_auditados))")" "aud-d1>aud-d2 2 1 4 1 4 1 1"
+check "44 resumen del delta: entran, salen, cambios, CRITICO nuevos, hallazgos nuevos, desaparecidos, contratistas" "$(qs 44_auditoria_delta_resumen "concat(corrida_anterior,'>',corrida_actual,' ',toString(entran_medio_o_mas),' ',toString(salen_medio_o_mas),' ',toString(cambios_nivel),' ',toString(criticos_nuevos),' ',toString(hallazgos_nuevos),' ',toString(hallazgos_desaparecidos),' ',toString(contratistas_auditados))")" "aud-d1>aud-d2 2 1 4 1 5 1 2"
+echo "== Ley 1581: persona natural efectiva (ADR 0024)"
+check "persona_natural_efectiva: NIT de empresa 0, PN de SECOP 1, cedula como NIT sin sufijo 1, consorcio con NIT de relleno 0" "$(ch "SELECT arrayStringConcat(groupArray(concat(id_contrato,':',toString(persona_natural_efectiva))),',') FROM (SELECT * FROM v_contratos_std WHERE id_contrato IN ('k10','k11','k12','k13') ORDER BY id_contrato)")" "k10:0,k11:1,k12:1,k13:0"
+check "v_score_contrato: k12 sin NIT ni nombre y sin su cedula en la condicion; k13 (consorcio) con NIT y razon social" "$(ch "SELECT arrayStringConcat(groupArray(concat(id_contrato,'|',nit_proveedor,'|',proveedor,'|',arrayStringConcat(arrayMap(x -> x.condicion, desglose),';'))),' / ') FROM (SELECT * FROM v_score_contrato WHERE id_contrato IN ('k12','k13') ORDER BY id_contrato)")" "k12||Persona natural|El contratista recibio \$1; El contratista: x / k13|000000000|CONSORCIO EJEMPLO S.A.S.|"
+check "v_auditoria_delta: el contratista 88229077 verificado con Croma y el hallazgo de k12 salen sin cedula ni nombre" "$(ch "SELECT arrayStringConcat(groupArray(concat(tipo,'|',nit_proveedor,'|',proveedor,'|',condicion)),' / ') FROM (SELECT * FROM v_auditoria_delta WHERE (tipo = 'CONTRATISTA_AUDITADO' AND nit_proveedor != '900777444') OR id_contrato = 'k12' ORDER BY tipo)")" "CONTRATISTA_AUDITADO||Persona natural| / HALLAZGO_NUEVO||Persona natural|El contratista recibio \$1; El contratista: x"
+# Barrido independiente de la definicion: ninguna fila publica trae un NIT con forma de cedula junto a un nombre sin sufijo
+# de sociedad, ni una persona natural con la palabra «proveedor» seguida de un documento en el texto del hallazgo.
+L1581_NIT="match(nit_proveedor, '^[0-9]{6,10}\$') AND NOT match(nit_proveedor, '^[89][0-9]{8,9}\$') AND NOT match(lower(proveedor), 's\\\\.?a\\\\.?s|ltda|s\\\\.a\\\\.|consorcio|uni[oó]n temporal|fundaci|corporaci|asociaci|cooperativ|e\\\\.s\\\\.[ep]|\\\\bcorp\\\\b|\\\\binc\\\\b')"
+L1581_TXT="'proveedor [0-9]{6,10}\\\\b'"
+check "Ley 1581: 0 filas publicas con cedula y nombre de persona natural (v_score_contrato, desglose, v_auditoria_delta)" "$(ch "SELECT (SELECT countIf($L1581_NIT OR (persona_natural_efectiva = 1 AND (nit_proveedor != '' OR proveedor != 'Persona natural' OR arrayExists(x -> match(lower(x.condicion), $L1581_TXT), desglose)))) FROM v_score_contrato) + (SELECT countIf($L1581_NIT OR (proveedor = 'Persona natural' AND (nit_proveedor != '' OR match(lower(condicion), $L1581_TXT)))) FROM v_auditoria_delta)")" "0"
 
 echo "== resultado: $((n-fail))/$n"
 exit $fail
