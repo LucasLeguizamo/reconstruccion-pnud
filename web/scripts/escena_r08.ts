@@ -40,7 +40,7 @@ if (Object.values(pesos).reduce((a, b) => a + b, 0) !== 1_000_000) throw new Err
 
 const declaratoria = Date.now() - (P.dias_inscripcion_temprana - 8) * DIA; // inscripción temprana todavía abierta
 const temprana = dia(declaratoria + 1 * DIA);
-await ins("emergencias", [{ id, nombre: `Lluvias La Mojana 2026 · demo PNUD/UNGRD (${id}, sintetica)`, declaratoria_ts: ts(declaratoria), version: 1 }]);
+await ins("emergencias", [{ id, nombre: `Lluvias La Mojana 2026 · demo PNUD/UNGRD (${id}, sintetica)`, declaratoria_ts: ts(declaratoria), origen: "SIMULACION", version: 1 }]);
 await ins("rubros", RUBROS.map(([codigo, nombre], i) => ({ emergencia_id: id, codigo, nombre, asignable: 1, orden: i + 1, version: 1 })));
 // Sin reserva en esta emergencia (§25): override de rubro_reserva vacío, versión mayor que la global.
 const v = await sel<{ v: number }>("SELECT max(version) AS v FROM parametros WHERE clave = 'rubro_reserva'");

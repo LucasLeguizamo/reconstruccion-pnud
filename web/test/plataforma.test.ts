@@ -11,8 +11,10 @@ import {
 import { decidirAntecedentes, sinAntecedentes, contar } from "../lib/antecedentes.ts";
 import { antecedentesMock, cufeMock } from "../lib/croma/mock.ts";
 import { montoCop, transicionDonacion, validarAnuncio, type Donacion } from "../lib/donaciones.ts";
-import { conciliar, resumen } from "../lib/sincronizacion.ts";
-import { proyectar } from "../lib/proyeccion.ts";
+import { antecedentes, conciliar, facturadoSinSoporte, facturasPendientes, huella, resumen, valorAtipico } from "../lib/sincronizacion.ts";
+import { concepto, rubroDe } from "../lib/secop/clasificar.ts";
+import { clausula, palabrasClave } from "../lib/secop/fuentes.ts";
+import { agotaPronto, proyectar } from "../lib/proyeccion.ts";
 import { guion, revisarEditorial, type Hecho } from "../lib/pildoras/guion45.ts";
 import { compararCotizaciones, decidir, puedeAsignar } from "../lib/solicitudes.ts";
 import { ACCION_ROL, ROLES, conflictoFunciones } from "../lib/permisos.ts";
@@ -246,6 +248,53 @@ test("sincronización: OK, no registrado, sobrecupo, fuera de rubro, rubro mal a
   assert.equal(resumen(r).OK, 1);
 });
 
+test("sincronización: valor atípico, antecedentes, facturado sin soporte y facturas pendientes", () => {
+  const c = { id_contrato: "C1", nit_entidad: "900478966", proveedor_nit: "800", valor: 40_000_000, unspsc: "50202301", objeto: "mercados",
+    fecha_firma: "2026-12-01", rubro_sugerido: "ALI", proveedor: "Proveedor X", valor_facturado: 30_000_000 };
+  const p = { sync_valor_atipico_factor: 3, n_min_mediana_local: 5 };
+  assert.equal(valorAtipico(c, { mediana: 10_000_000, n: 8 }, p)?.valor, 4);
+  assert.equal(valorAtipico(c, { mediana: 10_000_000, n: 4 }, p), null, "sin n mínimo no hay referencia");
+  assert.equal(valorAtipico(c, { mediana: 20_000_000, n: 8 }, p), null);
+
+  assert.match(antecedentes(c, { estado: "NO_VALIDADO", score: 80, senales: [], registro: "" })!.detalle, /no validado por antecedentes \(score 80\)/);
+  assert.match(antecedentes(c, { estado: "VALIDADO", score: 10, senales: [], registro: "INVALIDA" })!.detalle, /registro de la empresa inválido/);
+  assert.equal(antecedentes(c, { estado: "VALIDADO_CON_ALERTA", score: 40, senales: [], registro: "" }), null, "con alerta pero sin señales abiertas");
+  assert.equal(antecedentes(c, undefined), null);
+
+  const f = facturadoSinSoporte(c, "a1", 10_000_000, 0.01);
+  assert.equal(f?.valor, 20_000_000);
+  assert.equal(facturadoSinSoporte(c, "a1", 29_800_000, 0.01), null, "dentro de la tolerancia");
+  assert.equal(facturadoSinSoporte(c, "", 0, 0.01), null, "sin asignación no hay con qué comparar");
+
+  const fs = facturasPendientes([
+    { id: "f1", asignacion_id: "a1", nit: "800", numero: "FE-1", total: 1, estado: "CARGADA", dias: 6 },
+    { id: "f2", asignacion_id: "a1", nit: "800", numero: "FE-2", total: 1, estado: "PENDIENTE_SOPORTE", dias: 9 },
+    { id: "f3", asignacion_id: "a1", nit: "800", numero: "FE-3", total: 1, estado: "CARGADA", dias: 5 },
+    { id: "f4", asignacion_id: "a1", nit: "800", numero: "FE-4", total: 1, estado: "PAGADA", dias: 40 },
+  ], 5);
+  assert.deepEqual(fs.map((x) => x.id_contrato), ["f1", "f2"]);
+  assert.notEqual(huella(c), huella({ ...c, valor_facturado: 31_000_000 }), "un cambio de facturado vuelve a evaluar el contrato");
+});
+
+test("sincronización: rubro por UNSPSC u objeto y filtro de las fuentes", () => {
+  const rubros = [{ codigo: "R02", nombre: "Alimentación" }, { codigo: "R04", nombre: "Agua y saneamiento (WASH)" }, { codigo: "R07", nombre: "Coordinación" }];
+  assert.deepEqual(concepto("50202301", ""), { concepto: "ALIMENTACION", por: "UNSPSC 50" });
+  assert.deepEqual(concepto("47101500", "x"), { concepto: "AGUA", por: "UNSPSC 4710" });
+  assert.equal(concepto("", "Suministro de carrotanques para La Mojana")?.concepto, "AGUA");
+  assert.equal(concepto("", "Compra de llantas"), null);
+  assert.equal(rubroDe("ALIMENTACION", rubros), "R02");
+  assert.equal(rubroDe("COORDINACION", [{ codigo: "LOG", nombre: "Logistica y transporte" }]), "LOG");
+  assert.equal(rubroDe("EDUCACION", rubros), null);
+
+  const w = clausula({ entidades: ["900478966"], municipios: ["MAJAGUAL"], palabras: ["INUNDACI"], desde_firma: "", desde_cambio: "" },
+    { nit: "nit_entidad", municipio: "ciudad", objeto: "objeto_del_contrato", urgencia: "justificacion_modalidad_de = 'Urgencia manifiesta'" });
+  assert.equal(w, "(nit_entidad in ('900478966') OR upper(ciudad) in ('MAJAGUAL')) AND (justificacion_modalidad_de = 'Urgencia manifiesta' OR " +
+    "upper(objeto_del_contrato) like '%INUNDACI%' OR upper(objeto_del_contrato) like '%MAJAGUAL%')");
+  assert.equal(clausula({ entidades: [], municipios: [], palabras: ["X"], desde_firma: "", desde_cambio: "" }, { nit: "n", municipio: "m", objeto: "o" }), "false");
+  assert.ok(palabrasClave("Inundaciones La Mojana 2026 · respuesta humanitaria").includes("MOJANA"));
+  assert.ok(!palabrasClave("Inundaciones La Mojana").includes("LA"));
+});
+
 test("proyección de agotamiento: ritmo de los últimos días y fecha estimada", () => {
   const p = proyectar("R04", 70_000_000, [{ monto: 35_000_000, fecha: "2026-12-10" }, { monto: 35_000_000, fecha: "2026-12-08" }, { monto: 999, fecha: "2026-11-01" }], "2026-12-12", 7);
   assert.equal(p.ritmo_diario, 10_000_000);
@@ -327,7 +376,8 @@ test("la asignación arrastra el contrato SECOP sin cambiar la decisión de cupo
     aprobaciones_sobregiro: 2, reserva_absorbe_reducciones_primero: 1, monto_max_temprano: 0.1, monto_max_tardio: 0.03, dias_inscripcion_temprana: 30,
     sobreprecio_alerta: 1.2, sobreprecio_bloqueo: 1.5, tolerancia_cantidad: 0, adicion_monto_segunda_firma: 2e8, aprobaciones_adicion: 2,
     dup_tolerancia_total: 0.01, dup_ventana_dias: 7, dup_similitud_items: 0.8, dup_tolerancia_cantidad: 0.01, dup_tolerancia_precio: 0.01,
-    fracc_ventana_dias: 7, aprobaciones_fraccionamiento: 2, aprobaciones_resolver_alerta: 2, rubro_reserva: "" };
+    fracc_ventana_dias: 7, aprobaciones_fraccionamiento: 2, aprobaciones_resolver_alerta: 2,
+    aud_capacidad_multiplo: 10, aud_capacidad_multiplo_grave: 50, aud_puntos_A17: 20, aud_puntos_A27: 40, gate_historial_nivel_min: "ALTO", s2_puntos: 20, s4_puntos: 15, s6_puntos: 10, s4_multiplo: 5, s6_concentracion: 0.3, score_alerta_min: 30, score_no_validado_min: 60, rubro_reserva: "" };
   const e = { emergencia_id: "pnud-r08", declaratoria: "2026-11-20", hoy: "2026-12-12", total: 10_000_000_000, pesos: { R04: 1_000_000 },
     pesos_base: { R04: 1_000_000 }, comprometido: {}, sobregiro_aceptado: {}, asignaciones: {}, facturas: {}, actores: {}, aprobadores: [], prm };
   const base = { id: "a1", tipo: "ASIGNACION" as const, rubro: "R04", monto: 18_500_000, usuario: "contratista1", motivo: "agua",
@@ -352,7 +402,8 @@ test("presupuesto: vista previa de traslado y cambio de %, y ningún rubro queda
     aprobaciones_sobregiro: 2, reserva_absorbe_reducciones_primero: 1, monto_max_temprano: 0.1, monto_max_tardio: 0.03, dias_inscripcion_temprana: 30,
     sobreprecio_alerta: 1.2, sobreprecio_bloqueo: 1.5, tolerancia_cantidad: 0, adicion_monto_segunda_firma: 2e8, aprobaciones_adicion: 2,
     dup_tolerancia_total: 0.01, dup_ventana_dias: 7, dup_similitud_items: 0.8, dup_tolerancia_cantidad: 0.01, dup_tolerancia_precio: 0.01,
-    fracc_ventana_dias: 7, aprobaciones_fraccionamiento: 2, aprobaciones_resolver_alerta: 2, rubro_reserva: "" };
+    fracc_ventana_dias: 7, aprobaciones_fraccionamiento: 2, aprobaciones_resolver_alerta: 2,
+    aud_capacidad_multiplo: 10, aud_capacidad_multiplo_grave: 50, aud_puntos_A17: 20, aud_puntos_A27: 40, gate_historial_nivel_min: "ALTO", s2_puntos: 20, s4_puntos: 15, s6_puntos: 10, s4_multiplo: 5, s6_concentracion: 0.3, score_alerta_min: 30, score_no_validado_min: 60, rubro_reserva: "" };
   const e = { emergencia_id: "r08", declaratoria: "2026-11-20", hoy: "2026-12-12", total: 1_000_000_000, pesos: { R04: 600_000, R06: 400_000 },
     pesos_base: { R04: 600_000, R06: 400_000 }, comprometido: { R06: 400_000_000 }, sobregiro_aceptado: {}, asignaciones: {}, facturas: {},
     actores: { a: { id: "a", estado: "VERIFICADO" as const, compromiso_monto: 2e9, aportado: 1e9 } }, aprobadores: ["aprob2"], prm };
@@ -369,4 +420,22 @@ test("presupuesto: vista previa de traslado y cambio de %, y ningún rubro queda
   assert.deepEqual(rec.bajo_comprometido, ["R06"]);
   assert.match(motivoComprometido(rec), /R06 quedaría con tope .* < comprometido/);
   assert.equal(impacto(e, pedidoDe(e, { tipo: "ADICION", monto: 100_000_000, actor_id: "a" }, base) as never).total_despues, 1_100_000_000);
+});
+
+test("compra similar sin UNSPSC ni ítems (proyectos): el puntaje se reparte entre los criterios presentes", () => {
+  const a = { id: "PRY-1", entidad: "e", municipio_dane: "70001", unspsc: "", objeto: "Reconstrucción del acueducto veredal de San Marcos", items: [], monto: 100, fecha: "2026-12-01", proveedor_nit: "1" };
+  const b = { ...a, id: "PRY-2", proveedor_nit: "2", fecha: "2026-12-05" };
+  const r = puntaje(b, a, PRM);
+  assert.equal(r.puntaje, 100);
+  assert.doesNotMatch(r.explicacion, /UNSPSC|ítems/);
+  const secop = { ...a, id: "CO1.PCCNTR.1", municipio_dane: "", fuente: "SECOP" as const };
+  assert.equal(comprasSimilares(b, [secop], PRM)[0].compra.id, "CO1.PCCNTR.1");
+});
+
+test("agotamiento: avisa cuando al ritmo actual el rubro se agota dentro del umbral", () => {
+  const p = proyectar("R01", 100_000_000, [{ monto: 70_000_000, fecha: "2026-12-10" }], "2026-12-12", 7);
+  assert.equal(Math.ceil(p.dias_para_agotar!), 10);
+  assert.ok(agotaPronto(p, 15));
+  assert.ok(!agotaPronto(p, 7));
+  assert.ok(!agotaPronto(proyectar("R01", 100, [], "2026-12-12", 7), 15));
 });

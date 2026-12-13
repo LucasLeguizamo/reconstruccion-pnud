@@ -3,14 +3,14 @@
 // APROBADA en ASIGNACION por la compuerta (bloquea si excede el cupo) y cargar factura + constancia de recibido de SU
 // asignación: el CUFE se valida en la DIAN vía Croma antes de la compuerta (si no existe, se bloquea).
 import { q } from "@/lib/ch.ts";
-import { registrar, registrarRechazo, type Pedido } from "@/lib/libro.ts";
+import { idIntento, registrar, registrarRechazo, type Pedido } from "@/lib/libro.ts";
 import { segundaFirma } from "@/lib/firma.ts";
 import { ACCION_ROL } from "@/lib/permisos.ts";
 import { comprasSimilares, fraccionamiento, type Compra } from "@/lib/similitud.ts";
 import { puedeAsignar } from "@/lib/solicitudes.ts";
 import { validarCufe } from "@/lib/croma/externos.ts";
 import type { Linea } from "@/lib/compuerta.ts";
-import { aCH, alerta, entidadDe, entero, esUsuario, insertar, nuevaVersion, operador, prm, sha256Archivo, texto, volver } from "@/lib/paneles.ts";
+import { aCH, alerta, avisarAgotamiento, comprasSecop, entidadDe, entero, esUsuario, insertar, nuevaVersion, operador, prm, sha256Archivo, texto, volver } from "@/lib/paneles.ts";
 
 const RUTA = "/contractors";
 const PRM_SIM = ["sim_ventana_dias", "sim_alerta_media", "sim_alerta_alta", "sim_peso_unspsc", "sim_peso_objeto", "sim_peso_items",
@@ -40,12 +40,13 @@ export async function crearSolicitud(f: FormData) {
      WHERE emergencia_id = {e:String} AND id != {id:String} AND estado != 'BLOQUEADA'`, { e, id });
   const prmSim = await prm(e, PRM_SIM);
   const nueva: Compra = { ...fila, fecha: fila.ts.slice(0, 10) };
-  const historial: Compra[] = hist.map((h) => ({ ...h, monto: Number(h.monto) }));
+  const historial: Compra[] = [...hist.map((h) => ({ ...h, monto: Number(h.monto) })), ...await comprasSecop(ent.entidad, prmSim.sim_ventana_dias)];
   const sim = comprasSimilares(nueva, historial, prmSim);
   const fr = fraccionamiento(nueva, historial, prmSim);
   if (sim[0]) await alerta(e, { regla: "SIMILAR", nivel: "ALERTA", entidad_tipo: "SOLICITUD", entidad_id: id, valor: sim[0].puntaje,
     umbral: sim[0].nivel === "ALTA" ? prmSim.sim_alerta_alta : prmSim.sim_alerta_media, unidad: "puntos",
-    detalle: `Compra similar ${sim[0].nivel} (${sim[0].puntaje}/100) a ${sim[0].compra.id}: ${sim[0].explicacion}`, evidencia: { comparada: sim[0].compra.id } });
+    detalle: `Compra similar ${sim[0].nivel} (${sim[0].puntaje}/100) a ${sim[0].compra.fuente === "SECOP" ? "el contrato SECOP " : ""}${sim[0].compra.id}: ${sim[0].explicacion}`,
+    evidencia: { comparada: sim[0].compra.id, fuente: sim[0].compra.fuente ?? "solicitud", url: sim[0].compra.url } });
   if (fr) await alerta(e, { regla: "SIMILAR_FRACC", nivel: "ALERTA", entidad_tipo: "SOLICITUD", entidad_id: id, valor: fr.suma, umbral: prmSim.fracc_umbral_cop,
     unidad: "COP", detalle: fr.detalle, evidencia: { compras: fr.compras.map((c) => c.id) } });
   volver(RUTA, e, { ok: true, motivo: `Solicitud ${id} creada: queda PENDIENTE hasta que un validador la decida` +
@@ -65,7 +66,7 @@ export async function asignarSolicitud(f: FormData) {
   const no = puedeAsignar(s.estado);
   if (no) volver(RUTA, e, { ok: false, regla: "ESTADO", motivo: no });
   const aprobador = texto(f.get("aprobador"));
-  const pedido = { emergencia_id: e, tipo: "ASIGNACION", id: `${sid}:asig`, rubro: s.rubro, monto: Number(s.monto), proveedor_nit: s.proveedor_nit,
+  const pedido = { emergencia_id: e, tipo: "ASIGNACION", id: await idIntento(e, `${sid}:asig`), rubro: s.rubro, monto: Number(s.monto), proveedor_nit: s.proveedor_nit,
     usuario: u.id, aprobaciones: aprobador ? [aprobador] : [], motivo: `${s.objeto} (solicitud ${sid})`, municipio_dane: s.municipio_dane,
     item_catalogo: s.items[0] ?? "", id_secop: s.id_secop } as Pedido;
   const firma = await segundaFirma(f, e, u, pedido, "la asignación");
@@ -73,7 +74,9 @@ export async function asignarSolicitud(f: FormData) {
   const d = await registrar(pedido);
   if (!d.aceptado) volver(RUTA, e, { ok: false, regla: d.regla, motivo: d.motivo });
   await nuevaVersion("solicitudes_gasto", "solicitudes_vigentes", sid, { estado: "ASIGNADA", asignacion_id: pedido.id, usuario: u.id, motivo: "Asignada por la compuerta" });
-  volver(RUTA, e, { ok: true, motivo: `Asignación ${pedido.id} aprobada por la compuerta: ${d.motivo}` });
+  const pr = await avisarAgotamiento(e, s.rubro);
+  volver(RUTA, e, { ok: true, motivo: `Asignación ${pedido.id} aprobada por la compuerta: ${d.motivo}` +
+    `${d.alertas?.length ? ` · con alerta: ${d.alertas.map((x) => `${x.regla}: ${x.detalle}`).join("; ")}` : ""}${pr?.dias_para_agotar != null && pr.dias_para_agotar < Infinity ? ` · ${pr.texto}` : ""}` });
 }
 
 // Factura + constancia de recibido de una asignación propia. Orden: DIAN (CUFE) → FACTURA (compuerta: D1–D4, catálogo,

@@ -93,7 +93,9 @@ Evento `ADICION(monto)` o `REDUCCION(monto)` sobre la emergencia:
 | D4 — Casi duplicado | 🔴 retiene el pago (control integrado) · 🟡 alerta (consulta) | mismo NIT, total dentro de ±1 %, fecha dentro de ±7 días, ≥ 80 % de ítems iguales (ítem agregado por factura; cantidad y precio medio dentro de ±1 %) |
 | D5 — Fraccionamiento | 🟡 alerta (facturas) · segunda firma (asignaciones) | facturas: ≥ 3 del mismo NIT en 7 días cuya suma supera el umbral de un proceso más exigente y cada una queda justo por debajo. Asignaciones: ver abajo |
 
-En el control integrado, D1–D3 los decide la compuerta **dentro del turno de la cola** contra las facturas **aceptadas** (evento `FACTURA`): dos cargas simultáneas de la misma factura no pasan las dos. Una factura rechazada no cuenta como previa. El rechazo queda en el libro y como alerta `BLOQUEA` sobre la factura intentada.
+En el control integrado, D1–D3 los decide la compuerta **dentro del turno de la cola** contra las facturas **aceptadas** (evento `FACTURA`): dos cargas simultáneas de la misma factura no pasan las dos. Una factura rechazada no cuenta como previa. El rechazo queda en el libro y como alerta `BLOQUEA` sobre la factura intentada, con la factura original enlazada.
+
+**D1 entre emergencias.** El CUFE se busca además en las facturas aceptadas de **todas** las emergencias (cualquier proyecto o entidad): un CUFE ya cobrado en otra emergencia rechaza la factura con regla `D1`, y la alerta enlaza la factura y la emergencia originales. D2 y D3 siguen dentro de la emergencia.
 
 **Número normalizado (D2).** El separador entre dos tramos de dígitos se conserva porque borrarlo junta facturas legítimas (`FE-10-01` y `FE-100-1` darían `FE1001`). El costo: partir los dígitos de una factura ya cargada (`FE-10-01` por `FE-1001`) no lo atrapa D2; lo atrapan D1 (el CUFE de la DIAN se calcula con el número) y D4 (mismo contenido).
 
@@ -143,6 +145,8 @@ Política objetivo: `z_robusto = (precio − referencia_ajustada) / (precio_mad_
 | `prima_emergencia` | 1.10 (factor máximo de demo; solo con justificación aprobada y sin costos ya incluidos; por defecto efectivo = 1.00) |
 
 **En la compuerta (control integrado)** la retención del pago usa el **precio techo vigente** del catálogo (referencia 3): `precio / techo > sobreprecio_bloqueo` → `PAGO` rechazado con regla `SOBREPRECIO`; `> sobreprecio_alerta` → se paga con alerta. Sin prima ni z: un techo se evalúa por su propia regla (CONTROL_PRECIOS). La factura se acepta igual (con alerta `SOBREPRECIO` del nivel que corresponda); lo que se retiene es el giro. La mediana local y SECOP alertan por `db/queries/08` hasta cumplir las condiciones de §13 ([ADR 0006](adr/0006-ciclo-de-pago-en-la-compuerta.md)).
+
+**Referencia de mercado en la compuerta (referencia 2).** Al cargar la factura, cada línea se compara además con la mediana de `precios_referencia` del ítem (Tienda Virtual del Estado y acuerdos marco de Colombia Compra) en los últimos `ventana_referencia_meses`, si hay al menos `n_min_mediana_local` observaciones. `precio / mediana > sobreprecio_alerta` → alerta `SOBREPRECIO_MERCADO` (nivel `ALERTA`, con la mediana, n y la fuente); por encima de `sobreprecio_bloqueo` el texto pide revisión. **Nunca retiene el pago**: sin las condiciones de §13 una cohorte de mercado no decide el giro; el techo del catálogo sí.
 
 **Ítem y fecha de la factura ([ADR 0007](adr/0007-ataques-a-la-compuerta.md)):**
 
@@ -214,6 +218,14 @@ Score de riesgo 0–100 = suma de señales. Se calcula al **validar** el proveed
 | `gate_historial_nivel_min` | `ALTO` (nivel de auditoría desde el que S10 pide segunda firma: `MEDIO`, `ALTO` o `CRITICO`; otro valor hace fallar la compuerta, no se adivina) |
 
 Es una clave de texto: no se edita desde `/parametros` (§16). Bajarla a `MEDIO` endurece el control; subirla a `CRITICO` lo afloja y entra con una versión nueva revisada en el mismo PR que este documento.
+
+**Al asignar** (la compuerta, `senalesAsignacion`), S2, S4 y S6 se suman al score con que se validó el proveedor:
+
+- S2: la división CIIU del proveedor (2 dígitos) no está entre las afines al rubro en `ciiu_rubro`. Solo se evalúa en rubros que tienen esa tabla.
+- S4: monto de la asignación > `s4_multiplo` × su mayor contrato previo (`proveedor_historial.mayor_previo`, SECOP I/II). Sin historial no se evalúa (eso ya lo cubre S3).
+- S6: (lo asignado al NIT en el rubro + esta asignación) / tope del rubro > `s6_concentracion`.
+
+Con señales, score de validación + puntos ≥ `score_alerta_min` → la asignación exige `aprobaciones_proveedor_alerta` firmas; ≥ `score_no_validado_min` → se rechaza con regla `PROVEEDOR`. Cada señal disparada queda como alerta `S2`, `S4` o `S6` sobre el proveedor.
 
 ### Inscripción tardía
 
@@ -300,7 +312,7 @@ Sin soporte el compromiso queda `ANUNCIADO`: se muestra, pero no suma al total v
 | `croma_per_page` | 100 |
 | `croma_monto_controles_completos` | 5 % del tope del rubro (por encima se consultan Contraloría y Procuraduría: +20 créditos; **pendiente**, hoy no se consulta) |
 
-Uso de `croma_cache_ttl_horas` y `croma_creditos_tope_demo` al validar un proveedor: primero `croma_cache` (respuesta 200 con `ts` dentro del TTL → 0 créditos); si no, se suman los créditos gastados de toda la cuenta (`db/queries/15_croma_creditos.sql`) más el costo de la consulta y, si pasa el tope, **no se llama** y el motivo lo dice. Todo intento (caché, red, error, tope) queda en `croma_llamadas`.
+Uso de `croma_cache_ttl_horas` y `croma_creditos_tope_demo` al validar un proveedor: primero `croma_cache` (respuesta 200 con `ts` dentro del TTL → 0 créditos); si no, se suman los créditos gastados por la cuenta en uso (`db/queries/15_croma_creditos.sql`; la cuenta es la huella SHA-256 de `CROMA_API_KEY`, así que cambiar de clave arranca el conteo de esa cuenta en cero y varias instancias con claves distintas no comparten tope) más el costo de la consulta y, si pasa el tope, **no se llama** y el motivo lo dice. Todo intento (caché, red, error, tope) queda en `croma_llamadas`.
 
 ## 12. Convenciones del esquema (`db/schema.sql`)
 
@@ -496,6 +508,17 @@ Dirección en que cada clave afloja (`*` = cualquier texto; misma tabla en `web/
 | `reporte_campana_cuentas_nuevas_dias` | baja | menos cuentas cuentan como recién creadas |
 | `reporte_campana_similitud_texto` | sube | los textos tienen que ser más parecidos para sospechar una campaña |
 | `evidencia_exif_max_horas` | sube | fotos más viejas pasan como evidencia reciente |
+| `ciudadano_registros_ip_dia` | sube | más cuentas (y más cruces de identidad fallidos) desde una misma red por día |
+| `ciudadano_cuentas_dispositivo` | sube | más cuentas desde un mismo dispositivo |
+| `evidencia_distancia_max_km` | sube | fotos tomadas más lejos del municipio del proyecto pasan sin marca |
+| `reportes_falsos_suspension` | sube | hacen falta más reportes falsos para suspender una cuenta |
+| `hallazgo_grave_confirmaciones` | baja | menos validadores distintos bastan para publicar un hallazgo grave |
+| `hallazgo_grave_reportes_independientes` | baja | menos reportes independientes bastan para publicar un hallazgo grave |
+| `pqrs_plazo_dias` | sube | la entidad tiene más días hábiles para responder una PQRS |
+| `vigia_hallazgos_dia` | baja | menos hallazgos se contrastan con la prensa cada día |
+| `vigia_ventana_dias` | baja | hallazgos más viejos dejan de buscarse en la prensa |
+| `vigia_busquedas_max` | baja | menos búsquedas por hallazgo encuentran menos noticias |
+| `vigia_noticias_dias` | baja | noticias más viejas del mismo proveedor quedan fuera |
 | `sync_tolerancia_valor` | sube | más diferencia de valor con SECOP sin alertar |
 | `aud_puntos_*` | baja | cada regla de auditoría suma menos al score del contrato |
 | `aud_nivel_*_min` | sube | hace falta más score para llegar a cada nivel de auditoría |
@@ -516,6 +539,11 @@ Dirección en que cada clave afloja (`*` = cualquier texto; misma tabla en `web/
 | `aud_nomina_min_contratos_mes` | sube | hacen falta más contratos en el mes antes de A30 |
 | `aud_smmlv_cop` | sube | más monto en contratación directa antes de A18 |
 | `amp_iva_max` | sube | referencia del Acuerdo Marco más alta: más sobreprecio pasa (A14) |
+| `proyeccion_alerta_dias` | baja | menos días de anticipación para avisar que un rubro se agota |
+| `sync_valor_atipico_factor` | sube | un contrato puede valer más veces la mediana de su clase sin alertar |
+| `sync_factura_dias` | sube | más días con una factura sin validar antes de alertar |
+| `sync_validaciones_max` | baja | menos proveedores sin antecedentes revisados con Croma en cada corrida |
+| `sync_solape_horas` | baja | menos margen para cambios que SECOP publica tarde |
 
 **Sin dirección.** Cambiarlas no afloja un control en ningún sentido y no pide firma (misma lista en `SIN_DIRECCION`):
 
@@ -526,6 +554,7 @@ Dirección en que cada clave afloja (`*` = cualquier texto; misma tabla en `web/
 | `ventana_referencia_meses` | más ancha suma precios viejos, más angosta deja más ítems sin referencia |
 | `croma_creditos_tope_demo` | límite de gasto en Croma, no un control |
 | `croma_per_page` | paginación |
+| `vigia_hora` | a qué hora corre el vigía de prensa, no cuánto control hay |
 | `sim_peso_unspsc` | reparte el puntaje de compra similar entre criterios; el umbral decide cuánto control hay |
 | `sim_peso_objeto` | reparte el puntaje de compra similar entre criterios; el umbral decide cuánto control hay |
 | `sim_peso_items` | reparte el puntaje de compra similar entre criterios; el umbral decide cuánto control hay |
@@ -647,94 +676,6 @@ Son configuración de la app (no filas de `parametros`: no cambian ninguna regla
 | `pildora_sello` | «Datos del libro · /api/v1» | pie de cada video |
 | `pildora_zona_horaria` | America/Bogota | qué es «el día» del resumen diario |
 
-## 25. Paneles por actor (spec PNUD v2)
-
-Decisión en [ADR 0029](adr/0029-plataforma-por-actor.md). Todo gasto sigue pasando por la compuerta: estos números deciden alertas, pruebas de identidad y sincronización, nunca abren cupo.
-
-### Plantilla de rubros R01–R08
-
-Pesos de cada escena `r08-*` que crea `db/escena_r08.sh` (copia en `web/scripts/escena_r08.ts`), no los globales de §1. Sin reserva: `rubro_reserva` vacío como override de esa emergencia.
-
-| Código | Rubro | Peso de la emergencia |
-|---|---|---|
-| `R01` | Protección | 31 % |
-| `R02` | Alimentación | 18 % |
-| `R03` | Salud | 17 % |
-| `R04` | Agua y saneamiento (WASH) | 13 % |
-| `R05` | Educación | 9 % |
-| `R06` | Albergues | 6 % |
-| `R07` | Coordinación | 4 % |
-| `R08` | Asistencia monetaria | 2 % |
-
-### Compra similar (Caso 2, alerta sin bloqueo)
-
-Compara una solicitud de gasto con las compras de la misma entidad y la misma zona (municipio DANE) dentro de `sim_ventana_dias`. Puntaje 0–100 = 100 × (`sim_peso_unspsc` × UNSPSC + `sim_peso_objeto` × similitud del objeto + `sim_peso_items` × ítems iguales). UNSPSC: 1 si coincide la clase (6 dígitos), 0,5 si solo la familia (4), 0 si no. Objeto: coseno del embedding del catálogo si ambos lo tienen; si no, coseno de trigramas de caracteres. Ítems: Jaccard de los códigos de catálogo. Desde `sim_alerta_media`, alerta `SIMILAR` nivel `ALERTA`; desde `sim_alerta_alta`, nivel `ALERTA` con prioridad alta. El validador ve las dos compras lado a lado.
-
-Fraccionamiento: ≥ `sim_fracc_min_compras` compras similares (puntaje ≥ `sim_alerta_media`) del mismo proveedor en `sim_fracc_ventana_dias`, cada una en la banda `fracc_banda_debajo` bajo `fracc_umbral_cop` y con suma mayor que `fracc_umbral_cop` (§3) → alerta `SIMILAR_FRACC`.
-
-| Parámetro | Valor |
-|---|---|
-| `sim_ventana_dias` | 90 |
-| `sim_alerta_media` | 70 |
-| `sim_alerta_alta` | 90 |
-| `sim_peso_unspsc` | 0.30 |
-| `sim_peso_objeto` | 0.40 |
-| `sim_peso_items` | 0.30 |
-| `sim_fracc_ventana_dias` | 30 |
-| `sim_fracc_min_compras` | 3 |
-
-### Factura: DIAN y posible duplicado con otro CUFE
-
-| Regla | Nivel | Criterio |
-|---|---|---|
-| `DIAN` | 🔴 bloquea | el CUFE no existe en la DIAN (`dian/electronic-document` vía Croma; mock rotulado si `CROMA_MOCK=1`) |
-| `D7` | 🟡 alerta | mismo NIT + mismo total + misma fecha que una factura aceptada, con otro CUFE |
-
-### Antecedentes del proveedor y del donante
-
-| Resultado (Croma) | Efecto |
-|---|---|
-| RUT suspendido o cancelado, sanción disciplinaria (Procuraduría), responsable fiscal (Contraloría), inhabilidad o sanción SECOP, coincidencia OFAC | 🔴 `NO_VALIDADO`: no se le asigna ni se concilia su donación |
-| Antecedentes judiciales del representante legal (Policía) | 🟡 alerta; el validador decide con justificación |
-
-### Ciudadanos y reportes
-
-Una cuenta por cédula y una por celular (HMAC con sal del servidor). OTP de `otp_digitos` dígitos, vence en `otp_ttl_minutos` y acepta `otp_intentos_max` intentos. Una evidencia con fecha EXIF más vieja que `evidencia_exif_max_horas` antes del reporte, sin EXIF o con un SHA-256 ya usado queda marcada para revisión. Campaña coordinada: ≥ `reporte_campana_min_reportes` reportes sobre el mismo contrato en `reporte_campana_ventana_horas`, de cuentas con menos de `reporte_campana_cuentas_nuevas_dias` días **o** con textos de similitud ≥ `reporte_campana_similitud_texto` → alerta `CAMPANA` y los reportes quedan en revisión.
-
-| Parámetro | Valor |
-|---|---|
-| `otp_ttl_minutos` | 10 |
-| `otp_intentos_max` | 3 |
-| `evidencia_exif_max_horas` | 72 |
-| `reporte_campana_ventana_horas` | 24 |
-| `reporte_campana_min_reportes` | 5 |
-| `reporte_campana_cuentas_nuevas_dias` | 7 |
-| `reporte_campana_similitud_texto` | 0.80 |
-
-### Presupuesto, sincronización y proyección
-
-| Parámetro | Valor |
-|---|---|
-| `aprobaciones_cambio_presupuesto` | 2 |
-| `sync_tolerancia_valor` | 1 % |
-| `proyeccion_ventana_dias` | 7 |
-
-Proyección de agotamiento: ritmo = Σ asignaciones del rubro en los últimos `proyeccion_ventana_dias` / días; días para agotar = disponible / ritmo. Es un aviso, no un bloqueo.
-
-Sincronización con SECOP (`/api/sync`): cruza contratos observados de las entidades de la emergencia con las asignaciones del libro por número de contrato (`id_secop`) y NIT. Resultados: `OK`, `NO_REGISTRADO` (el proveedor queda en revisión), `FUERA_DE_RUBRO`, `RUBRO_MAL_ASIGNADO`, `SOBRECUPO` y `DIFERENCIA_VALOR` (|SECOP − libro| / libro > `sync_tolerancia_valor`). Cada corrida queda en `sincronizaciones`.
-
-### Configuración de la app (no son filas de `parametros`)
-
-| Parámetro | Valor de demo | Uso |
-|---|---|---|
-| `otp_digitos` | 6 | longitud del código del SMS |
-| `sync_intervalo_horas` | 6 | cada cuánto un cron externo llama `POST /api/sync` |
-| `derecho_respuesta_plazo_horas` | 48 | después de este plazo la píldora y el reporte dicen «no respondió» |
-| `pildora45_duracion_s` | 45 | duración del guion vertical de la spec v2 |
-| `pildora45_cortes_s` | 3 · 15 · 30 · 38 | gancho → contexto → qué detectó → respuesta → estado y llamado |
-| `tablero_refresco_s` | 15 | cada cuánto `/transparencia` vuelve a leer el libro |
-| `escrituras_publicas_ip_por_minuto` | 10 | registros de proveedores y ciudadanos, pedidos de OTP y reportes sin sesión de rol, por IP (`web/lib/publico/limites.ts`) |
-| `captcha_ttl_minutos` | 10 | vida del desafío CAPTCHA firmado |
 ## 20. Histórico de contratación y precios de referencia
 
 Decisiones y cifras en [HISTORICO.md](HISTORICO.md) y [ADR 0009](adr/0009-umbrales-de-observacion-calibrados-con-el-historico.md). Se leen con `parametros_vigentes(emergencia_id = 'historico', …)` (sin override, valen los globales). Las claves de texto (fecha, ámbito y patrones) no se editan desde `/parametros`: cambian por migración.
@@ -982,3 +923,199 @@ Actualización revisada en [ADR 0022](adr/0022-actualizaciones-dependencias.md):
 
 Las excepciones de antigüedad son especificaciones de paquete y versión exactas; no se desactiva el control para el resto del árbol ni se usa `trustLockfile`. Se pueden retirar una vez cumplida la ventana de maduración. Las versiones más nuevas de TypeScript y ESLint requieren ampliar primero el soporte de los plugins; no se ignoran peers para aparentar una actualización completa.
 
+## 25. Paneles por actor (spec PNUD v2)
+
+Decisión en [ADR 0029](adr/0029-plataforma-por-actor.md). Todo gasto sigue pasando por la compuerta: estos números deciden alertas, pruebas de identidad y sincronización, nunca abren cupo.
+
+### Plantilla de rubros R01–R08
+
+Pesos de cada escena `r08-*` que crea `db/escena_r08.sh` (copia en `web/scripts/escena_r08.ts`), no los globales de §1, y plantilla que carga `/tenant/rubros` (copia en `web/lib/rubros.ts`). Sin reserva: `rubro_reserva` vacío como override de esa emergencia.
+
+| Código | Rubro | Subrubros | Peso de la emergencia |
+|---|---|---|---|
+| `R01` | Protección | Violencia basada en género, niñez, acción contra minas | 31 % |
+| `R02` | Alimentación | Asistencia alimentaria en especie y bonos/efectivo, medios de vida, nutrición | 18 % |
+| `R03` | Salud | Restablecimiento de servicios esenciales de salud | 17 % |
+| `R04` | Agua y saneamiento (WASH) | Agua segura, saneamiento, residuos, insumos de higiene | 13 % |
+| `R05` | Educación | Acceso a la escuela, adecuación de aulas, mobiliario y recursos pedagógicos | 9 % |
+| `R06` | Albergues | Albergues temporales, apoyo a la renta, kits no alimentarios o de construcción | 6 % |
+| `R07` | Coordinación | Acceso y movimiento seguro, calidad de la respuesta, actores locales | 4 % |
+| `R08` | Asistencia monetaria | Efectivo multipropósito, transferencias sectoriales y cupones | 2 % |
+
+La entidad validadora (COORDINADOR) puede crear rubros nuevos o cambiar los % desde `/tenant/rubros`: es una `REPROGRAMACION` con `rubros_nuevos` (códigos `A–Z 0–9 _`, 2 a 12), con motivo y la firma con PIN de un APROBADOR de otra entidad. Los % se convierten a ppm por mayor resto para que sumen exactamente 100 %. Un rubro existente no se borra (libro append-only): se deja en 0 %.
+
+### Compra similar (Caso 2, alerta sin bloqueo)
+
+Compara una solicitud de gasto con las compras de la misma entidad y la misma zona (municipio DANE) dentro de `sim_ventana_dias`. Puntaje 0–100 = 100 × (`sim_peso_unspsc` × UNSPSC + `sim_peso_objeto` × similitud del objeto + `sim_peso_items` × ítems iguales). UNSPSC: 1 si coincide la clase (6 dígitos), 0,5 si solo la familia (4), 0 si no. Objeto: coseno del embedding del catálogo si ambos lo tienen; si no, coseno de trigramas de caracteres. Ítems: Jaccard de los códigos de catálogo. Desde `sim_alerta_media`, alerta `SIMILAR` nivel `ALERTA`; desde `sim_alerta_alta`, nivel `ALERTA` con prioridad alta. El validador ve las dos compras lado a lado.
+
+Un criterio que alguna de las dos compras no trae (un proyecto no tiene UNSPSC ni ítems) no cuenta como 0: su peso se reparte entre los criterios presentes, y la explicación lo dice. La comparación incluye los contratos SECOP de la misma entidad firmados en `sim_ventana_dias` (UNGRD, NIT 900478966; el PNUD no publica en SECOP). Esos contratos no se filtran por zona porque SECOP registra la sede de la entidad, no el lugar de ejecución.
+
+El validador marca cada compra similar antes de aprobar: **complementaria** (justificada; la alerta pasa a `RESUELTA`) o **posible duplicidad** (la alerta queda abierta para revisión). En los dos casos la compra sigue: la marca no bloquea.
+
+Los proyectos del kanban pasan por las mismas reglas. Al radicar se calcula el score del proveedor (se valida con Croma si todavía no está validado en la emergencia) y la compra similar contra los demás proyectos de la emergencia y el municipio. Al **aprobar**, el proyecto compromete el cupo en la compuerta (evento `ASIGNACION` en el libro): cupo, proveedor validado, máximo por asignación, S2/S4/S6, fraccionamiento y firmas. Si la compuerta rechaza, el proyecto no avanza.
+
+Fraccionamiento: ≥ `sim_fracc_min_compras` compras similares (puntaje ≥ `sim_alerta_media`) del mismo proveedor en `sim_fracc_ventana_dias`, cada una en la banda `fracc_banda_debajo` bajo `fracc_umbral_cop` y con suma mayor que `fracc_umbral_cop` (§3) → alerta `SIMILAR_FRACC`.
+
+| Parámetro | Valor |
+|---|---|
+| `sim_ventana_dias` | 90 |
+| `sim_alerta_media` | 70 |
+| `sim_alerta_alta` | 90 |
+| `sim_peso_unspsc` | 0.30 |
+| `sim_peso_objeto` | 0.40 |
+| `sim_peso_items` | 0.30 |
+| `sim_fracc_ventana_dias` | 30 |
+| `sim_fracc_min_compras` | 3 |
+
+### Factura: DIAN y posible duplicado con otro CUFE
+
+| Regla | Nivel | Criterio |
+|---|---|---|
+| `DIAN` | 🔴 bloquea | el CUFE no existe en la DIAN (`dian/electronic-document` vía Croma; mock rotulado si `CROMA_MOCK=1`) |
+| `D7` | 🟡 alerta | mismo NIT + mismo total + misma fecha que una factura aceptada, con otro CUFE |
+
+### Antecedentes del proveedor y del donante
+
+| Resultado (Croma) | Efecto |
+|---|---|
+| RUT suspendido o cancelado, sanción disciplinaria (Procuraduría), responsable fiscal (Contraloría), inhabilidad o sanción SECOP, coincidencia OFAC | 🔴 `NO_VALIDADO`: no se le asigna ni se concilia su donación |
+| Antecedentes judiciales del representante legal (Policía) | 🟡 alerta; el validador decide con justificación |
+
+### Registro de proveedores y contratistas
+
+RUT y certificado de Cámara de Comercio son obligatorios. De los dos se extraen NIT, razón social, fecha de constitución (o de matrícula, o de inicio de actividad del RUT, la más antigua que aparezca), CIIU, domicilio y los terceros relacionados (representantes legales, suplentes, socios, junta directiva, revisor fiscal). NIT y fechas se leen literales del documento, nunca se infieren (§10).
+
+| Regla | Efecto |
+|---|---|
+| Antigüedad ≤ `empresa_antiguedad_min_dias` | 🔴 `INVALIDA`: empresa demasiado joven para contratar en la emergencia |
+| NIT del RUT distinto al de la Cámara | 🔴 `INVALIDA` |
+| Bloqueo de antecedentes de la empresa o de cualquier tercero (tabla anterior) | 🔴 `INVALIDA` |
+| Alerta de antecedentes o campo no encontrado en los anexos | 🟡 `CON_ALERTA`: decide un validador con justificación |
+| Sin hallazgos | `EN_REVISION` hasta que un validador la habilita |
+
+| Parámetro | Valor |
+|---|---|
+| `empresa_antiguedad_min_dias` | 365 |
+
+### Ciudadanos y reportes
+
+Una cuenta por cédula y una por celular (HMAC con sal del servidor). OTP de `otp_digitos` dígitos, vence en `otp_ttl_minutos` y acepta `otp_intentos_max` intentos. Una evidencia con fecha EXIF más vieja que `evidencia_exif_max_horas` antes del reporte, sin EXIF o con un SHA-256 ya usado queda marcada para revisión. Campaña coordinada: ≥ `reporte_campana_min_reportes` reportes sobre el mismo contrato en `reporte_campana_ventana_horas`, de cuentas con menos de `reporte_campana_cuentas_nuevas_dias` días **o** con textos de similitud ≥ `reporte_campana_similitud_texto` → alerta `CAMPANA` y los reportes quedan en revisión.
+
+| Parámetro | Valor |
+|---|---|
+| `otp_ttl_minutos` | 10 |
+| `otp_intentos_max` | 3 |
+| `evidencia_exif_max_horas` | 72 |
+| `reporte_campana_ventana_horas` | 24 |
+| `reporte_campana_min_reportes` | 5 |
+| `reporte_campana_cuentas_nuevas_dias` | 7 |
+| `reporte_campana_similitud_texto` | 0.80 |
+
+### Protección contra reportes malintencionados
+
+Ver los proyectos y radicar una PQRS no exige cuenta. Aportar evidencia sí, y la cuenta es estricta:
+
+1. **Identidad.** La cédula debe aparecer vigente en la Registraduría (sin estado de fallecida, cancelada o anulada) y el nombre escrito debe coincidir con el oficial que devuelve la Procuraduría: el primer nombre y el primer apellido presentes, y ninguna palabra que el oficial no tenga. Si alguna fuente no responde, no se crea la cuenta. Las dos consultas son de Croma; los cruces fallidos cuentan para el tope por red.
+2. **Origen.** Como máximo `ciudadano_registros_ip_dia` cuentas (y otros tantos cruces fallidos) por red /24 en 24 h, y `ciudadano_cuentas_dispositivo` cuenta por dispositivo (cookie firmada de larga duración). Red y dispositivo se guardan como HMAC, nunca la IP.
+3. **Evidencia.** Se guarda una sola vez, nombrada por su SHA-256 (write-once), y solo la ven las entidades revisoras. Marcas para el validador, que no bloquean: SHA-256 repetido, sin EXIF, EXIF viejo (`evidencia_exif_max_horas`), huellas de editores (Photoshop, Lightroom, GIMP, Snapseed, Canva…) o de IA generativa (C2PA `trainedAlgorithmicMedia`, Midjourney, DALL·E, Stable Diffusion, Firefly…), foto tomada antes del inicio del proyecto, o a más de `evidencia_distancia_max_km` km del centro del municipio (DIVIPOLA) según el EXIF o la geolocalización del navegador.
+4. **Conflicto de interés.** Quien reporta figura como tercero (representante, socio, junta) del contratista señalado o de otra empresa inscrita, o presentó ofertas en procesos de SECOP donde también ofertó el señalado (Croma `secop/bidders-search`).
+5. **Campañas.** A la regla de arriba se suma el origen: varios reportes desde el mismo dispositivo o la misma red cuentan como un solo evento.
+6. **Hallazgo grave.** No se publica con una firma: hacen falta `hallazgo_grave_confirmaciones` validadores distintos o `hallazgo_grave_reportes_independientes` reportes del mismo proyecto de otros ciudadanos, otros dispositivos y otras redes.
+7. **Reporte falso.** El validador puede descartarlo como falso; con `reportes_falsos_suspension` falsos la cuenta queda suspendida. El descarte se puede apelar ante segunda instancia (§26).
+8. **Reputación.** El validador ve, sin la identidad, cuántos reportes de esa cuenta se confirmaron, se descartaron o fueron falsos.
+9. **Inmutable.** Hora del servidor, radicado y hash encadenado; el señalado tiene derecho de respuesta sin saber quién reportó.
+
+| Parámetro | Valor |
+|---|---|
+| `ciudadano_registros_ip_dia` | 3 |
+| `ciudadano_cuentas_dispositivo` | 1 |
+| `evidencia_distancia_max_km` | 25 |
+| `reportes_falsos_suspension` | 1 |
+| `hallazgo_grave_confirmaciones` | 2 |
+| `hallazgo_grave_reportes_independientes` | 3 |
+
+### PQRS ciudadanas
+
+Sin cuenta, con CAPTCHA y tope por conexión; puede ser anónima. Va a una entidad con COORDINADOR (hoy PNUD y UNGRD), que la pasa a trámite, la responde de fondo o la traslada por competencia (Ley 1755 de 2015) dentro de `pqrs_plazo_dias` días hábiles contados desde el día siguiente a la radicación (lunes a viernes; no descuenta festivos). El contacto va solo a `personas_pii`. La respuesta se consulta con el radicado y un código que se muestra una sola vez al radicar.
+
+| Parámetro | Valor |
+|---|---|
+| `pqrs_plazo_dias` | 15 |
+
+### Presupuesto, sincronización y proyección
+
+| Parámetro | Valor |
+|---|---|
+| `aprobaciones_cambio_presupuesto` | 2 |
+| `sync_tolerancia_valor` | 1 % |
+| `proyeccion_ventana_dias` | 7 |
+| `proyeccion_alerta_dias` | 15 |
+| `sync_valor_atipico_factor` | 3 |
+| `sync_factura_dias` | 5 |
+| `sync_validaciones_max` | 2 |
+| `sync_solape_horas` | 24 |
+
+Proyección de agotamiento: ritmo = Σ asignaciones del rubro en los últimos `proyeccion_ventana_dias` / días; días para agotar = disponible / ritmo. Es un aviso, no un bloqueo. Después de cada asignación (solicitud o proyecto aprobado), si los días para agotar son ≤ `proyeccion_alerta_dias`, alerta `AGOTAMIENTO` sobre el rubro (una por rubro y día).
+
+Sincronización con las fuentes (`/tenant/sincronizacion`, `web/lib/sync.ts`). El servidor la corre sola cada `sync_intervalo_horas` (`web/instrumentation.ts`; en un despliegue sin proceso persistente, un cron externo llama `POST /api/sync`) y un SUPERVISOR puede correrla en el momento. Nunca escribe en el libro.
+
+1. **Lectura**: datos abiertos de datos.gov.co, sin credenciales ni créditos: SECOP II contratos (`jbjy-vk9h`), SECOP I procesos (`f789-7hwg`) y órdenes de la Tienda Virtual del Estado (`rgxm-mmea`). Entra un contrato si es de una entidad de la emergencia (NIT de sus actores públicos, de las entidades de los validadores y de la UNGRD, o entidad con sede en un municipio afectado: los DANE de sus proyectos, solicitudes y necesidades, con nombre DIVIPOLA `gdxc-w37w`) **y** es de la emergencia (urgencia manifiesta, o el objeto nombra un municipio afectado o una palabra clave: emergencia, damnificado, inundación, albergue, humanitaria, calamidad, desastre, afectado, más las palabras del nombre de la emergencia). SECOP: firmados desde la declaratoria y actualizados desde la última corrida menos `sync_solape_horas`; Tienda Virtual: órdenes desde ese corte. Se guardan en `contratos_observados`. Si una fuente no responde, la corrida lo dice y cruza lo ya guardado de las mismas entidades.
+2. **Solo lo nuevo**: cada contrato se evalúa una vez por huella (valor, facturado, pagado, estado); si SECOP lo actualiza, se vuelve a evaluar.
+3. **Rubro**: el que la emergencia ya usa para esa clase UNSPSC; si no, el clasificador de `web/lib/secop/clasificar.ts` (prefijo UNSPSC y, si no alcanza, palabras del objeto), que lo traduce al rubro de la emergencia por su código o nombre. El hallazgo dice por qué.
+4. **Cruce con el libro** por número de contrato (`id_secop`) y NIT: `OK` (verificado contra SECOP con fecha), `NO_REGISTRADO` (sin control previo: el proveedor queda `PENDIENTE` y no recibe asignaciones hasta aclarar), `FUERA_DE_RUBRO`, `RUBRO_MAL_ASIGNADO`, `SOBRECUPO` y `DIFERENCIA_VALOR` (|SECOP − libro| / libro > `sync_tolerancia_valor`).
+5. **Otros hallazgos**: `VALOR_ATIPICO` (valor > `sync_valor_atipico_factor` × mediana de los contratos observados de la misma clase UNSPSC en `ventana_referencia_meses`, con al menos `n_min_mediana_local`), `ANTECEDENTES` (proveedor `NO_VALIDADO`, validado con alerta y señales S abiertas, o registro de empresa inválido o rechazado; si la plataforma no sabe nada de un proveedor con hallazgo, lo valida con Croma, hasta `sync_validaciones_max` por corrida), `FACTURADO_SIN_SOPORTE` (SECOP reporta más facturado que las facturas que la compuerta validó para esa asignación, por encima de `sync_tolerancia_valor` del valor) y `FACTURA_PENDIENTE` (factura cargada sin decisión de la compuerta o sin constancia de recibido después de `sync_factura_dias`).
+
+Cada hallazgo es una fila en `sincronizaciones` y una alerta `SYNC_<resultado>` nivel `ALERTA` (nunca bloquea; id estable, una corrida no la duplica) con la fuente y el enlace al contrato. El validador (COORDINADOR) decide con justificación: registrar en la plataforma, escalar a la Contraloría o descartar (no es de la emergencia). El tablero público lista los contratos sin control previo.
+
+### Configuración de la app (no son filas de `parametros`)
+
+| Parámetro | Valor de demo | Uso |
+|---|---|---|
+| `otp_digitos` | 6 | longitud del código del SMS |
+| `sync_intervalo_horas` | 6 | cada cuánto corre la sincronización (`SYNC_INTERVALO_HORAS` en `web/lib/sync.ts`); el programador del servidor revisa cada 15 min |
+| `derecho_respuesta_plazo_horas` | 48 | después de este plazo la píldora y el reporte dicen «no respondió» |
+| `pildora45_duracion_s` | 45 | duración del guion vertical de la spec v2 |
+| `pildora45_cortes_s` | 3 · 15 · 30 · 38 | gancho → contexto → qué detectó → respuesta → estado y llamado |
+| `tablero_refresco_s` | 15 | cada cuánto `/transparencia` vuelve a leer el libro |
+| `escrituras_publicas_ip_por_minuto` | 10 | registros de proveedores y ciudadanos, pedidos de OTP y reportes sin sesión de rol, por IP (`web/lib/publico/limites.ts`) |
+| `captcha_ttl_minutos` | 10 | vida del desafío CAPTCHA firmado |
+
+## 26. Controles sobre validadores
+
+Nadie se controla a sí mismo. Copia en `web/lib/proyectos/reglas.ts` (`CONTROLES`); son configuración de la app, no filas de `parametros`.
+
+| Parámetro | Valor | Uso |
+|---|---|---|
+| `justificacion_min_caracteres` | 15 | toda decisión, excepción, apelación o auditoría exige justificación y evidencia |
+| `firmas_excepcion` | 2 | pago rápido de un proyecto urgente: lo pide el validador y lo aprueba un APROBADOR de otra entidad |
+| `firmas_desbloqueo` | 2 | un proyecto con bloqueo automático (cupo, rubro bloqueado, CUFE duplicado, sanciones) solo avanza con dos firmas de entidades distintas |
+| `auditoria_muestra` | 10 % | casos cerrados que audita la Contraloría (solo lectura): los de menor SHA-256 del identificador |
+| `patron_descarte_min_casos` | 3 | un validador que descarta todos los casos de un contratista (con al menos este número) genera alerta |
+| `patron_limite_cupo` | 95 % | aprobar por al menos este % del disponible del rubro genera alerta |
+| `horario_desde` · `horario_hasta` | 6 · 20 h | decidir fuera de esta franja (hora de Colombia, UTC−5) genera alerta |
+
+- Asignación: al azar entre los validadores sin conflicto (REVISOR_COMPRAS o COORDINADOR) con menor carga abierta en el mismo rubro y municipio.
+- Conflicto de interés: cédula del validador contra los vinculados de la empresa (Cámara de Comercio / RUES), SECOP y SIGEP (bloquean la asignación) y PEP (alerta).
+- Registro de decisiones: append-only (`proyecto_eventos`), encadenado con SHA-256; la huella de cada día cerrado se publica en `huellas_diarias` con `emergencia_id = '_decisiones'`.
+- Segunda instancia: el contratista (sobre su proyecto rechazado, bloqueado u observado) o el ciudadano (sobre su reporte descartado) apela ante Contraloría, Procuraduría o veeduría; resuelve el rol CONTROL. Si revoca, el caso vuelve a revisión con otro validador.
+- Estadísticas públicas por validador con ID anónimo `V-XXXXX` (HMAC con el secreto de sesión).
+- Separación de funciones: el paso a PAGO_AUTORIZADO lo hace solo el rol PAGADOR, y nunca el validador asignado, quien registró una decisión sobre el proyecto ni quien firmó su excepción de pago rápido. Cada intento queda como alerta R1.
+
+## 27. Vigía de prensa
+
+Una vez al día por emergencia (salvo las escenas de prueba generadas, de nombre «Escena de demo …»), después de `vigia_hora` (hora de Colombia), el programador del servidor (o `pnpm vigia <emergencia>`) contrasta los hallazgos objetivos del control previo con la prensa:
+
+1. **Qué se busca.** Hasta `vigia_hallazgos_dia` hallazgos de los últimos `vigia_ventana_dias` días que nunca se buscaron: rechazos de la compuerta (salvo `pqr_reglas_excluidas`, §22), alertas abiertas de nivel `BLOQUEA` y reportes ciudadanos confirmados. Orden público, igual para todos: primero los graves (rechazo, alerta que bloquea, reporte `GRAVE`), después el monto más alto, después el más reciente.
+2. **Cómo.** Claude (`pildora_modelo`, §19) con la herramienta de búsqueda web, hasta `vigia_busquedas_max` búsquedas por hallazgo, noticias de los últimos `vigia_noticias_dias` días. Recibe solo hechos del libro: emergencia, municipio, rubro, regla, monto y la razón social del proveedor si no es persona natural (Ley 1581). Nunca el texto libre de un ciudadano.
+3. **Verificación.** Solo se guarda una noticia cuya URL apareció en los resultados de la búsqueda; las demás se descartan y se cuentan. Cada noticia queda clasificada como `MISMO_HECHO`, `MISMO_CONTRATISTA` o `CONTEXTO`. Cada búsqueda es una fila de `noticias_hallazgo` (append-only), haya o no noticias.
+4. **Qué hace si la prensa respalda el hallazgo** (al menos una noticia `MISMO_HECHO` o `MISMO_CONTRATISTA`): abre una alerta `PRENSA` de nivel `ALERTA` a la entidad, con medio, fecha y título en el detalle y los enlaces en la evidencia. Si el hallazgo es reportable (§22), además prepara el borrador de PQR a la Contraloría con las noticias como anexo, citadas como contexto y no como prueba.
+5. **Píldoras.** Deja en `BORRADOR` el resumen del día anterior (si hubo movimientos en el libro) y la píldora del rechazo más grave elegido. Las cifras siguen saliendo del libro (§19): las noticias no entran al guion.
+6. **Nada sale solo.** La píldora la aprueba `COMUNICACIONES` y la PQR la firma un `SUPERVISOR` y la radica una persona en el canal oficial. La corrida del día queda en `vigia_corridas`; si falla se registra y no se reintenta hasta el día siguiente.
+
+| Parámetro | Valor |
+|---|---|
+| `vigia_hallazgos_dia` | 3 |
+| `vigia_ventana_dias` | 30 |
+| `vigia_busquedas_max` | 5 |
+| `vigia_noticias_dias` | 365 |
+| `vigia_hora` | 6 |

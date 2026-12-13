@@ -13,7 +13,13 @@ export type Compra = {
   id: string; entidad: string; municipio_dane: string; unspsc: string; objeto: string; items: string[];
   monto: number; fecha: string; // YYYY-MM-DD
   proveedor_nit: string; embedding?: number[];
+  // Contrato SECOP de la misma entidad: SECOP registra la sede, no el lugar de ejecución, así que no se filtra por zona.
+  fuente?: "SECOP"; url?: string;
 };
+
+// Cómo clasifica el validador una compra similar (Caso 2). Complementaria cierra la alerta; posible duplicidad la escala.
+export const MARCAS_SIMILAR = { COMPLEMENTARIA: "compra complementaria justificada", POSIBLE_DUPLICIDAD: "posible duplicidad: queda abierta para revisión" } as const;
+export type MarcaSimilar = keyof typeof MARCAS_SIMILAR;
 
 export type Comparacion = {
   compra: Compra; puntaje: number; nivel: "MEDIA" | "ALTA";
@@ -70,19 +76,27 @@ export function puntaje(a: Compra, b: Compra, prm: PrmSim) {
   const conEmb = !!a.embedding?.length && a.embedding.length === b.embedding?.length;
   const o = conEmb ? coseno(a.embedding!, b.embedding!) : cosenoTexto(a.objeto, b.objeto);
   const i = jaccard(a.items, b.items);
-  const total = Math.round(100 * (prm.sim_peso_unspsc * u + prm.sim_peso_objeto * o + prm.sim_peso_items * i));
+  // Un criterio que alguna de las dos compras no trae (p. ej. un proyecto sin UNSPSC ni ítems) no cuenta como 0:
+  // su peso se reparte entre los criterios presentes.
+  const conU = !!a.unspsc && !!b.unspsc, conI = a.items.length > 0 && b.items.length > 0;
+  const pu = conU ? prm.sim_peso_unspsc : 0, pi = conI ? prm.sim_peso_items : 0, suma = pu + prm.sim_peso_objeto + pi;
+  const total = Math.round((100 * (pu * u + prm.sim_peso_objeto * o + pi * i)) / suma);
+  const partes = [
+    conU && `UNSPSC ${u === 1 ? "misma clase" : u === 0.5 ? "misma familia" : "distinto"} (${pct(u)} × ${prm.sim_peso_unspsc})`,
+    `objeto ${pct(o)} por ${conEmb ? "embedding" : "trigramas"} (× ${prm.sim_peso_objeto})`,
+    conI && `ítems iguales ${pct(i)} (× ${prm.sim_peso_items})`,
+  ].filter(Boolean);
   return {
     puntaje: Math.min(100, Math.max(0, total)), unspsc: u, objeto: o, items: i,
     metodo_objeto: conEmb ? "embedding" as const : "trigramas" as const,
-    explicacion: `UNSPSC ${u === 1 ? "misma clase" : u === 0.5 ? "misma familia" : "distinto"} (${pct(u)} × ${prm.sim_peso_unspsc}) · ` +
-      `objeto ${pct(o)} por ${conEmb ? "embedding" : "trigramas"} (× ${prm.sim_peso_objeto}) · ítems iguales ${pct(i)} (× ${prm.sim_peso_items}) = ${total}/100`,
+    explicacion: `${partes.join(" · ")}${suma < 0.999 || suma > 1.001 ? ` ÷ ${suma.toLocaleString("es-CO", { maximumFractionDigits: 2 })}` : ""} = ${total}/100`,
   };
 }
 
 // Compras de la misma entidad y zona dentro de la ventana con puntaje ≥ sim_alerta_media, de mayor a menor.
 export function comprasSimilares(nueva: Compra, historial: Compra[], prm: PrmSim): Comparacion[] {
   return historial
-    .filter((c) => c.id !== nueva.id && c.entidad === nueva.entidad && c.municipio_dane === nueva.municipio_dane)
+    .filter((c) => c.id !== nueva.id && c.entidad === nueva.entidad && (c.fuente === "SECOP" || c.municipio_dane === nueva.municipio_dane))
     .filter((c) => { const d = dias(c.fecha, nueva.fecha); return d >= 0 && d <= prm.sim_ventana_dias; })
     .map((c) => ({ compra: c, ...puntaje(nueva, c, prm) }))
     .filter((r) => r.puntaje >= prm.sim_alerta_media)

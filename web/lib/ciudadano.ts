@@ -1,6 +1,6 @@
 // Ciudadanos y reportes (ADR 0029 §4–§5, PARAMETROS §25). Funciones puras: sin cookies ni ClickHouse.
-// Identidad simulada en la demo con la misma forma que tendría la real: cédula + celular únicos (HMAC con sal del
-// servidor, nunca en claro fuera de personas_pii), OTP por SMS y CAPTCHA firmados, aceptación de la Ley 1581.
+// Identidad cruzada con Registraduría y Procuraduría, cédula + celular únicos (HMAC con sal del servidor, nunca en claro
+// fuera de personas_pii), OTP por SMS y CAPTCHA firmados, aceptación de la Ley 1581.
 import { createHmac, randomInt, timingSafeEqual } from "node:crypto";
 import { cosenoTexto } from "./similitud.ts";
 
@@ -21,6 +21,37 @@ export const claveUnica = (tipo: "CC" | "CEL", valor: string, secreto: string) =
   createHmac("sha256", secreto).update(`ciudadano:${tipo}:${valor}`).digest("hex");
 
 export const enmascarar = (cel: string) => `${cel.slice(0, 3)} *** ${cel.slice(-2)}`;
+
+// Red de origen como HMAC del prefijo (IPv4 /24, IPv6 /48): agrupa reportes de la misma red sin guardar la IP.
+export function redDe(ip: string, secreto: string): string {
+  const v4 = /^(?:::ffff:)?(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.\d{1,3}$/.exec(ip.trim());
+  const prefijo = v4 ? `${v4[1]}.${v4[2]}.${v4[3]}` : ip.trim().toLowerCase().split(":").slice(0, 3).join(":");
+  return prefijo ? createHmac("sha256", secreto).update(`red:${prefijo}`).digest("hex").slice(0, 24) : "";
+}
+
+// ── Identidad cruzada con fuentes oficiales ─────────────────────────────────────────────────────────────
+// Registraduría (registraduria/vital-status): la cédula existe y no está cancelada. Procuraduría
+// (procuraduria/disciplinary-records): trae el nombre oficial de la cédula. El nombre escrito tiene que estar contenido en
+// el oficial: primer nombre y primer apellido obligatorios, y ninguna palabra que el oficial no tenga.
+export const palabrasNombre = (s: string) =>
+  s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toUpperCase().replace(/[^A-Z\s]/g, " ").split(/\s+/).filter((t) => t.length > 1);
+export type FuentesIdentidad = {
+  registraduria: { found: boolean; status: string | null } | null;
+  procuraduria: { found: boolean; full_name: string } | null;
+};
+export function cruzarIdentidad(nombres: string, apellidos: string, f: FuentesIdentidad): { ok: boolean; motivo: string } {
+  if (!f.registraduria) return { ok: false, motivo: "no pudimos consultar la Registraduría en este momento; intentá más tarde" };
+  if (!f.registraduria.found) return { ok: false, motivo: "la cédula no aparece en la Registraduría" };
+  if (/MUERT|FALLEC|CANCEL|ANULAD/i.test(f.registraduria.status ?? "")) return { ok: false, motivo: `la Registraduría reporta la cédula como «${f.registraduria.status}»` };
+  if (!f.procuraduria?.found || !f.procuraduria.full_name) return { ok: false, motivo: "no pudimos confirmar el nombre de la cédula; intentá más tarde" };
+  const oficial = new Set(palabrasNombre(f.procuraduria.full_name));
+  const n = palabrasNombre(nombres), a = palabrasNombre(apellidos);
+  if (!n.length || !a.length) return { ok: false, motivo: "escribí tus nombres y tus apellidos como aparecen en la cédula" };
+  const sobran = [...n, ...a].filter((t) => !oficial.has(t));
+  if (!oficial.has(n[0]) || !oficial.has(a[0]) || sobran.length)
+    return { ok: false, motivo: "el nombre no coincide con el registrado para esa cédula" };
+  return { ok: true, motivo: "cédula vigente en la Registraduría y nombre confirmado en la Procuraduría" };
+}
 
 export type Registro = { cedula: string; celular: string; acepta_ley1581: boolean; captcha_ok: boolean };
 export type RegistroValido = { ok: true; cedula: string; celular: string } | { ok: false; errores: string[] };
@@ -185,26 +216,135 @@ export function revisarEvidencia(a: { exif: Exif | null; sha256: string; usados:
   return m;
 }
 
+// Huellas de edición o de generación con IA que los programas dejan en el archivo (EXIF Software, XMP, IPTC
+// DigitalSourceType). Que no aparezcan no prueba que la foto sea original: por eso son marcas y no rechazos.
+const EDITORES = /Adobe Photoshop|Lightroom|GIMP|Snapseed|Canva|PicsArt|Facetune|Meitu|Pixelmator|Affinity Photo/i;
+const IA = /trainedAlgorithmicMedia|Midjourney|DALL[·-]?E|Stable Diffusion|Adobe Firefly|Imagen by Google|Generative Fill/i;
+export function marcasArchivo(bytes: Uint8Array): string[] {
+  const t = Buffer.from(bytes.subarray(0, Math.min(bytes.length, 256 * 1024))).toString("latin1");
+  const m: string[] = [];
+  const ia = IA.exec(t), ed = EDITORES.exec(t);
+  if (ia) m.push(`el archivo declara generación o edición con IA («${ia[0]}»)`);
+  if (ed) m.push(`la foto pasó por un editor («${ed[0]}»)`);
+  return m;
+}
+
+// Distancia en km entre dos puntos (haversine).
+export function distanciaKm(a: { lat: number; lon: number }, b: { lat: number; lon: number }): number {
+  const r = (x: number) => (x * Math.PI) / 180;
+  const h = Math.sin(r(b.lat - a.lat) / 2) ** 2 + Math.cos(r(a.lat)) * Math.cos(r(b.lat)) * Math.sin(r(b.lon - a.lon) / 2) ** 2;
+  return 2 * 6371 * Math.asin(Math.sqrt(h));
+}
+
+// Lugar y fecha de la evidencia contra el proyecto: la ubicación (GPS de la foto o, si no trae, la del dispositivo) tiene que
+// caer dentro de distancia_max_km del municipio del proyecto, y la foto no puede ser anterior al inicio del proyecto.
+export function revisarLugarYFecha(a: { exif: Exif | null; geo: { lat: number; lon: number } | null; lugar: { lat: number; lon: number; nombre: string } | null;
+  inicio: string | null; distancia_max_km: number }): { marcas: string[]; distancia_km: number | null } {
+  const m: string[] = [];
+  const punto = a.exif?.lat !== undefined && a.exif?.lon !== undefined ? { lat: a.exif.lat, lon: a.exif.lon } : a.geo;
+  let distancia_km: number | null = null;
+  if (!punto) m.push("sin ubicación: no se puede comprobar que la evidencia sea del lugar del proyecto");
+  else if (a.lugar) {
+    distancia_km = Math.round(distanciaKm(punto, a.lugar) * 10) / 10;
+    if (distancia_km > a.distancia_max_km) m.push(`tomada a ${distancia_km} km de ${a.lugar.nombre} (> ${a.distancia_max_km} km del proyecto)`);
+  }
+  if (a.inicio && a.exif?.fecha && Date.parse(a.exif.fecha) < Date.parse(a.inicio))
+    m.push(`la foto es del ${a.exif.fecha.slice(0, 10)}, anterior al inicio del proyecto (${a.inicio.slice(0, 10)})`);
+  return { marcas: m, distancia_km };
+}
+
+// ── Historial del ciudadano, hallazgos graves y reportes falsos ─────────────────────────────────────────
+export type Historial = { confirmados: number; descartados: number; falsos: number };
+export function reputacion(h: Historial): { nivel: "NUEVO" | "CONFIABLE" | "DUDOSO"; texto: string } {
+  const texto = `${h.confirmados} confirmado(s), ${h.descartados} descartado(s), ${h.falsos} falso(s)`;
+  if (h.falsos > 0 || h.descartados > h.confirmados + 1) return { nivel: "DUDOSO", texto };
+  if (h.confirmados >= 2 && h.confirmados > h.descartados) return { nivel: "CONFIABLE", texto };
+  return { nivel: "NUEVO", texto };
+}
+
+// Un hallazgo GRAVE no se publica con una sola firma: hacen falta `confirmaciones` validadores distintos (p. ej. tras la
+// visita del interventor) o `reportes_independientes` reportes del mismo proyecto de otros ciudadanos y otros dispositivos.
+export function confirmarGrave(a: { confirmaciones: string[]; usuario: string; independientes: number;
+  prm: { hallazgo_grave_confirmaciones: number; hallazgo_grave_reportes_independientes: number } }): { listo: boolean; firmas: string[]; texto: string } {
+  const firmas = [...new Set([...a.confirmaciones, a.usuario])];
+  const listo = firmas.length >= a.prm.hallazgo_grave_confirmaciones || a.independientes >= a.prm.hallazgo_grave_reportes_independientes;
+  return { listo, firmas, texto: listo
+    ? `confirmado por ${firmas.length} validador(es)${a.independientes ? ` y ${a.independientes} reporte(s) independiente(s)` : ""}`
+    : `hallazgo grave: ${firmas.length} de ${a.prm.hallazgo_grave_confirmaciones} confirmaciones de validadores distintos ` +
+      `(o ${a.independientes} de ${a.prm.hallazgo_grave_reportes_independientes} reportes independientes)` };
+}
+
+export const debeSuspender = (falsos: number, max: number) => falsos >= max;
+
+// ── PQRS ─────────────────────────────────────────────────────────────────────────────────────────────────
+export const TIPOS_PQRS = { PETICION: "Petición", QUEJA: "Queja", RECLAMO: "Reclamo", SUGERENCIA: "Sugerencia", DENUNCIA: "Denuncia" } as const;
+export type TipoPqrs = keyof typeof TIPOS_PQRS;
+export const radicadoPqrs = (id: string, ts: string) => `PQRS-${ts.slice(0, 10).replace(/-/g, "")}-${huella(id, "pqrs").slice(0, 6).toUpperCase()}`;
+
+// Código de consulta que solo recibe quien radicó: sin él, el radicado no muestra la respuesta.
+export const codigoPqrs = (id: string, secreto: string) => huella(`pqrs-consulta|${id}`, secreto).slice(0, 8).toUpperCase();
+export function codigoPqrsValido(id: string, codigo: string, secreto: string): boolean {
+  const a = Buffer.from(codigoPqrs(id, secreto)), b = Buffer.from(codigo.trim().toUpperCase());
+  return a.length === b.length && timingSafeEqual(a, b);
+}
+
+// Vencimiento en días hábiles (lunes a viernes) desde el día siguiente a la radicación. No descuenta festivos.
+export function venceHabil(fecha: string, dias: number): string {
+  const d = new Date(`${fecha.slice(0, 10)}T12:00:00Z`);
+  let n = 0;
+  while (n < dias) {
+    d.setUTCDate(d.getUTCDate() + 1);
+    if (d.getUTCDay() !== 0 && d.getUTCDay() !== 6) n++;
+  }
+  return d.toISOString().slice(0, 10);
+}
+
+export function validarPqrs(p: { tipo: string; entidad: string; asunto: string; descripcion: string; anonima: boolean; correo: string; celular: string;
+  entidades: string[] }): string[] {
+  const e: string[] = [];
+  if (!(p.tipo in TIPOS_PQRS)) e.push("elegí el tipo de solicitud");
+  if (!p.entidades.includes(p.entidad)) e.push("elegí a qué entidad va dirigida");
+  if (p.asunto.length < 5) e.push("el asunto es muy corto");
+  if (p.descripcion.length < 20) e.push("contá tu solicitud en al menos 20 caracteres");
+  if (!p.anonima && !p.correo && !p.celular) e.push("dejá un correo o un celular para responderte, o marcá que es anónima");
+  if (p.correo && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(p.correo)) e.push("el correo no es válido");
+  if (p.celular && !normCelular(p.celular)) e.push("el celular debe ser colombiano: 10 dígitos que empiezan por 3");
+  return e;
+}
+
 // ── Campañas coordinadas ────────────────────────────────────────────────────────────────────────────────
 export type PrmCampana = { reporte_campana_ventana_horas: number; reporte_campana_min_reportes: number;
   reporte_campana_cuentas_nuevas_dias: number; reporte_campana_similitud_texto: number };
-export type ReporteCampana = { id: string; objetivo: string; ts: string; cuenta_creada: string; texto: string };
+// `dispositivo` y `red` son HMAC: varios reportes desde el mismo equipo o la misma red cuentan como un solo evento.
+export type ReporteCampana = { id: string; objetivo: string; ts: string; cuenta_creada: string; texto: string; dispositivo?: string; red?: string };
 
 export function detectarCampanas(reportes: ReporteCampana[], prm: PrmCampana, ahora: number) {
   const desde = ahora - prm.reporte_campana_ventana_horas * 3_600_000;
   const porObjetivo = new Map<string, ReporteCampana[]>();
   for (const r of reportes) if (Date.parse(r.ts) >= desde) porObjetivo.set(r.objetivo, [...(porObjetivo.get(r.objetivo) ?? []), r]);
-  const out: { objetivo: string; reportes: string[]; nuevas: number; parecidos: number; detalle: string }[] = [];
+  const out: { objetivo: string; reportes: string[]; nuevas: number; parecidos: number; mismo_origen: number; eventos: number; detalle: string }[] = [];
   for (const [objetivo, rs] of porObjetivo) {
     if (rs.length < prm.reporte_campana_min_reportes) continue;
     const nueva = (r: ReporteCampana) => (Date.parse(r.ts) - Date.parse(r.cuenta_creada)) / 86_400_000 < prm.reporte_campana_cuentas_nuevas_dias;
     const parecido = (r: ReporteCampana) => rs.some((o) => o.id !== r.id && cosenoTexto(o.texto, r.texto) >= prm.reporte_campana_similitud_texto);
-    const sospechosos = rs.filter((r) => nueva(r) || parecido(r));
+    const origen = (r: ReporteCampana) => rs.some((o) => o.id !== r.id && ((!!r.dispositivo && o.dispositivo === r.dispositivo) || (!!r.red && o.red === r.red)));
+    const sospechosos = rs.filter((r) => nueva(r) || parecido(r) || origen(r));
     if (sospechosos.length < prm.reporte_campana_min_reportes) continue;
-    const nuevas = rs.filter(nueva).length, parecidos = rs.filter(parecido).length;
-    out.push({ objetivo, reportes: sospechosos.map((r) => r.id), nuevas, parecidos,
+    const nuevas = rs.filter(nueva).length, parecidos = rs.filter(parecido).length, mismo_origen = rs.filter(origen).length;
+    const eventos = eventosDistintos(rs);
+    out.push({ objetivo, reportes: sospechosos.map((r) => r.id), nuevas, parecidos, mismo_origen, eventos,
       detalle: `${rs.length} reportes sobre ${objetivo} en ${prm.reporte_campana_ventana_horas} h: ${nuevas} de cuentas con menos de ` +
-        `${prm.reporte_campana_cuentas_nuevas_dias} días, ${parecidos} con texto casi igual a otro (≥ ${Math.round(100 * prm.reporte_campana_similitud_texto)} %)` });
+        `${prm.reporte_campana_cuentas_nuevas_dias} días, ${parecidos} con texto casi igual a otro (≥ ${Math.round(100 * prm.reporte_campana_similitud_texto)} %), ` +
+        `${mismo_origen} desde el mismo dispositivo o la misma red; cuentan como ${eventos} evento(s)` });
   }
   return out;
+}
+
+// Reportes unidos por dispositivo o red (componentes conexos): cada grupo es un solo evento.
+export function eventosDistintos(rs: { id: string; dispositivo?: string; red?: string }[]): number {
+  const padre = new Map(rs.map((r) => [r.id, r.id]));
+  const raiz = (x: string): string => { const p = padre.get(x)!; return p === x ? x : raiz(p); };
+  for (const a of rs) for (const b of rs)
+    if (a.id < b.id && ((a.dispositivo && a.dispositivo === b.dispositivo) || (a.red && a.red === b.red))) padre.set(raiz(a.id), raiz(b.id));
+  return new Set(rs.map((r) => raiz(r.id))).size;
 }

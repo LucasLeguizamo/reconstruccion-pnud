@@ -7,14 +7,17 @@ import { io } from "next/cache";
 import { q } from "@/lib/ch.ts";
 import { usuarioActual } from "@/lib/sesion.ts";
 import { rolesEn } from "@/lib/permisos.ts";
-import { cadenaLibro, cop, cuadre, emergencia, mill, prm, uno, type SP } from "@/lib/paneles.ts";
-import { comprasSimilares, fraccionamiento, type Compra } from "@/lib/similitud.ts";
+import { cadenaLibro, comprasSecop, cop, emergencia, prm, uno, type SP } from "@/lib/paneles.ts";
+import { MARCAS_SIMILAR, comprasSimilares, fraccionamiento, type Compra } from "@/lib/similitud.ts";
 import { compararCotizaciones } from "@/lib/solicitudes.ts";
-import { detectarCampanas } from "@/lib/ciudadano.ts";
+import { detectarCampanas, reputacion } from "@/lib/ciudadano.ts";
 import { verificarHuellas } from "@/lib/huella.ts";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Card } from "@/components/ui/card";
-import { Encabezado, Kpi, Pestanas, Seccion, Sello, Tarjeta, Veredicto, boton, botonPeligro, botonSecundario, campo, etiqueta } from "@/components/panel";
+import { Marco, Pestanas, Seccion, Sello, Tarjeta, Veredicto, boton, botonPeligro, botonSecundario, campo, etiqueta } from "@/components/panel";
+import { Tablero } from "./tablero";
+import { Detenido, Libro, Operar, RubrosCuadre, Sobregiros, cargarCuadre } from "../../cuadre/piezas";
+import { CalendarDays } from "lucide-react";
 import { abrirConvocatoria, cerrarAlerta, decidirSolicitud, revisarAntecedentes, revisarReporte, sincronizarAhora } from "./acciones";
 
 const VISTAS: [string, string][] = [["resumen", "Rubros y topes"], ["solicitudes", "Solicitudes de gasto"], ["proveedores", "Proveedores"],
@@ -37,16 +40,22 @@ async function Panel({ searchParams }: { searchParams: Promise<SP> }) {
   const mis = u ? rolesEn(u.roles, e) : [];
   const puede = (r: string) => mis.includes(r as never);
   const soloLectura = !!u && mis.length > 0 && mis.every((r) => r === "CONTROL");
+  const lateral = [
+    ...VISTAS.map(([id, etiqueta]) => ({ href: `/tenant/panel?e=${encodeURIComponent(e)}&v=${id}`, etiqueta, activo: v === id })),
+    { href: `/tenant/presupuesto?e=${encodeURIComponent(e)}`, etiqueta: "Cambiar presupuesto" },
+    { href: `/tenant/donaciones?e=${encodeURIComponent(e)}`, etiqueta: "Donaciones" },
+    { href: "/tenant/pqrs", etiqueta: "PQRS ciudadanas" },
+    { href: `/transparencia?e=${encodeURIComponent(e)}`, etiqueta: "Tablero público" },
+  ];
   return (
-    <>
-      <Encabezado antetitulo={`Panel validador · ${e}`} titulo="Validar antes de girar"
-        bajada={u ? `${u.nombre} · ${mis.join(", ") || "sin rol en esta emergencia"}${soloLectura ? " · solo lectura" : ""}` : "Leer es público; para decidir hay que ingresar."}>
+    <Marco titulo="Validador" movil={false} items={lateral}>
+      <Saludo e={e} nombre={u?.nombre ?? ""} roles={u ? `${mis.join(", ") || "sin rol en esta emergencia"}${soloLectura ? " · solo lectura" : ""}` : ""}>
         <div className="space-y-3">
           <Pestanas base="/tenant/panel" e={e} actual={v} items={VISTAS} />
-          {!u && <Link href="/tenant" className="inline-block rounded-lg bg-white px-4 py-2 text-sm font-medium text-[#0468B1]">Ingresar como validador</Link>}
+          {!u && <Link href="/tenant" className={boton}>Ingresar como validador</Link>}
         </div>
-      </Encabezado>
-      <div className="mx-auto max-w-7xl space-y-6 px-4 py-6 sm:px-6">
+      </Saludo>
+      <div className="space-y-6 px-4 py-6 sm:px-6">
         <Veredicto ok={uno(sp.ok)} err={uno(sp.err)} />
         {v === "resumen" && <Resumen e={e} />}
         {v === "solicitudes" && <Solicitudes e={e} puede={puede("COORDINADOR")} />}
@@ -55,40 +64,60 @@ async function Panel({ searchParams }: { searchParams: Promise<SP> }) {
         {v === "reportes" && <Reportes e={e} puede={puede("REVISOR_COMPRAS")} />}
         {v === "bitacora" && <Bitacora e={e} puede={puede("SUPERVISOR")} />}
       </div>
-    </>
+    </Marco>
+  );
+}
+
+async function Saludo({ e, nombre, roles, children }: { e: string; nombre: string; roles: string; children: React.ReactNode }) {
+  const [em] = await q<{ nombre: string }>(`SELECT nombre FROM emergencias FINAL WHERE id = {e:String}`, { e });
+  const hora = Number(new Intl.DateTimeFormat("es-CO", { timeZone: "America/Bogota", hour: "numeric", hour12: false }).format(new Date()));
+  const hola = hora < 12 ? "Buenos días" : hora < 19 ? "Buenas tardes" : "Buenas noches";
+  const hoy = new Intl.DateTimeFormat("es-CO", { timeZone: "America/Bogota", weekday: "long", day: "numeric", month: "long", year: "numeric" }).format(new Date()).replace(/^./, (c) => c.toUpperCase());
+  return (
+    <section className="px-4 pt-6 sm:px-6">
+      <div className="flex flex-wrap items-end justify-between gap-3">
+        <div className="min-w-0">
+          <h1 className="font-display text-2xl font-extrabold tracking-tight sm:text-[1.7rem]">{nombre ? `${hola}, ${nombre.split(" ")[0]}.` : "Validar antes de girar"}</h1>
+          <p className="mt-1 text-sm text-muted-foreground">Esto es lo que pasa en «{em?.nombre ?? e}»{roles ? ` · ${roles}` : ""}. Leer es público; decidir exige rol.</p>
+        </div>
+        <span className="inline-flex h-10 items-center gap-2 rounded-xl border bg-card px-3.5 text-[13px] font-semibold shadow-xs">
+          <CalendarDays className="size-4 text-primary" />{hoy}
+        </span>
+      </div>
+      <div className="mt-3">{children}</div>
+    </section>
   );
 }
 
 async function Resumen({ e }: { e: string }) {
-  const [rubros, pend, alertas] = await Promise.all([cuadre(e),
-    q<{ n: string }>(`SELECT count() AS n FROM solicitudes_vigentes WHERE emergencia_id = {e:String} AND estado = 'PENDIENTE'`, { e }),
-    q<{ n: string }>(`SELECT count() AS n FROM alertas FINAL WHERE emergencia_id = {e:String} AND estado = 'ABIERTA'`, { e })]);
-  if (!rubros.length) return <p>No hay emergencia «{e}». Crear la de la demo: <code>db/escena_r08.sh</code></p>;
+  const d = await cargarCuadre(e);
+  if (!d.rubros.length) return <p>No hay emergencia «{e}».</p>;
   return (
     <>
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <Kpi etiqueta="Total vigente" valor={mill(rubros[0].total_vigente)} />
-        <Kpi etiqueta="Solicitudes pendientes" valor={pend[0]?.n ?? "0"} />
-        <Kpi etiqueta="Alertas abiertas" valor={alertas[0]?.n ?? "0"} tono={Number(alertas[0]?.n) ? "mal" : "neutro"} />
-        <Kpi etiqueta="Rubros bloqueados" valor={`${rubros.filter((r) => r.estado === "BLOQUEADO" || r.estado === "SOBREGIRADO").length} / ${rubros.length}`} />
-      </div>
+      <Tablero e={e} />
+      <section aria-labelledby="operar" className="rounded-[1.5rem] border-t-4 border-accent bg-ink p-5 text-ink-foreground shadow-md sm:p-6">
+        <div className="flex flex-wrap items-end justify-between gap-5">
+          <div>
+            <p className="text-xs font-medium tracking-wide text-white/75 uppercase">Control integrado · la regla impide gastar</p>
+            <h2 id="operar" className="mt-1 text-xl font-extrabold">Operar el cupo</h2>
+            <p className="mt-1 max-w-xl text-sm text-white/80">Cada tope es el total vigente por el peso del rubro, calculado desde el libro en cada lectura.</p>
+          </div>
+          <dl className="flex gap-8 tabular-nums">
+            <div><dt className="text-xs text-white/75">Total vigente</dt><dd className="text-2xl font-semibold sm:text-3xl">{cop(d.rubros[0].total_vigente)}</dd></div>
+            <div><dt className="text-xs text-white/75">Rubros bloqueados</dt><dd className="text-2xl font-semibold sm:text-3xl">{d.bloqueados} / {d.rubros.length}</dd></div>
+          </dl>
+        </div>
+        <div className="mt-5"><Operar d={d} /></div>
+      </section>
+      <Sobregiros d={d} />
       <Seccion id="topes" titulo="Rubros y topes" accion={<span className="flex flex-wrap gap-2">
         <Link className={botonSecundario} href={`/tenant/presupuesto?e=${encodeURIComponent(e)}`}>Cambiar presupuesto</Link>
         <Link className={botonSecundario} href={`/tenant/donaciones?e=${encodeURIComponent(e)}`}>Donaciones</Link>
         <Link className={botonSecundario} href={`/cuadre?e=${encodeURIComponent(e)}`}>Cuadre y sobregiros</Link></span>}>
-        <Card className="overflow-x-auto py-0">
-          <Table>
-            <TableHeader><TableRow><TableHead>Rubro</TableHead><TableHead className="text-right">Tope</TableHead><TableHead className="text-right">Asignado</TableHead>
-              <TableHead className="text-right">Ejecutado</TableHead><TableHead className="text-right">Disponible</TableHead><TableHead>Estado</TableHead></TableRow></TableHeader>
-            <TableBody>{rubros.map((r) => (
-              <TableRow key={r.rubro}><TableCell>{r.rubro} · {r.nombre}</TableCell><TableCell className="text-right tabular-nums">{cop(r.tope)}</TableCell>
-                <TableCell className="text-right tabular-nums">{cop(r.comprometido)}</TableCell><TableCell className="text-right tabular-nums">{cop(r.causado)}</TableCell>
-                <TableCell className={`text-right tabular-nums font-medium ${Number(r.disponible) > 0 ? "text-emerald-700" : "text-red-700"}`}>{cop(r.disponible)}</TableCell>
-                <TableCell><Sello estado={r.estado} /></TableCell></TableRow>
-            ))}</TableBody>
-          </Table>
-        </Card>
+        <RubrosCuadre d={d} />
       </Seccion>
+      <Detenido d={d} />
+      <Libro d={d} />
     </>
   );
 }
@@ -111,8 +140,11 @@ async function Solicitudes({ e, puede }: { e: string; puede: boolean }) {
   const prov = new Map(provs.map((x) => [x.nit, x]));
   const compra = (s: FilaSol): Compra => ({ id: s.id, entidad: s.entidad, municipio_dane: s.municipio_dane, unspsc: s.unspsc, objeto: s.objeto, items: s.items,
     monto: Number(s.monto), fecha: s.fecha, proveedor_nit: s.proveedor_nit });
-  const historial = sols.map(compra);
   const pendientes = sols.filter((s) => s.estado === "PENDIENTE");
+  const secop = (await Promise.all([...new Set(pendientes.map((s) => s.entidad))].map((x) => comprasSecop(x, p.sim_ventana_dias)))).flat();
+  const historial = [...sols.map(compra), ...secop];
+  const porId = new Map(historial.map((c) => [c.id, c]));
+  const estadoDe = new Map(sols.map((s) => [s.id, s.estado]));
   return (
     <>
       <Seccion id="pend" titulo={`Pendientes de decisión (${pendientes.length})`}>
@@ -137,9 +169,11 @@ async function Solicitudes({ e, puede }: { e: string; puede: boolean }) {
                   <p className="font-medium">Compra similar · alerta {sim[0].nivel} · {sim[0].puntaje}/100 (no bloquea)</p>
                   <p className="text-xs">{sim[0].explicacion}</p>
                   <div className="mt-2 grid grid-cols-1 gap-2 sm:grid-cols-2">
-                    {[s, sols.find((x) => x.id === sim[0].compra.id)!].map((x, i) => (
-                      <div key={i} className="rounded-md bg-white p-2"><p className="text-xs font-medium uppercase">{i ? "Compra anterior" : "Esta solicitud"}</p>
-                        <p>{x.objeto}</p><p className="tabular-nums">{cop(x.monto)} · {x.fecha} · UNSPSC {x.unspsc} · {x.items.join(", ")} · {x.estado}</p></div>
+                    {[compra(s), porId.get(sim[0].compra.id) ?? sim[0].compra].map((x, i) => (
+                      <div key={i} className="rounded-md bg-white p-2"><p className="text-xs font-medium uppercase">{!i ? "Esta solicitud" : x.fuente === "SECOP" ? `Contrato SECOP de ${x.entidad}` : "Compra anterior"}</p>
+                        <p>{x.objeto}</p><p className="tabular-nums">{cop(x.monto)} · {x.fecha} · UNSPSC {x.unspsc || "—"}{x.items.length ? ` · ${x.items.join(", ")}` : ""}
+                          {x.fuente === "SECOP" ? ` · proveedor ${x.proveedor_nit}` : ` · ${estadoDe.get(x.id) ?? ""}`}</p>
+                        {x.url && <a href={x.url} target="_blank" className="text-xs font-semibold underline">Ver en SECOP</a>}</div>
                     ))}
                   </div>
                 </div>
@@ -157,6 +191,11 @@ async function Solicitudes({ e, puede }: { e: string; puede: boolean }) {
               {puede ? (
                 <form action={decidirSolicitud} className="grid grid-cols-1 gap-3 border-t pt-3 sm:grid-cols-2">
                   <input type="hidden" name="e" value={e} /><input type="hidden" name="solicitud" value={s.id} />
+                  {(sim.length > 0 || fr) && (
+                    <label className={`${etiqueta} sm:col-span-2`}>Compra similar: ¿cómo la ves? (obligatorio para aprobar)
+                      <select name="marca_similar" className={campo} defaultValue=""><option value="">—</option>
+                        {Object.entries(MARCAS_SIMILAR).map(([k, v]) => <option key={k} value={k}>{v[0].toUpperCase() + v.slice(1)}</option>)}</select></label>
+                  )}
                   <label className={`${etiqueta} sm:col-span-2`}>Justificación (obligatoria)<textarea name="justificacion" required rows={2} className={campo} /></label>
                   <label className={etiqueta}>Evidencia: enlace o referencia<input name="evidencia" className={campo} placeholder="acta-comite-012.pdf" /></label>
                   <label className={etiqueta}>o archivo (se guarda su SHA-256)<input type="file" name="evidencia_archivo" className={campo} /></label>
@@ -232,7 +271,7 @@ async function Alertas({ e, puede }: { e: string; puede: boolean }) {
       {!a.length && <p className="text-muted-foreground">Sin alertas abiertas.</p>}
       {a.map((x) => (
         <Card key={x.id} size="sm" className="space-y-2 px-4">
-          <p><Sello estado={x.nivel} /> <span className="font-medium">{x.regla}</span> <span className="text-sm text-muted-foreground">· {x.entidad_tipo} {x.entidad_id} · {x.ts.slice(0, 16)}{x.fuente_simulada ? " · SIMULADA" : ""}</span></p>
+          <p><Sello estado={x.nivel} /> <span className="font-medium">{x.regla}</span> <span className="text-sm text-muted-foreground">· {x.entidad_tipo} {x.entidad_id} · {x.ts.slice(0, 16)}</span></p>
           <p className="text-sm">{x.detalle}</p>
           {x.nivel === "BLOQUEA" && x.entidad_tipo === "FACTURA" ? (
             <Link className="text-sm underline" href={`/factura?e=${encodeURIComponent(e)}`}>Retiene un pago: resolver con dos firmas en Factura y pago</Link>
@@ -251,39 +290,62 @@ async function Alertas({ e, puede }: { e: string; puede: boolean }) {
 }
 
 async function Reportes({ e, puede }: { e: string; puede: boolean }) {
-  const [rs, p] = await Promise.all([
-    q<{ id: string; radicado: string; objetivo: string; rubro: string; descripcion: string; estado: string; marcas: string[]; ts: string; texto: string; cuenta: string; evidencia_nombre: string }>(
+  const [rs, hist, p] = await Promise.all([
+    q<{ id: string; radicado: string; objetivo: string; rubro: string; descripcion: string; estado: string; marcas: string[]; ts: string; texto: string; cuenta: string;
+        evidencia_nombre: string; evidencia_sha256: string; gravedad: string; dispositivo: string; red: string; distancia_km: number | null; confirmaciones: string[];
+        ciudadano_id: string; falso: number; identidad: string }>(
       `SELECT r.id AS id, radicado, objetivo, rubro, descripcion, toString(r.estado) AS estado, marcas, toString(ts_servidor) AS ts, descripcion AS texto,
-              toString(c.creado_ts) AS cuenta, evidencia_nombre
+              toString(c.creado_ts) AS cuenta, evidencia_nombre, evidencia_sha256, toString(gravedad) AS gravedad, r.dispositivo AS dispositivo, r.red AS red,
+              distancia_km, confirmaciones, ciudadano_id, falso, toString(c.identidad) AS identidad
        FROM (SELECT * FROM reportes_vigentes WHERE emergencia_id = {e:String}) AS r
-       LEFT JOIN (SELECT id, creado_ts FROM ciudadanos_vigentes) AS c ON c.id = r.ciudadano_id ORDER BY ts_servidor DESC LIMIT 100`, { e }),
-    prm(e, ["reporte_campana_ventana_horas", "reporte_campana_min_reportes", "reporte_campana_cuentas_nuevas_dias", "reporte_campana_similitud_texto"] as const),
+       LEFT JOIN (SELECT id, creado_ts, identidad FROM ciudadanos_vigentes) AS c ON c.id = r.ciudadano_id ORDER BY ts_servidor DESC LIMIT 100`, { e }),
+    q<{ c: string; confirmados: string; descartados: string; falsos: string }>(
+      `SELECT ciudadano_id AS c, countIf(estado = 'CONFIRMADO') AS confirmados, countIf(estado = 'DESCARTADO' AND falso = 0) AS descartados, countIf(falso = 1) AS falsos
+       FROM reportes_vigentes GROUP BY ciudadano_id`),
+    prm(e, ["reporte_campana_ventana_horas", "reporte_campana_min_reportes", "reporte_campana_cuentas_nuevas_dias", "reporte_campana_similitud_texto",
+      "hallazgo_grave_confirmaciones"] as const),
   ]);
-  const campanas = detectarCampanas(rs.map((r) => ({ id: r.id, objetivo: r.objetivo, ts: r.ts.replace(" ", "T") + "Z", cuenta_creada: r.cuenta.replace(" ", "T") + "Z", texto: r.texto })), p, Date.now());
+  const rep = new Map(hist.map((h) => [h.c, reputacion({ confirmados: Number(h.confirmados), descartados: Number(h.descartados), falsos: Number(h.falsos) })]));
+  const campanas = detectarCampanas(rs.map((r) => ({ id: r.id, objetivo: r.objetivo, ts: r.ts.replace(" ", "T") + "Z", cuenta_creada: r.cuenta.replace(" ", "T") + "Z",
+    texto: r.texto, dispositivo: r.dispositivo, red: r.red })), p, Date.now());
   const enCampana = new Set(campanas.flatMap((c) => c.reportes));
+  const COLOR = { NUEVO: "text-muted-foreground", CONFIABLE: "text-emerald-800", DUDOSO: "text-red-700" } as const;
   return (
     <Seccion id="rep" titulo="Reportes ciudadanos">
-      <p className="text-sm text-muted-foreground">Entran sin verificar; el público solo ve los confirmados. Quien reportó no se muestra a nadie fuera de este panel.</p>
+      <p className="text-sm text-muted-foreground">Entran sin verificar; el público solo ve los confirmados. Quien reportó no se muestra a nadie: aquí solo su reputación.
+        Un hallazgo grave necesita {p.hallazgo_grave_confirmaciones} validadores distintos o reportes independientes de otros ciudadanos.</p>
       {campanas.map((c) => <p key={c.objetivo} className="rounded-lg border-l-4 border-red-700 bg-red-50 p-3 text-sm text-red-950"><strong>Posible campaña coordinada:</strong> {c.detalle}</p>)}
       {!rs.length && <p className="text-muted-foreground">Sin reportes.</p>}
-      {rs.map((r) => (
-        <Card key={r.id} size="sm" className="space-y-2 px-4">
-          <p><Sello estado={r.estado} /> <span className="font-medium">{r.radicado}</span> <span className="text-sm text-muted-foreground">· {r.objetivo} · {r.rubro} · {r.ts.slice(0, 16)}</span>
-            {enCampana.has(r.id) && <span className="ml-2 text-xs font-medium text-red-700">en campaña</span>}</p>
-          <p className="text-sm">{r.descripcion}</p>
-          {r.evidencia_nombre && <p className="text-xs text-muted-foreground">Evidencia: {r.evidencia_nombre}</p>}
-          {r.marcas.length > 0 && <ul className="list-inside list-disc text-xs text-orange-800">{r.marcas.map((m, i) => <li key={i}>{m}</li>)}</ul>}
-          {puede && (r.estado === "SIN_VERIFICAR" || r.estado === "EN_REVISION") && (
-            <form action={revisarReporte} className="flex flex-col gap-2 sm:flex-row sm:items-end">
-              <input type="hidden" name="e" value={e} /><input type="hidden" name="reporte" value={r.id} />
-              <label className={`${etiqueta} flex-1`}>Motivo<input name="motivo" required className={campo} /></label>
-              <select name="estado" className={`${campo} sm:w-44`}>{r.estado === "SIN_VERIFICAR" && <option value="EN_REVISION">En revisión</option>}
-                <option value="CONFIRMADO">Confirmar hallazgo</option><option value="DESCARTADO">Descartar</option></select>
-              <button className={boton}>Guardar</button>
-            </form>
-          )}
-        </Card>
-      ))}
+      {rs.map((r) => {
+        const rp = rep.get(r.ciudadano_id);
+        return (
+          <Card key={r.id} size="sm" className="space-y-2 px-4">
+            <p className="flex flex-wrap items-center gap-x-2 gap-y-1"><Sello estado={r.estado} /> <span className="font-medium">{r.radicado}</span>
+              {r.gravedad === "GRAVE" && <span className="rounded bg-red-100 px-1.5 text-xs font-medium text-red-800">grave</span>}
+              {r.falso === 1 && <span className="rounded bg-zinc-200 px-1.5 text-xs font-medium">falso</span>}
+              {enCampana.has(r.id) && <span className="text-xs font-medium text-red-700">en campaña</span>}
+              <span className="text-sm text-muted-foreground">{r.objetivo} · {r.rubro} · {r.ts.slice(0, 16)}</span></p>
+            <p className="text-sm">{r.descripcion}</p>
+            <p className="text-xs">Quien reporta: {r.identidad === "VERIFICADA" ? "identidad verificada" : "identidad sin verificar"}
+              {rp && <> · <span className={COLOR[rp.nivel]}>{rp.nivel.toLowerCase()}</span> ({rp.texto})</>}
+              {r.distancia_km !== null && <> · foto a {Number(r.distancia_km).toFixed(1)} km del municipio</>}
+              {r.confirmaciones.length > 0 && <> · {r.confirmaciones.length} confirmación(es) de validador</>}</p>
+            {r.evidencia_nombre && <p className="text-xs">Evidencia: <a className="underline" href={`/anexos/${r.evidencia_sha256}`} target="_blank" rel="noreferrer">{r.evidencia_nombre}</a>
+              <span className="font-mono text-muted-foreground"> · sha256 {r.evidencia_sha256.slice(0, 12)}…</span></p>}
+            {r.marcas.length > 0 && <ul className="list-inside list-disc text-xs text-orange-800">{r.marcas.map((m, i) => <li key={i}>{m}</li>)}</ul>}
+            {puede && (r.estado === "SIN_VERIFICAR" || r.estado === "EN_REVISION") && (
+              <form action={revisarReporte} className="flex flex-col gap-2 sm:flex-row sm:items-end">
+                <input type="hidden" name="e" value={e} /><input type="hidden" name="reporte" value={r.id} />
+                <label className={`${etiqueta} flex-1`}>Motivo<input name="motivo" required className={campo} /></label>
+                <select name="estado" className={`${campo} sm:w-52`}>{r.estado === "SIN_VERIFICAR" && <option value="EN_REVISION">En revisión</option>}
+                  <option value="CONFIRMADO">{r.gravedad === "GRAVE" ? "Confirmar (requiere segunda firma)" : "Confirmar hallazgo"}</option>
+                  <option value="DESCARTADO">Descartar</option><option value="FALSO">Descartar como falso</option></select>
+                <button className={boton}>Guardar</button>
+              </form>
+            )}
+          </Card>
+        );
+      })}
     </Seccion>
   );
 }
@@ -312,7 +374,8 @@ async function Bitacora({ e, puede }: { e: string; puede: boolean }) {
         </Tarjeta>
         <Tarjeta titulo="Sincronización con SECOP">
           {corridas.map((c, i) => <p key={i} className="text-sm"><span className="tabular-nums text-muted-foreground">{c.ts.slice(0, 16)}</span> · {c.origen} · {c.usuario} · <span className="font-mono text-xs">{c.detalle}</span></p>)}
-          {!corridas.length && <p className="text-sm text-muted-foreground">Sin corridas. El cron llama POST /api/sync cada 6 h.</p>}
+          {!corridas.length && <p className="text-sm text-muted-foreground">Sin corridas todavía: el servidor sincroniza cada 6 h.</p>}
+          <Link className="text-sm font-bold text-primary" href={`/tenant/sincronizacion?e=${encodeURIComponent(e)}`}>Ver hallazgos y decidir →</Link>
           {puede && <form action={sincronizarAhora}><input type="hidden" name="e" value={e} /><button className={boton}>Sincronizar ahora</button></form>}
         </Tarjeta>
       </div>

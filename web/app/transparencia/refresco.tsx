@@ -11,5 +11,5 @@ export function Refresco({ segundos }: { segundos: number }) {
     const t = setInterval(() => { router.refresh(); setHora(new Date().toLocaleTimeString("es-CO")); }, segundos * 1000);
     return () => clearInterval(t);
   }, [router, segundos]);
-  return <span className="text-sm text-white/80" aria-live="polite">Se actualiza solo cada {segundos} s · última lectura {hora}</span>;
+  return <span className="text-sm text-muted-foreground" aria-live="polite">Se actualiza solo cada {segundos} s · última lectura {hora || "…"}</span>;
 }

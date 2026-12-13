@@ -94,6 +94,7 @@ export type Hechos = {
   destinatario: string;
   canal: string;
   preparada: string; // fecha de preparación AAAA-MM-DD
+  prensa?: { fecha: string; noticias: { titulo: string; url: string; medio: string; fecha: string; relacion: string }[] }; // vigía (§27)
 };
 
 const cop = (n: number) => "$" + Math.round(n).toLocaleString("es-CO");
@@ -142,6 +143,9 @@ export function redactar(h: Hechos): string {
     L(`3.5. Parámetros vigentes de la regla a la fecha del hecho (parametros_vigentes):`);
     for (const p of h.parametros) L(`     - ${p.clave} = ${p.valor}${p.unidad ? ` ${p.unidad}` : ""} (versión ${p.version}, ${p.origen})`);
   }
+  if (h.prensa?.noticias.length)
+    L(`3.6. Medios de comunicación publicaron ${h.prensa.noticias.length} noticia(s) relacionadas con el hecho o con el proveedor (ver anexos). ` +
+      "Son publicaciones de terceros: se citan como contexto, no como prueba del hecho.");
   L();
   L("4. Fundamentos");
   for (const b of [...BASE_COMUN, ...(BASE_REGLA[h.regla] ? [BASE_REGLA[h.regla]] : [])]) L(`- ${b}`);
@@ -155,6 +159,10 @@ export function redactar(h: Hechos): string {
   if (h.eventos.length) {
     L("- Eventos del libro citados como evidencia (append-only; id · instante · tipo · regla · monto):");
     for (const e of h.eventos) L(`     ${e.id} · ${fechaHora(e.ts)} · ${e.tipo}${e.regla ? ` · ${e.regla}` : ""}${e.monto ? ` · ${cop(e.monto)}` : ""}`);
+  }
+  if (h.prensa?.noticias.length) {
+    L(`- Noticias encontradas por la búsqueda de prensa del ${h.prensa.fecha} (medio · fecha · título · enlace):`);
+    for (const n of h.prensa.noticias) L(`     ${n.medio || "medio sin nombre"} · ${n.fecha || "sin fecha"} · ${n.titulo} · ${n.url}`);
   }
   L();
   L("6. Radicación");

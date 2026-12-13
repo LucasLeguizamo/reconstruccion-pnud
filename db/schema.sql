@@ -29,6 +29,9 @@ CREATE TABLE IF NOT EXISTS emergencias
 )
 ENGINE = ReplacingMergeTree(version)
 ORDER BY id;
+-- OPERACION: la crea una entidad desde la plataforma. SECOP: emergencia real armada con contratos publicados en SECOP II
+-- (db/emergencia_secop.sh). SIMULACION: escena de ensayo (db/escena.sh, db/escena_r08.sh); no se muestra en las vistas.
+ALTER TABLE emergencias ADD COLUMN IF NOT EXISTS origen LowCardinality(String) DEFAULT 'OPERACION' AFTER moneda;
 
 -- -----------------------------------------------------------------------------
 -- rubros
@@ -619,10 +622,12 @@ CREATE TABLE IF NOT EXISTS croma_llamadas
     status_code     UInt16,
     latencia_ms     UInt32 DEFAULT 0,
     error           String DEFAULT '',
-    fuente_simulada UInt8 DEFAULT 0
+    fuente_simulada UInt8 DEFAULT 0,
+    cuenta          LowCardinality(String) DEFAULT ''   -- huella de CROMA_API_KEY (SHA-256, 12 hex): el tope es por cuenta
 )
 ENGINE = MergeTree
 ORDER BY (ts, id);
+ALTER TABLE croma_llamadas ADD COLUMN IF NOT EXISTS cuenta LowCardinality(String) DEFAULT '' AFTER fuente_simulada;
 
 -- =============================================================================
 -- Semilla: valores por defecto de docs/PARAMETROS.md (version 1, global '*').
@@ -720,7 +725,19 @@ FROM values('clave String, valor_num Decimal(18, 6), valor_txt String, unidad St
     ('reporte_campana_similitud_texto', 0.80, '', 'ratio', '§25'),
     ('aprobaciones_cambio_presupuesto', 2, '', 'firmas', '§25'),
     ('sync_tolerancia_valor', 0.01, '', 'ratio', '§25'),
-    ('proyeccion_ventana_dias', 7, '', 'dias', '§25'))
+    ('proyeccion_ventana_dias', 7, '', 'dias', '§25'),
+    ('proyeccion_alerta_dias', 15, '', 'dias', '§25'),
+    ('sync_valor_atipico_factor', 3, '', 'ratio', '§25'),
+    ('sync_factura_dias', 5, '', 'dias', '§25'),
+    ('sync_validaciones_max', 2, '', 'consultas', '§25'),
+    ('sync_solape_horas', 24, '', 'horas', '§25'),
+    ('ciudadano_registros_ip_dia', 3, '', 'registros', '§25'),
+    ('ciudadano_cuentas_dispositivo', 1, '', 'cuentas', '§25'),
+    ('evidencia_distancia_max_km', 25, '', 'km', '§25'),
+    ('reportes_falsos_suspension', 1, '', 'reportes', '§25'),
+    ('hallazgo_grave_confirmaciones', 2, '', 'firmas', '§25'),
+    ('hallazgo_grave_reportes_independientes', 3, '', 'reportes', '§25'),
+    ('pqrs_plazo_dias', 15, '', 'dias habiles', '§25'))
 WHERE clave NOT IN (SELECT clave FROM parametros WHERE emergencia_id = '*' AND version = 1);
 
 -- Migracion (ADR 0008): dup_ventana_dias pasa de 3 a 7 dias. Una base sembrada antes tiene la version 1 en 3 y la
@@ -1123,6 +1140,10 @@ CREATE TABLE IF NOT EXISTS sincronizaciones
 )
 ENGINE = MergeTree
 ORDER BY (emergencia_id, ts, corrida_id, id_contrato);
+-- Hallazgos que no son de conciliacion (valor atipico, antecedentes, facturas) y huella del contrato evaluado
+-- (valor|facturado|pagado|estado): una corrida solo vuelve a evaluar un contrato si su huella cambio.
+ALTER TABLE sincronizaciones MODIFY COLUMN resultado Enum8('CORRIDA' = 0, 'OK' = 1, 'NO_REGISTRADO' = 2, 'FUERA_DE_RUBRO' = 3, 'RUBRO_MAL_ASIGNADO' = 4, 'SOBRECUPO' = 5, 'DIFERENCIA_VALOR' = 6, 'VALOR_ATIPICO' = 7, 'ANTECEDENTES' = 8, 'FACTURADO_SIN_SOPORTE' = 9, 'FACTURA_PENDIENTE' = 10);
+ALTER TABLE sincronizaciones ADD COLUMN IF NOT EXISTS huella String DEFAULT '' AFTER detalle;
 
 -- huellas_diarias: ultimo hash encadenado del libro de cada dia, publicado una vez.
 CREATE TABLE IF NOT EXISTS huellas_diarias
@@ -2967,8 +2988,8 @@ WHERE codigo NOT IN (SELECT codigo FROM tipos_irregularidad);
 --   LINEA_DE_COMPRA (A14)     hallazgos_precio de la ultima corrida, sobre las lineas del Acuerdo Marco evaluables
 --   CONTRATO (C1-C5)          alertas de la pseudo-emergencia observacion, sobre los contratos de urgencia
 --   CONTRATISTA (S1-S8)       proveedor_senales de la reputacion (emergencia auditoria), sobre los contratistas evaluados
---   ASIGNACION (S9, S10)      proveedor_senales de la compuerta, sobre las evaluaciones al asignar
---   FACTURA, EVENTO_LIBRO     alertas y rechazos de la compuerta (hoy son emergencias de demostracion)
+--   ASIGNACION (S9, S10)      proveedor_senales de la compuerta, sobre las evaluaciones al asignar (sin SIMULACION)
+--   FACTURA, EVENTO_LIBRO     alertas y rechazos de la compuerta (sin las emergencias SIMULACION)
 --   PROCESO / ENTIDAD (A23, A29, A30): hallazgos NULL. Su grano no es un contrato y no se guardan por corrida: la API los
 --   cuenta con db/queries/36 y 37 (web/lib/publico/datos.ts auditoriaCobertura).
 -- tasa_pct = 100 x hallazgos / universo. aplicacion = aud_aplicacion_<regla>: una regla PENDIENTE (reservada, sin fuente) sale
@@ -2982,23 +3003,24 @@ WITH
      FROM parametros_vigentes(emergencia_id = 'auditoria', a_fecha = now64(3))) AS pt,
     (SELECT count() FROM v_score_contrato) AS u_contratos,
     (SELECT countIf(es_urgencia) FROM v_contratos_std) AS u_urgencia,
-    (SELECT count() FROM facturas) AS u_facturas,
+    (SELECT count() FROM facturas WHERE emergencia_id NOT IN (SELECT id FROM emergencias FINAL WHERE origen = 'SIMULACION')) AS u_facturas,
     (SELECT toDate(valor_txt) FROM parametros_vigentes(emergencia_id = 'auditoria', a_fecha = now64(3)) WHERE clave = 'hist_crisis_desde') AS desde,
     (SELECT count() FROM hallazgos_precio WHERE corrida_id = ultima) AS a14,
     (SELECT count() FROM v_lineas_amp
      WHERE medida_ok AND (origen = 'FACTURA' OR fecha >= desde)
        AND (producto, region) IN (SELECT item_catalogo, region FROM precios_referencia FINAL WHERE fuente = 'CCE_AMP_2026')
        AND region IN (SELECT departamento FROM amp_region_departamento FINAL WHERE acuerdo = 'CCE_AMP_2026')) AS u_a14,
+    sim AS (SELECT id FROM emergencias FINAL WHERE origen = 'SIMULACION'),
     r AS (SELECT DISTINCT toString(arrayJoin(reglas)) AS regla FROM tipos_irregularidad FINAL),
     tasa AS (SELECT regla, contratos, con_puntos, evidencia_vencida FROM v_tasa_regla WHERE periodo = 'TODO'),
     obs AS (SELECT regla, uniqExact(entidad_id) AS n FROM alertas FINAL WHERE emergencia_id = 'observacion' GROUP BY regla),
     lib AS (SELECT regla, uniqExact((emergencia_id, entidad_id)) AS n FROM alertas FINAL
-            WHERE emergencia_id NOT IN ('observacion', 'auditoria') GROUP BY regla),
-    rech AS (SELECT regla, count() AS n FROM eventos_libro WHERE tipo = 'RECHAZO' GROUP BY regla),
+            WHERE emergencia_id NOT IN ('observacion', 'auditoria') AND emergencia_id NOT IN (SELECT id FROM sim) GROUP BY regla),
+    rech AS (SELECT regla, count() AS n FROM eventos_libro WHERE tipo = 'RECHAZO' AND emergencia_id NOT IN (SELECT id FROM sim) GROUP BY regla),
     sa AS (SELECT toString(codigo) AS regla, uniqExactIf(nit, disparada = 1) AS n, uniqExact(nit) AS u FROM proveedor_senales
            WHERE emergencia_id = 'auditoria' GROUP BY regla),
     sc AS (SELECT toString(codigo) AS regla, uniqExactIf(evaluacion_id, disparada = 1) AS n, uniqExact(evaluacion_id) AS u FROM proveedor_senales
-           WHERE emergencia_id != 'auditoria' GROUP BY regla)
+           WHERE emergencia_id != 'auditoria' AND emergencia_id NOT IN (SELECT id FROM sim) GROUP BY regla)
 SELECT
     r.regla AS regla,
     multiIf(r.regla = 'A14', 'LINEA_DE_COMPRA', r.regla = 'A23', 'PROCESO', r.regla IN ('A29', 'A30'), 'ENTIDAD',
@@ -3169,3 +3191,241 @@ FROM
       AND pn_efectiva(0, proveedor_nit, '', p_pn_doc, p_pn_nit, p_pn_razon) = 1
 )
 GROUP BY documento;
+
+-- empresas_registro: inscripción de proveedores y contratistas con RUT y Cámara de Comercio (obligatorios). Una fila por
+-- NIT; cada revisión es una versión nueva. Los datos personales de los terceros (documento completo) van en personas_pii;
+-- aquí solo el nombre, el rol en la empresa, el documento enmascarado y su resultado de antecedentes.
+CREATE TABLE IF NOT EXISTS empresas_registro
+(
+    id                  String,
+    tipo                Enum8('PROVEEDOR' = 1, 'CONTRATISTA' = 2),
+    nit                 String,
+    dv                  String DEFAULT '',
+    razon_social        String,
+    fecha_constitucion  Nullable(Date),
+    antiguedad_dias     Int32 DEFAULT 0,
+    ciiu                LowCardinality(String) DEFAULT '',
+    actividad           String DEFAULT '',
+    municipio           String DEFAULT '',
+    direccion           String DEFAULT '',
+    estado_matricula    LowCardinality(String) DEFAULT '',
+    estado              Enum8('EN_REVISION' = 1, 'CON_ALERTA' = 2, 'INVALIDA' = 3, 'HABILITADA' = 4, 'RECHAZADA' = 5),
+    motivos             Array(String),
+    terceros            String DEFAULT '',
+    antecedentes        String DEFAULT '',
+    extraccion          String DEFAULT '',
+    rut_sha256          String DEFAULT '',
+    camara_sha256       String DEFAULT '',
+    usuario_id          String DEFAULT '',
+    contacto_pii_id     String DEFAULT '',
+    revisor             String DEFAULT '',
+    justificacion       String DEFAULT '',
+    version             UInt64,
+    usuario             String DEFAULT '',
+    ts                  DateTime64(3, 'UTC') DEFAULT now64(3)
+)
+ENGINE = ReplacingMergeTree(version)
+ORDER BY id;
+
+-- Subrubros de cada rubro (texto que describe que cubre). Cambiar el texto es una version nueva del rubro.
+ALTER TABLE rubros ADD COLUMN IF NOT EXISTS subrubros String DEFAULT '';
+
+-- proyectos: lo que un contratista radica ante las entidades validadoras. Cada cambio de estado, urgencia, excepcion
+-- o asignacion de validador es una version nueva (ReplacingMergeTree(version)) y deja su evento en proyecto_eventos.
+-- bloqueos: reglas automaticas que lo retienen (empresa no habilitada, sin cupo, CUFE duplicado, sanciones). Un solo
+-- validador no los levanta.
+CREATE TABLE IF NOT EXISTS proyectos
+(
+    id                  String,
+    emergencia_id       LowCardinality(String),
+    contratista         String,
+    empresa_nit         String,
+    razon_social        String,
+    nombre              String,
+    objeto              String,
+    rubro               LowCardinality(String),
+    municipio_dane      LowCardinality(String) DEFAULT '',
+    monto               Int64,
+    estado              Enum8('RADICADO' = 1, 'EN_REVISION' = 2, 'OBSERVADO' = 3, 'APROBADO' = 4, 'EN_EJECUCION' = 5,
+                              'FINALIZADO' = 6, 'PAGO_AUTORIZADO' = 7, 'CERRADO' = 8, 'BLOQUEADO' = 9, 'RECHAZADO' = 10),
+    urgente             UInt8 DEFAULT 0,
+    urgencia_motivo     String DEFAULT '',
+    validador           String DEFAULT '',
+    asignacion_motivo   String DEFAULT '',
+    excepcion           Enum8('NINGUNA' = 0, 'SOLICITADA' = 1, 'APROBADA' = 2, 'NEGADA' = 3) DEFAULT 'NINGUNA',
+    excepcion_motivo    String DEFAULT '',
+    excepcion_firmas    Array(String),
+    bloqueos            Array(String),
+    documento_sha256    String DEFAULT '',
+    documento_nombre    String DEFAULT '',
+    version             UInt64,
+    usuario             String,
+    ts                  DateTime64(3, 'UTC') DEFAULT now64(3),
+    CONSTRAINT c_proy_monto CHECK monto > 0
+)
+ENGINE = ReplacingMergeTree(version)
+ORDER BY id;
+
+-- proyecto_eventos: registro inmutable de toda decision sobre un proyecto (append-only, MergeTree plano). Cada fila
+-- encadena su hash con el anterior del registro: reescribir una fila rompe la cadena y la huella diaria publicada.
+CREATE TABLE IF NOT EXISTS proyecto_eventos
+(
+    id                  String,
+    proyecto_id         String,
+    emergencia_id       LowCardinality(String),
+    tipo                LowCardinality(String),
+    de_estado           LowCardinality(String) DEFAULT '',
+    a_estado            LowCardinality(String) DEFAULT '',
+    usuario             String,
+    entidad             LowCardinality(String) DEFAULT '',
+    firmas              Array(String),
+    justificacion       String,
+    evidencia           String DEFAULT '',
+    detalle             String DEFAULT '',
+    hash_anterior       String,
+    hash                String,
+    ts                  DateTime64(3, 'UTC') DEFAULT now64(3),
+    CONSTRAINT c_pe_justificacion CHECK justificacion != '' AND usuario != ''
+)
+ENGINE = MergeTree
+ORDER BY (ts, id);
+
+-- apelaciones: el contratista (sobre su proyecto) o el ciudadano (sobre su reporte) pide segunda instancia ante
+-- Contraloria, Procuraduria o veeduria. Cada paso es una version nueva.
+CREATE TABLE IF NOT EXISTS apelaciones
+(
+    id                  String,
+    emergencia_id       LowCardinality(String),
+    objeto_tipo         Enum8('PROYECTO' = 1, 'REPORTE' = 2),
+    objeto_id           String,
+    origen              Enum8('CONTRATISTA' = 1, 'CIUDADANO' = 2),
+    solicitante         String,
+    instancia           Enum8('CONTRALORIA' = 1, 'PROCURADURIA' = 2, 'VEEDURIA' = 3),
+    motivo              String,
+    estado              Enum8('RADICADA' = 1, 'CONFIRMA' = 2, 'REVOCA' = 3),
+    decision_apelada    String DEFAULT '',
+    resolucion          String DEFAULT '',
+    resuelve            String DEFAULT '',
+    version             UInt64,
+    ts                  DateTime64(3, 'UTC') DEFAULT now64(3)
+)
+ENGINE = ReplacingMergeTree(version)
+ORDER BY id;
+
+-- Cedula de cada validador (Ley 1581: solo en personas_pii) para el conflicto de interes automatico contra los
+-- vinculados de la empresa contratista. Documentos sinteticos.
+INSERT INTO personas_pii (id, relacion, tipo_documento, documento, nombre, finalidad, version)
+SELECT id, 'VALIDADOR', 'CC', documento, nombre, 'conflicto de interes de validadores', 1
+FROM values('id String, documento String, nombre String',
+    ('validador:coord1', '80111001', 'Luis Coordinador'), ('validador:coord2', '80111002', 'Ana Coordinadora'),
+    ('validador:aprob1', '80111003', 'Maria Aprobadora'), ('validador:aprob2', '80111004', 'Pedro Aprobador'),
+    ('validador:compras1', '80111005', 'Carla Compras'), ('validador:compras2', '14555321', 'Jorge Compras'),
+    ('validador:receptor1', '80111007', 'Diego Receptor'), ('validador:pagador1', '80111008', 'Elena Pagadora'),
+    ('validador:super1', '80111009', 'Sofia Supervisora'), ('validador:comunica1', '80111010', 'Camila Comunicaciones'),
+    ('validador:control1', '80111011', 'Clara Contraloria'))
+WHERE id NOT IN (SELECT id FROM personas_pii);
+
+-- Ciudadania estricta (PARAMETROS §25): identidad cruzada con Registraduria (cedula vigente) y Procuraduria (nombre),
+-- dispositivo y red como HMAC (nunca la IP en claro), y reportes con gravedad, origen y confirmaciones independientes.
+ALTER TABLE ciudadanos ADD COLUMN IF NOT EXISTS identidad Enum8('SIN_VERIFICAR' = 0, 'VERIFICADA' = 1, 'RECHAZADA' = 2) DEFAULT 'SIN_VERIFICAR';
+ALTER TABLE ciudadanos ADD COLUMN IF NOT EXISTS identidad_fuente String DEFAULT '';
+ALTER TABLE ciudadanos ADD COLUMN IF NOT EXISTS dispositivo String DEFAULT '';
+ALTER TABLE ciudadanos ADD COLUMN IF NOT EXISTS red String DEFAULT '';
+ALTER TABLE reportes_ciudadanos ADD COLUMN IF NOT EXISTS gravedad Enum8('NORMAL' = 1, 'GRAVE' = 2) DEFAULT 'NORMAL';
+ALTER TABLE reportes_ciudadanos ADD COLUMN IF NOT EXISTS dispositivo String DEFAULT '';
+ALTER TABLE reportes_ciudadanos ADD COLUMN IF NOT EXISTS red String DEFAULT '';
+ALTER TABLE reportes_ciudadanos ADD COLUMN IF NOT EXISTS confirmaciones Array(String) DEFAULT [];
+ALTER TABLE reportes_ciudadanos ADD COLUMN IF NOT EXISTS falso UInt8 DEFAULT 0;
+ALTER TABLE reportes_ciudadanos ADD COLUMN IF NOT EXISTS distancia_km Nullable(Float64);
+
+-- pqrs: peticiones, quejas, reclamos, sugerencias y denuncias de cualquier persona, con o sin cuenta (Ley 1755 de 2015).
+-- La contesta la entidad destinataria dentro de pqrs_plazo_dias habiles. Cada paso es una version nueva; el contacto
+-- (si lo dejo) va en personas_pii. hash encadena con la PQRS anterior: el radicado es el comprobante.
+CREATE TABLE IF NOT EXISTS pqrs
+(
+    id                String,
+    radicado          String,
+    emergencia_id     LowCardinality(String) DEFAULT '',
+    tipo              Enum8('PETICION' = 1, 'QUEJA' = 2, 'RECLAMO' = 3, 'SUGERENCIA' = 4, 'DENUNCIA' = 5),
+    entidad           LowCardinality(String),
+    objetivo          String DEFAULT '',
+    asunto            String,
+    descripcion       String,
+    anonima           UInt8 DEFAULT 0,
+    ciudadano_id      String DEFAULT '',
+    contacto_pii_id   String DEFAULT '',
+    adjunto_nombre    String DEFAULT '',
+    adjunto_sha256    String DEFAULT '',
+    estado            Enum8('RADICADA' = 1, 'EN_TRAMITE' = 2, 'RESPONDIDA' = 3, 'TRASLADADA' = 4),
+    vence             Date,
+    respuesta         String DEFAULT '',
+    responde          String DEFAULT '',
+    traslado_a        String DEFAULT '',
+    hash              String,
+    hash_anterior     String,
+    radicada_ts       DateTime64(3, 'UTC'),
+    version           UInt64,
+    ts                DateTime64(3, 'UTC') DEFAULT now64(3),
+    CONSTRAINT c_pqrs_texto CHECK asunto != '' AND descripcion != ''
+)
+ENGINE = ReplacingMergeTree(version)
+ORDER BY id;
+
+-- Las vistas fijan sus columnas al crearse: se recrean despues de agregar columnas a la tabla.
+CREATE OR REPLACE VIEW ciudadanos_vigentes AS
+SELECT * FROM (SELECT * FROM ciudadanos ORDER BY id, version DESC) LIMIT 1 BY id;
+
+CREATE OR REPLACE VIEW reportes_vigentes AS
+SELECT * FROM (SELECT * FROM reportes_ciudadanos ORDER BY id, version DESC) LIMIT 1 BY id;
+
+CREATE OR REPLACE VIEW pqrs_vigentes AS
+SELECT * FROM (SELECT * FROM pqrs ORDER BY id, version DESC) LIMIT 1 BY id;
+
+-- -----------------------------------------------------------------------------
+-- Vigía de prensa (PARAMETROS §27). Una vez al día, por emergencia, busca en prensa (Claude con búsqueda web) noticias
+-- sobre los hallazgos objetivos del libro (rechazos, alertas que bloquean, reportes ciudadanos confirmados). Solo
+-- guarda noticias cuya URL salió de la búsqueda. Si respaldan el hallazgo: alerta PRENSA y borrador de PQR; nada se
+-- publica ni se radica solo. Append-only: cada búsqueda es una fila.
+CREATE TABLE IF NOT EXISTS noticias_hallazgo
+(
+    id              String,
+    emergencia_id   LowCardinality(String),
+    origen          Enum8('RECHAZO' = 1, 'ALERTA' = 2, 'REPORTE' = 3),
+    origen_id       String,
+    consulta        String,                               -- hechos (JSON) que se le dieron al buscador
+    noticias        String,                               -- JSON: [{titulo, url, medio, fecha, resumen, relacion}]
+    relacion        Enum8('RESPALDA' = 1, 'CONTEXTO' = 2, 'SIN_NOTICIAS' = 3, 'ERROR' = 4),
+    conclusion      String DEFAULT '',
+    alerta_id       String DEFAULT '',
+    pqr_id          String DEFAULT '',
+    pildora_id      String DEFAULT '',
+    modelo          LowCardinality(String) DEFAULT '',
+    ts              DateTime64(3, 'UTC') DEFAULT now64(3)
+)
+ENGINE = MergeTree
+ORDER BY (emergencia_id, origen_id, ts);
+
+CREATE TABLE IF NOT EXISTS vigia_corridas
+(
+    emergencia_id   LowCardinality(String),
+    fecha           Date,                                 -- día de Colombia
+    hallazgos       UInt16,
+    con_noticias    UInt16,
+    denuncias       UInt16,
+    pildoras        UInt16,
+    resultado       String,
+    ts              DateTime64(3, 'UTC') DEFAULT now64(3)
+)
+ENGINE = MergeTree
+ORDER BY (emergencia_id, fecha, ts);
+
+INSERT INTO parametros (emergencia_id, clave, valor_num, valor_txt, unidad, version, vigente_desde, usuario, motivo, fuente)
+SELECT '*', clave, valor_num, valor_txt, unidad, 1, toDateTime64('1970-01-01 00:00:01', 3, 'UTC'), 'sistema',
+       'Valor por defecto de docs/PARAMETROS.md', concat('PARAMETROS.md ', seccion)
+FROM values('clave String, valor_num Float64, valor_txt String, unidad String, seccion String',
+    ('vigia_hallazgos_dia', 3, '', 'hallazgos', '§27'),
+    ('vigia_ventana_dias', 30, '', 'dias', '§27'),
+    ('vigia_busquedas_max', 5, '', 'busquedas', '§27'),
+    ('vigia_noticias_dias', 365, '', 'dias', '§27'),
+    ('vigia_hora', 6, '', 'hora', '§27'))
+WHERE clave NOT IN (SELECT clave FROM parametros WHERE emergencia_id = '*' AND version = 1);

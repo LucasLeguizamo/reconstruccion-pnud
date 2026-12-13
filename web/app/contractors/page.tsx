@@ -9,7 +9,7 @@ import { compararCotizaciones } from "@/lib/solicitudes.ts";
 import { cop, cuadre, emergencia, prm, uno, type SP } from "@/lib/paneles.ts";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Card } from "@/components/ui/card";
-import { Encabezado, SinSesion, Seccion, Sello, Tarjeta, Veredicto, boton, campo, etiqueta } from "@/components/panel";
+import { Encabezado, Marco, SinSesion, Seccion, Sello, Tarjeta, Veredicto, boton, campo, etiqueta } from "@/components/panel";
 import { asignarSolicitud, cargarSoporte, crearSolicitud, responderReporte } from "./acciones";
 
 export default function Page({ searchParams }: { searchParams: Promise<SP> }) {
@@ -58,10 +58,16 @@ async function Contratistas({ searchParams }: { searchParams: Promise<SP> }) {
   const validados = provs.filter((x) => x.estado === "VALIDADO" || x.estado === "VALIDADO_CON_ALERTA");
 
   return (
-    <>
-      <Encabezado antetitulo={`Contratistas · ${e}`} titulo="Pedir, asignar y soportar el gasto"
+    <Marco titulo="Contratistas" items={[
+      { href: "#cupos", etiqueta: "Cupos por rubro" },
+      { href: "#cotizaciones", etiqueta: "Cotizaciones" },
+      { href: "#mias", etiqueta: "Mis solicitudes" },
+      { href: `/transparencia?e=${encodeURIComponent(e)}`, etiqueta: "Tablero público" },
+      { href: `/login?volver=${encodeURIComponent(`/contractors?e=${e}`)}`, etiqueta: "Cambiar de usuario" },
+    ]}>
+      <Encabezado embebido antetitulo={`Panel contratistas · Control previo · ${e}`} titulo="Pedir, asignar y soportar el gasto"
         bajada="La solicitud no toca el cupo: un validador la aprueba y la asignación pasa por la compuerta, que bloquea si excede el cupo del rubro." />
-      <div className="mx-auto max-w-7xl space-y-6 px-4 py-6 sm:px-6">
+      <div className="space-y-6 px-4 py-6 sm:px-6">
         <Veredicto ok={uno(sp.ok)} err={uno(sp.err)} />
         {!puede && <SinSesion rol="CONTRATISTA" volver={`/contractors?e=${e}`} />}
 
@@ -186,6 +192,6 @@ async function Contratistas({ searchParams }: { searchParams: Promise<SP> }) {
           </Seccion>
         )}
       </div>
-    </>
+    </Marco>
   );
 }

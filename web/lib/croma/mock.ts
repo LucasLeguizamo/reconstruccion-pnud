@@ -1,6 +1,6 @@
 // Respaldo SIMULADO de Croma para la demo sin conexión (ADR 0029 §6). Solo se usa con CROMA_MOCK=1 y todo lo que
 // devuelve va con simulada: true, que la UI muestra como «SIMULADO». Datos sintéticos: ningún NIT real.
-import type { Antecedentes } from "../antecedentes.ts";
+import type { Antecedentes, AntecedentesPersona } from "../antecedentes.ts";
 
 const fuente = (endpoint: string) => ({ fuente: "MOCK", endpoint, simulada: true, as_of: "2026-12-12T00:00:00Z" });
 
@@ -31,6 +31,22 @@ export function antecedentesMock(nit: string): Antecedentes {
   };
 }
 
+// Personas vinculadas (cédulas sintéticas de docs/muestras). Cualquier otra cédula responde limpia.
+const PERSONAS: Record<string, { sanciones?: number; fiscal?: boolean; ofac?: string[]; policia?: boolean }> = {
+  "79555123": { policia: true },     // representante de Soluciones Rápidas Express (muestra): alerta
+  "52000999": { sanciones: 1 },      // socia de Soluciones Rápidas Express (muestra): bloquea
+};
+
+export function antecedentesPersonaMock(documento: string): AntecedentesPersona {
+  const p = PERSONAS[documento] ?? {};
+  return {
+    procuraduria: { ...fuente("procuraduria/disciplinary-records"), sanciones: p.sanciones ?? 0 },
+    contraloria: { ...fuente("contraloria/fiscal-records"), responsable_fiscal: p.fiscal ?? false },
+    ofac: { ...fuente("ofac/sanctions-screen"), coincidencias: (p.ofac ?? []).map((nombre) => ({ nombre, puntaje: 96 })) },
+    policia: { ...fuente("policia/criminal-records"), tiene_antecedentes: p.policia ?? false },
+  };
+}
+
 // DIAN: un CUFE existe salvo que diga NOEXISTE o INVALIDO (así la demo muestra el bloqueo con un CUFE inventado).
 export function cufeMock(cufe: string, nit: string): { found: boolean; issuer_nit: string } {
   return { found: !/NOEXISTE|INVALIDO/i.test(cufe) && cufe.length >= 8, issuer_nit: nit };
@@ -38,3 +54,9 @@ export function cufeMock(cufe: string, nit: string): { found: boolean; issuer_ni
 
 // secop/bidders-search: procesos en los que un NIT pujó (para conflicto de interés con un validador).
 export const PUJAS_MOCK: Record<string, string[]> = { "901234567": ["CO1.NTC.SINTETICO-01"], "900123456": ["CO1.NTC.SINTETICO-02"] };
+
+// Conflicto de interés de validadores (cédulas sintéticas). SECOP: NITs con los que la persona contrató.
+// SIGEP: documento → entidad donde es servidor público. PEP: personas expuestas políticamente.
+export const SECOP_PERSONA_MOCK: Record<string, string[]> = { "80111009": ["902888777"] };
+export const SIGEP_MOCK: Record<string, string> = {};
+export const PEP_MOCK = new Set(["66123456"]); // revisora fiscal de Constructora Andina (muestra): alerta, no bloquea

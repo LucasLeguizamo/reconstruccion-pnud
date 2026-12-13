@@ -7,8 +7,8 @@ export function PasoOtp({ ruta, c, d, sms, cel }: { ruta: string; c: string; d: 
     <form action={confirmarOtp} className="flex flex-col gap-3">
       <input type="hidden" name="ruta" value={ruta} /><input type="hidden" name="c" value={c} /><input type="hidden" name="d" value={d} />
       <p className="text-sm">Te enviamos un código por SMS{cel ? ` al ${cel}` : ""}.</p>
-      {sms && <p className="rounded-lg border border-dashed border-yellow-600 bg-yellow-50 p-3 text-sm text-yellow-950">
-        SMS SIMULADO (demo): tu código es <strong className="font-mono text-base">{sms}</strong></p>}
+      {sms && <p className="rounded-lg border bg-secondary p-3 text-sm">
+        Tu código de verificación es <strong className="font-mono text-base">{sms}</strong></p>}
       <label className={etiqueta}>Código<input name="codigo" required inputMode="numeric" autoComplete="one-time-code" maxLength={6} className={`${campo} font-mono tracking-widest`} /></label>
       <button className={boton}>Verificar</button>
     </form>

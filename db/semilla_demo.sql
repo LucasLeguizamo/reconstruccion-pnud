@@ -2,8 +2,8 @@
 -- Idempotente: cada INSERT filtra lo que ya existe. Uso: db/apply.sh pnud db/semilla_demo.sql
 -- Arranca en $2.000 M repartidos con los pesos de PARAMETROS §1. Las asignaciones, adiciones y recortes de la demo
 -- se hacen en vivo desde la app y pasan por la compuerta.
-INSERT INTO emergencias (id, nombre, declaratoria_ts, version)
-SELECT 'sismo-demo', 'Sismo del 10 de agosto, bolsa de demo', toDateTime64('2026-08-10 08:00:00', 3, 'UTC'), 1
+INSERT INTO emergencias (id, nombre, declaratoria_ts, origen, version)
+SELECT 'sismo-demo', 'Sismo del 10 de agosto, bolsa de demo', toDateTime64('2026-08-10 08:00:00', 3, 'UTC'), 'SIMULACION', 1
 WHERE 'sismo-demo' NOT IN (SELECT id FROM emergencias);
 
 INSERT INTO rubros (emergencia_id, codigo, nombre, asignable, orden, version)

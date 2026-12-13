@@ -2,9 +2,10 @@
 // créditos que la validación de proveedores (consultar()). Sin credencial o si la fuente falla: con CROMA_MOCK=1 responde
 // el mock rotulado; sin CROMA_MOCK falla cerrado (no hay validación a medias).
 import { cliente, q } from "../ch.ts";
-import { contar, sinAntecedentes, type Antecedentes } from "../antecedentes.ts";
-import { antecedentesMock, cufeMock } from "./mock.ts";
+import { contar, sinAntecedentes, type Antecedentes, type AntecedentesPersona } from "../antecedentes.ts";
+import { antecedentesMock, antecedentesPersonaMock, cufeMock } from "./mock.ts";
 import { consultar } from "./proveedor.ts";
+import type { FuentesIdentidad } from "../ciudadano.ts";
 
 export const mockActivo = () => process.env.CROMA_MOCK === "1";
 
@@ -57,4 +58,48 @@ export async function antecedentesDe(emergencia_id: string, nit: string, nombre:
   const m = antecedentesMock(nit);
   return { rut: a.rut ?? m.rut, procuraduria: a.procuraduria ?? m.procuraduria, contraloria: a.contraloria ?? m.contraloria,
     secop: a.secop ?? m.secop, ofac: a.ofac ?? m.ofac, policia_rep_legal: m.policia_rep_legal };
+}
+
+// Identidad de quien se registra como ciudadano: estado de la cédula en la Registraduría y nombre oficial en la
+// Procuraduría. Sin respuesta queda null y el registro no avanza (no hay mock para esto: la cuenta exige fuente real).
+export async function identidadCedula(documento: string): Promise<FuentesIdentidad> {
+  const c = await ctx("*", "identidad de ciudadano que se registra");
+  const ch = cliente();
+  const reg = await consultar<{ found?: boolean; status?: string | null }>(ch, "registraduria/vital-status", { document_number: documento, document_type: "CC" }, c);
+  const registraduria = reg.ok ? { found: !!reg.data.found, status: reg.data.status ?? null } : null;
+  // Sin cédula vigente no hace falta el nombre: no se gasta la segunda consulta.
+  if (!registraduria?.found || /MUERT|FALLEC|CANCEL|ANULAD/i.test(registraduria.status ?? "")) return { registraduria, procuraduria: null };
+  const proc = await consultar<{ found?: boolean; full_name?: string; data?: { found?: boolean; full_name?: string } }>(ch, "procuraduria/disciplinary-records",
+    { document_number: documento, document_type: "CC" }, c);
+  const p = proc.ok ? (proc.data.data ?? proc.data) : null;
+  return { registraduria, procuraduria: p ? { found: !!p.found, full_name: p.full_name ?? "" } : null };
+}
+
+// Procesos de SECOP en los que un documento (cédula o NIT) presentó oferta. null = no se pudo consultar.
+export async function ofertasSecop(documento: string, motivo: string): Promise<string[] | null> {
+  const r = await consultar<{ results?: { process_id?: string; bidder_document?: string }[] }>(cliente(), "secop/bidders-search",
+    { bidder_document: documento }, await ctx("*", motivo));
+  if (!r.ok) return null;
+  return [...new Set((r.data.results ?? []).filter((x) => x.bidder_document === documento && x.process_id).map((x) => x.process_id!))];
+}
+
+// Antecedentes de una persona vinculada (representante, socio, junta, revisor fiscal) por cédula. Lo que no responda
+// queda en `faltan`; con CROMA_MOCK=1 se completa con el mock rotulado.
+export async function antecedentesPersona(emergencia_id: string, documento: string, tipo: string): Promise<AntecedentesPersona> {
+  const c = await ctx(emergencia_id, `antecedentes de persona vinculada`);
+  const ch = cliente();
+  const tipoDoc = tipo === "CE" ? "CE" : tipo === "PA" ? "PA" : "CC";
+  const [proc, contra, pol] = await Promise.all([
+    consultar(ch, "procuraduria/disciplinary-records", { document_number: documento, document_type: tipoDoc }, c),
+    consultar(ch, "contraloria/fiscal-records", { document_number: documento, document_type: tipoDoc }, c),
+    consultar(ch, "policia/criminal-records", { document_number: documento, document_type: tipoDoc }, c),
+  ]);
+  const f = (endpoint: string, as_of: string) => ({ fuente: "CROMA", endpoint, simulada: false, as_of });
+  const a: AntecedentesPersona = {};
+  if (proc.ok) a.procuraduria = { ...f("procuraduria/disciplinary-records", proc.as_of), sanciones: sinAntecedentes(proc.data) ? 0 : Math.max(1, contar(proc.data)) };
+  if (contra.ok) a.contraloria = { ...f("contraloria/fiscal-records", contra.as_of), responsable_fiscal: !sinAntecedentes(contra.data) };
+  if (pol.ok) a.policia = { ...f("policia/criminal-records", pol.as_of), tiene_antecedentes: !sinAntecedentes(pol.data) };
+  if (!mockActivo()) return a;
+  const m = antecedentesPersonaMock(documento);
+  return { procuraduria: a.procuraduria ?? m.procuraduria, contraloria: a.contraloria ?? m.contraloria, ofac: a.ofac ?? m.ofac, policia: a.policia ?? m.policia };
 }

@@ -5,11 +5,13 @@ import { Badge } from "@/components/ui/badge";
 import { Card } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { cost } from "@/lib/croma/cliente.ts";
+import { cuentaCroma } from "@/lib/croma/proveedor.ts";
 import { PERFIL, RUES, ruta } from "@/lib/croma/senales.ts";
 import { ACCION_ROL, rolesEn } from "@/lib/permisos.ts";
 import { leer, sql } from "@/lib/publico/ch.ts";
-import { emergencias, parametros, proveedores } from "@/lib/publico/datos.ts";
+import { directorioProveedores, emergencias, parametros, proveedores } from "@/lib/publico/datos.ts";
 import { usuarioActual } from "@/lib/sesion.ts";
+import { Directorio } from "./directorio";
 import { Selector, Validar } from "./formularios";
 
 export const metadata = metadatosPagina("/proveedores");
@@ -38,9 +40,10 @@ async function Proveedores({ searchParams }: { searchParams: Promise<SP> }) {
   const e = uno(sp.e) || String(lista[0]?.id ?? "sismo-demo");
   if (!lista.some((x) => x.id === e)) return <p className="mx-auto max-w-7xl px-6 py-10">No hay emergencia «{e}».</p>;
 
-  const [usuario, prov, prm, creditos] = await Promise.all([
+  const [usuario, prov, prm, creditos, todos] = await Promise.all([
     usuarioActual(), proveedores(e), parametros(e),
-    leer<{ endpoint: string; llamadas: number; aciertos_cache: number; creditos_gastados: number; creditos_ahorrados: number }>(sql("15_croma_creditos.sql"), { emergencia_id: "" }),
+    leer<{ endpoint: string; llamadas: number; aciertos_cache: number; creditos_gastados: number; creditos_ahorrados: number }>(sql("15_croma_creditos.sql"), { emergencia_id: "", cuenta: cuentaCroma() }),
+    directorioProveedores(),
   ]);
   const p = new Map(prm.parametros.map((x) => [String(x.clave), Number(x.valor_num)]));
   const total = creditos.find((x) => x.endpoint === "(total)");
@@ -49,11 +52,11 @@ async function Proveedores({ searchParams }: { searchParams: Promise<SP> }) {
   const falta = !usuario ? "Ingresá para validar" : mis.includes(ACCION_ROL.validar_proveedor) ? null : `requiere rol ${ACCION_ROL.validar_proveedor}`;
   const [cp, cr] = [cost(ruta(PERFIL)), cost(ruta(RUES))];
   const costo = `Cuesta ${cp + cr} créditos (${PERFIL} ${cp} + ${RUES} ${cr}) o 0 si el NIT está en caché (≤ ${p.get("croma_cache_ttl_horas")} h). ` +
-    `Gastados ${gastados} de ${tope} (croma_creditos_tope_demo): por encima no se llama a Croma.`;
+    `Gastados ${gastados} de ${tope}: por encima de ese tope no se consulta la fuente externa.`;
 
   return (
     <>
-      <section className="bg-gradient-to-br from-[#0468B1] via-[#0b4f8a] to-[#0f766e] text-white">
+      <section className="border-t-4 border-accent bg-ink text-ink-foreground">
         <div className="mx-auto max-w-7xl px-6 pt-8 pb-6">
           <p className="text-sm font-medium tracking-wide text-white/75 uppercase">Proveedores · score S1–S8 · {e}</p>
           <div className="mt-2 flex flex-wrap items-end justify-between gap-6">
@@ -65,7 +68,8 @@ async function Proveedores({ searchParams }: { searchParams: Promise<SP> }) {
               </p>
             </div>
             <dl className="flex gap-10 tabular-nums">
-              <div><dt className="text-sm text-white/75">Proveedores</dt><dd className="text-4xl font-semibold">{prov.proveedores.length}</dd></div>
+              <div><dt className="text-sm text-white/75">En esta emergencia</dt><dd className="text-4xl font-semibold">{prov.proveedores.length}</dd></div>
+              <div><dt className="text-sm text-white/75">En total</dt><dd className="text-4xl font-semibold">{todos.length}</dd></div>
               <div><dt className="text-sm text-white/75">Créditos Croma</dt><dd className="text-4xl font-semibold">{gastados}<span className="text-lg text-white/70"> / {tope}</span></dd></div>
             </dl>
           </div>
@@ -77,6 +81,8 @@ async function Proveedores({ searchParams }: { searchParams: Promise<SP> }) {
       </section>
 
       <div className="mx-auto max-w-7xl space-y-6 px-6 py-8">
+        <Directorio filas={todos} alerta={p.get("score_alerta_min") ?? 0} rechazo={p.get("score_no_validado_min") ?? 0} />
+        <h2 className="pt-4 text-2xl font-extrabold tracking-tight">Detalle por señal en {e}</h2>
         {prov.proveedores.map((x, i) => {
           const senales = (x.senales as Record<string, unknown>[] | undefined) ?? [];
           // Persona natural efectiva (Ley 1581, ADR 0024): la API ya trae nit vacío y «Persona natural».

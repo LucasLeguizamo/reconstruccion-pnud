@@ -66,7 +66,7 @@ check "D5 modo compuerta: la segunda factura aun no completa el grupo" "$(qs 16_
 check "sobreprecio a fecha no mira facturas futuras (a las 10:15 la mediana local tiene n=1, cae a SECOP/techo)" "$(qs 08_sobreprecio "countIf(fuente_ref='LOCAL')" emergencia_id=$E factura_id=fac-1001-dup "as_of=2026-08-11 10:15:00")" "0"
 check "14 score del proveedor C (90, NO_VALIDADO, 8 senales)" "$(qs 14_score_proveedor "concat(toString(any(score_total)),' ',any(decision_calculada),' ',toString(count()),' ',toString(any(estado_registrado)))" emergencia_id=$E nit=900100003)" "90 NO_VALIDADO 8 NO_VALIDADO"
 check "14 decision calculada = estado registrado para todos" "$(qs 14_score_proveedor "countIf(toString(estado_registrado) != decision_calculada)" emergencia_id=$E nit=)" "0"
-check "15 croma: gastado 20, ahorrado 20, 2 % del tope" "$(qs 15_croma_creditos "concat(toString(creditos_gastados),' ',toString(creditos_ahorrados),' ',toString(pct_del_tope_demo))" emergencia_id= | tail -1)" "20 20 2"
+check "15 croma: gastado 20, ahorrado 20, 2 % del tope" "$(qs 15_croma_creditos "concat(toString(creditos_gastados),' ',toString(creditos_ahorrados),' ',toString(pct_del_tope_demo))" emergencia_id= cuenta= | tail -1)" "20 20 2"
 
 echo "== 4. motores y versionado"
 check "proveedor C: ReplacingMergeTree deja la version 2" "$(ch "SELECT estado, score FROM proveedores FINAL WHERE nit='900100003' FORMAT TSV")" $'NO_VALIDADO\t90'

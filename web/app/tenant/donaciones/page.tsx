@@ -66,7 +66,7 @@ async function Donaciones({ searchParams }: { searchParams: Promise<SP> }) {
               </div>
               <p className="text-sm">Evidencia: {d.evidencia_nombre || <span className="text-muted-foreground">pendiente</span>}</p>
               {a && <p className={`text-sm ${a.estado === "BLOQUEA" ? "text-red-700" : "text-emerald-700"}`}>Antecedentes: {a.estado}
-                {[...a.bloquea, ...a.alertas].map((h, i) => <span key={i}> · {h.texto}{h.simulada ? " (SIMULADO)" : ""}</span>)}
+                {[...a.bloquea, ...a.alertas].map((h, i) => <span key={i}> · {h.texto}</span>)}
                 {a.faltan.length ? ` · sin consultar: ${a.faltan.join(", ")}` : ""}</p>}
               {puede && d.estado !== "CONCILIADA" && (
                 <div className="flex flex-col gap-3 border-t pt-3">

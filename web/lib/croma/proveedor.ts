@@ -13,6 +13,7 @@
 // PII (Ley 1581): dirección → proveedores.direccion; representante legal y teléfono/email → personas_pii. Las señales,
 // las alertas y la respuesta de la acción no llevan PII. croma_cache.response_json es copia cruda de la fuente (PII):
 // nunca sale por /api/v1 (lib/publico solo lee las tablas de la allowlist de redaccion.ts).
+import { createHash } from "node:crypto";
 import type { ClickHouseClient } from "@clickhouse/client";
 import { cliente } from "../ch.ts";
 import { sql } from "../publico/ch.ts";
@@ -41,9 +42,16 @@ export type Consulta<T> =
   | { ok: true; data: T; as_of: string; fuente: "cache" | "red"; creditos: number }
   | { ok: false; motivo: string };
 
-// Créditos ya gastados en toda la cuenta (todas las emergencias): fila «(total)» de 15_croma_creditos.sql.
+// Cuenta de Croma en uso: huella de CROMA_API_KEY (no se puede volver a la clave). Varias instancias comparten la base
+// con claves distintas; el tope se cuenta por cuenta. Sin clave no hay cuenta y la llamada falla por falta de clave.
+export function cuentaCroma(): string {
+  const k = process.env.CROMA_API_KEY;
+  return k ? createHash("sha256").update(k).digest("hex").slice(0, 12) : "sin-clave";
+}
+
+// Créditos ya gastados por esta cuenta (todas las emergencias): fila «(total)» de 15_croma_creditos.sql.
 export async function creditosGastados(c: ClickHouseClient = cliente()): Promise<number> {
-  const r = await filas<{ endpoint: string; creditos_gastados: string }>(c, sql("15_croma_creditos.sql"), { emergencia_id: "" });
+  const r = await filas<{ endpoint: string; creditos_gastados: string }>(c, sql("15_croma_creditos.sql"), { emergencia_id: "", cuenta: cuentaCroma() });
   return Number(r.find((x) => x.endpoint === "(total)")?.creditos_gastados ?? 0);
 }
 
@@ -53,7 +61,7 @@ async function ledger(c: ClickHouseClient, f: {
   await c.insert({
     table: "croma_llamadas", format: "JSONEachRow",
     values: [{ id: crypto.randomUUID(), ts: ahora(), emergencia_id: f.emergencia_id, endpoint: f.endpoint, request_hash: f.hash,
-      motivo: f.motivo, cache_hit: f.cache_hit ? 1 : 0, creditos: f.creditos, status_code: f.status, latencia_ms: f.ms, error: f.error ?? "", fuente_simulada: 0 }],
+      motivo: f.motivo, cache_hit: f.cache_hit ? 1 : 0, creditos: f.creditos, status_code: f.status, latencia_ms: f.ms, error: f.error ?? "", fuente_simulada: 0, cuenta: cuentaCroma() }],
   });
 }
 

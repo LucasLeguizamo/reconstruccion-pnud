@@ -2,6 +2,7 @@
 // Escribe con el cliente de la app (lib/ch.ts); la API pública lee con el cliente de solo lectura (lib/publico).
 import type { ClickHouseClient } from "@clickhouse/client";
 import { cliente, q } from "../ch.ts";
+import { NO_SIMULADA } from "../emergencias.ts";
 import type { Datos } from "./hechos.ts";
 import type { Estado } from "./estados.ts";
 import type { TextoClaude } from "./verificar.ts";
@@ -43,7 +44,7 @@ export async function leerPildora(id: string, c: ClickHouseClient = cliente()): 
 export const listarPildoras = (f: { emergencia_id?: string; estados?: Estado[] } = {}) =>
   q<Pildora>(
     `SELECT ${COLS} FROM pildoras_vigentes
-     WHERE ({e:String} = '' OR emergencia_id = {e:String}) AND (length({est:Array(String)}) = 0 OR has({est:Array(String)}, toString(estado)))
+     WHERE (emergencia_id = {e:String} OR ({e:String} = '' AND ${NO_SIMULADA})) AND (length({est:Array(String)}) = 0 OR has({est:Array(String)}, toString(estado)))
      ORDER BY ts DESC, id LIMIT 200`,
     { e: f.emergencia_id ?? "", est: f.estados ?? [] },
   );

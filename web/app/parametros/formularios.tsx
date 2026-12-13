@@ -163,7 +163,7 @@ export function TablaParametros({ e, filas, falta, clave, firmantes, solicitante
               )}
               <GlassDialogFooter>
                 <GlassButton type="button" onClick={() => setFirma(null)}>Volver</GlassButton>
-                <GlassButton type="submit" material="tinted" className="bg-[#0468B1] text-white" disabled={pendiente}>
+                <GlassButton type="submit" material="tinted" className="bg-primary text-primary-foreground" disabled={pendiente}>
                   {pendiente ? "Validando…" : "Firmar y guardar"}
                 </GlassButton>
               </GlassDialogFooter>
@@ -193,7 +193,7 @@ export function TablaParametros({ e, filas, falta, clave, firmantes, solicitante
               )}
               <GlassDialogFooter>
                 <GlassDialogClose type="button">Cancelar</GlassDialogClose>
-                <GlassButton type="submit" material="tinted" className="bg-[#0468B1] text-white" disabled={pendiente}>
+                <GlassButton type="submit" material="tinted" className="bg-primary text-primary-foreground" disabled={pendiente}>
                   {pendiente ? "Validando…" : "Guardar versión nueva"}
                 </GlassButton>
               </GlassDialogFooter>

@@ -1,16 +1,19 @@
-// Reportes ciudadanos (ADR 0029): elegir contrato o proyecto y subir evidencia (foto con EXIF, video o documento); fecha
-// y hora del servidor y geolocalización automáticas; radicado + hash como comprobante; seguimiento por radicado.
+// Reportes ciudadanos (ADR 0029, PARAMETROS §25): elegir proyecto o contrato y tomar o subir evidencia (foto con EXIF,
+// video o documento); fecha y hora del servidor y geolocalización automáticas; radicado + hash como comprobante;
+// seguimiento por radicado. Las marcas del control antifraude las ve el validador, no quien reporta.
 import { Suspense } from "react";
 import Link from "next/link";
 import { io } from "next/cache";
 import { q } from "@/lib/ch.ts";
 import { ciudadanoActual } from "@/lib/ciudadano-sesion.ts";
 import { estadoRespuesta } from "@/lib/ciudadano.ts";
-import { cop, emergencia, uno, type SP } from "@/lib/paneles.ts";
+import { objetivos as abiertos } from "@/lib/ciudadano-objetivos.ts";
+import { cop, emergencia, uno, VISIBLES, type SP } from "@/lib/paneles.ts";
 import { Card } from "@/components/ui/card";
 import { Encabezado, Sello, Tarjeta, Veredicto, boton, botonSecundario, campo, etiqueta } from "@/components/panel";
-import { reportar, salirCiudadano } from "../acciones";
+import { apelarReporte, reportar, salirCiudadano } from "../acciones";
 import { Geo } from "./geo";
+import { Enviar } from "@/components/enviar";
 
 const PLAZO_RESPUESTA_H = 48; // PARAMETROS §25: derecho_respuesta_plazo_horas
 
@@ -39,46 +42,68 @@ async function Reportes({ searchParams }: { searchParams: Promise<SP> }) {
     </div>
   );
   const [emergencias, objetivos, mios] = await Promise.all([
-    q<{ id: string; nombre: string }>(`SELECT id, nombre FROM emergencias FINAL ORDER BY ts DESC LIMIT 12`),
-    q<{ id: string; rubro: string; razon: string; monto: string; motivo: string }>(
-      `SELECT a.id AS id, a.rubro AS rubro, ifNull(p.razon_social, a.proveedor_nit) AS razon, a.monto AS monto, a.motivo AS motivo
-       FROM (SELECT id, rubro, proveedor_nit, monto, motivo FROM eventos_libro WHERE emergencia_id = {e:String} AND tipo = 'ASIGNACION') AS a
-       LEFT JOIN (SELECT nit, razon_social FROM proveedores FINAL WHERE emergencia_id = {e:String}) AS p ON p.nit = a.proveedor_nit ORDER BY a.rubro`, { e }),
-    q<{ radicado: string; estado: string; hash: string; ts: string; descripcion: string; marcas: string[] }>(
-      `SELECT radicado, toString(estado) AS estado, hash, toString(ts_servidor) AS ts, descripcion, marcas FROM reportes_vigentes WHERE ciudadano_id = {c:String} ORDER BY ts_servidor DESC`,
+    q<{ id: string; nombre: string }>(`SELECT id, nombre FROM emergencias FINAL WHERE ${VISIBLES} ORDER BY ts DESC LIMIT 12`),
+    abiertos(e),
+    q<{ radicado: string; estado: string; hash: string; ts: string; descripcion: string; gravedad: string }>(
+      `SELECT radicado, toString(estado) AS estado, hash, toString(ts_servidor) AS ts, descripcion, toString(gravedad) AS gravedad
+       FROM reportes_vigentes WHERE ciudadano_id = {c:String} ORDER BY ts_servidor DESC`,
       { c: yo.id }),
   ]);
   return (
     <div className="mx-auto max-w-3xl space-y-6 px-4 py-6">
       <Veredicto ok={uno(sp.ok)} err={uno(sp.err)} />
-      <div className="flex items-center justify-between gap-2 text-sm"><span>Cuenta verificada · celular {yo.celular_mascara}</span>
+      <div className="flex items-center justify-between gap-2 text-sm">
+        <span>{yo.identidad === "VERIFICADA" ? "Identidad verificada" : "Identidad sin verificar"} · celular {yo.celular_mascara}</span>
         <form action={salirCiudadano}><button className={botonSecundario}>Salir</button></form></div>
       <Tarjeta titulo="Nuevo reporte">
         <form className="mb-2 flex items-end gap-2">
           <label className={`${etiqueta} flex-1`}>Emergencia<select name="e" defaultValue={e} className={campo}>{emergencias.map((x) => <option key={x.id} value={x.id}>{x.nombre}</option>)}</select></label>
           <button className={botonSecundario}>Cambiar</button>
         </form>
+        {yo.identidad !== "VERIFICADA" ? (
+          <p className="text-sm">Tu cuenta se creó antes de la verificación de identidad. Para reportar, <Link className="underline" href="/ciudadano/registro">creá tu cuenta de nuevo</Link> con tu cédula: la cruzamos con la Registraduría.</p>
+        ) : objetivos.length === 0 ? (
+          <p className="text-sm">Esta emergencia todavía no tiene proyectos ni contratos abiertos a reportes.</p>
+        ) : (
         <form action={reportar} encType="multipart/form-data" className="flex flex-col gap-3">
           <input type="hidden" name="e" value={e} />
-          <label className={etiqueta}>Contrato o proyecto<select name="objetivo" required className={campo}>
-            {objetivos.map((o) => <option key={o.id} value={o.id}>{o.rubro} · {o.razon} · {cop(o.monto)} · {o.motivo.slice(0, 60)}</option>)}</select></label>
-          <label className={etiqueta}>Tipo<select name="tipo" className={campo}><option value="HALLAZGO">Hallazgo</option><option value="EVIDENCIA">Evidencia de entrega</option><option value="OTRO">Otro</option></select></label>
-          <label className={etiqueta}>¿Qué viste?<textarea name="descripcion" required minLength={20} rows={4} className={campo} /></label>
-          <label className={etiqueta}>Evidencia: foto (con fecha y ubicación), video o documento
-            <input type="file" name="evidencia" required accept="image/*,video/*,application/pdf" className={campo} /></label>
+          <label className={etiqueta}>Proyecto o contrato<select name="objetivo" required defaultValue={uno(sp.o) || undefined} className={campo}>
+            {objetivos.map((o) => <option key={o.id} value={o.id}>{o.tipo === "PROYECTO" ? "Proyecto" : "Contrato"} · {o.nombre.slice(0, 60)}{o.municipio ? ` · ${o.municipio}` : ""} · {cop(o.monto)}</option>)}</select></label>
+          <div className="grid gap-3 sm:grid-cols-2">
+            <label className={etiqueta}>Tipo<select name="tipo" className={campo}><option value="HALLAZGO">Hallazgo</option><option value="EVIDENCIA">Evidencia de entrega</option><option value="OTRO">Otro</option></select></label>
+            <label className={etiqueta}>Gravedad<select name="gravedad" className={campo}><option value="NORMAL">Normal</option><option value="GRAVE">Grave (obra inexistente, riesgo para la vida, fraude)</option></select></label>
+          </div>
+          <label className={etiqueta}>¿Qué viste?<textarea name="descripcion" required minLength={20} rows={4} className={campo} placeholder="Qué, dónde y cuándo. Sin datos personales de terceros." /></label>
+          <fieldset className="grid gap-3 rounded-lg border p-3 sm:grid-cols-2">
+            <legend className="px-1 text-sm font-medium">Evidencia</legend>
+            <label className={etiqueta}>Tomar foto ahora (recomendado)
+              <input type="file" name="camara" accept="image/*" capture="environment" className={campo} /></label>
+            <label className={etiqueta}>O subir foto, video o PDF
+              <input type="file" name="evidencia" accept="image/jpeg,image/png,image/webp,image/heic,video/mp4,video/quicktime,video/webm,application/pdf" className={campo} /></label>
+            <p className="text-xs text-muted-foreground sm:col-span-2">Una foto tomada en el lugar, con la ubicación del celular activada, es la evidencia más fuerte. Fotos editadas, generadas o de otro lugar pierden peso.</p>
+          </fieldset>
           <Geo />
-          <p className="text-xs text-muted-foreground">La fecha y la hora las pone el servidor. Recibirás un radicado y un hash como comprobante.</p>
-          <button className={boton}>Enviar reporte</button>
+          <p className="text-xs text-muted-foreground">La fecha y la hora las pone el servidor. Recibirás un radicado y un hash como comprobante. Un reporte falso confirmado suspende la cuenta.</p>
+          <Enviar className={`${boton} w-full sm:w-auto`} pendiente="Revisando la evidencia…">Enviar reporte</Enviar>
         </form>
+        )}
       </Tarjeta>
       {mios.length > 0 && (
         <Tarjeta titulo="Mis reportes">
           {mios.map((m) => (
             <Card key={m.radicado} size="sm" className="space-y-1 px-3">
-              <p><Sello estado={m.estado} /> <span className="font-medium">{m.radicado}</span> <span className="text-xs text-muted-foreground">{m.ts.slice(0, 16)}</span></p>
+              <p><Sello estado={m.estado} /> <span className="font-medium">{m.radicado}</span>{m.gravedad === "GRAVE" && <span className="text-xs font-medium text-red-700"> · grave</span>} <span className="text-xs text-muted-foreground">{m.ts.slice(0, 16)}</span></p>
               <p className="text-sm">{m.descripcion}</p>
               <p className="font-mono text-xs break-all text-muted-foreground">hash {m.hash}</p>
-              {m.marcas.length > 0 && <p className="text-xs text-orange-800">Para revisión: {m.marcas.join("; ")}</p>}
+              {m.estado === "DESCARTADO" && (
+                <form action={apelarReporte} className="mt-2 grid gap-2 rounded-lg border border-dashed p-2 sm:grid-cols-[1fr_170px_auto] sm:items-end">
+                  <input type="hidden" name="radicado" value={m.radicado} />
+                  <label className={etiqueta}>Apelar ante segunda instancia<input name="motivo" required minLength={15} className={campo} placeholder="Por qué no debió descartarse" /></label>
+                  <label className={etiqueta}>Instancia<select name="instancia" className={campo}><option value="CONTRALORIA">Contraloría</option>
+                    <option value="PROCURADURIA">Procuraduría</option><option value="VEEDURIA">Veeduría</option></select></label>
+                  <button className={botonSecundario}>Apelar</button>
+                </form>
+              )}
             </Card>
           ))}
         </Tarjeta>

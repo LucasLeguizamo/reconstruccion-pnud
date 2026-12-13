@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 
-export const NOMBRE = "Reconstrucción";
+export const NOMBRE = "Control Previo";
 export const REPOSITORIO = "https://github.com/LucasLeguizamo/reconstruccion-pnud";
 export const DESCRIPCION = "Control previo del gasto de emergencias en Colombia: cupos por rubro, libro auditable y observación de contratos SECOP II con ClickHouse.";
 
@@ -53,6 +53,14 @@ export const PAGINAS = {
   '/pqr': {
     titulo: 'PQR a la Contraloría con evidencia del libro',
     descripcion: 'Conoce cómo se preparan peticiones, quejas y denuncias con reglas y evidencia del libro. Una persona revisa y radica; el sistema nunca envía la denuncia.',
+  },
+  '/proyectos': {
+    titulo: 'Proyectos y contratos de la emergencia, sin cuenta',
+    descripcion: 'Consulta qué se contrató, dónde, con quién y por cuánto, y los hallazgos ciudadanos confirmados. Para aportar evidencia hace falta una cuenta verificada.',
+  },
+  '/pqrs': {
+    titulo: 'Peticiones, quejas y reclamos a las entidades',
+    descripcion: 'Radica una petición, queja, reclamo, sugerencia o denuncia sobre el gasto de la emergencia, incluso anónima, y sigue su respuesta con el radicado y el código.',
   },
 } as const;
 

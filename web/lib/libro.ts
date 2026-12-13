@@ -42,7 +42,9 @@ const NUM = ["umbral_alerta", "umbral_critico", "umbral_bloqueo", "aprobaciones_
   "dup_tolerancia_cantidad", "dup_tolerancia_precio",
   "fracc_ventana_dias", "aprobaciones_fraccionamiento", "aprobaciones_resolver_alerta",
   // S9 capacidad (PARAMETROS §5): reusa los umbrales y puntos de A17/A27 (§21), ADR 0014.
-  "aud_capacidad_multiplo", "aud_capacidad_multiplo_grave", "aud_puntos_A17", "aud_puntos_A27"] as const;
+  "aud_capacidad_multiplo", "aud_capacidad_multiplo_grave", "aud_puntos_A17", "aud_puntos_A27",
+  // S2, S4 y S6 al asignar (PARAMETROS §5).
+  "s2_puntos", "s4_puntos", "s6_puntos", "s4_multiplo", "s6_concentracion", "score_alerta_min", "score_no_validado_min"] as const;
 // Claves de texto. gate_historial_nivel_min: S10 historial (PARAMETROS §5, ADR 0026).
 const TXT = ["rubro_reserva", "gate_historial_nivel_min"] as const;
 // Niveles que puede tomar gate_historial_nivel_min: un valor fuera de la lista no se adivina, falla cerrado.
@@ -137,14 +139,33 @@ function base(detalle: string | undefined): Record<string, number> | undefined {
   try { return JSON.parse(detalle).pesos_base; } catch { return undefined; }
 }
 
-// `alAsignar`: además del registro, lo que la compuerta evalúa al asignar: patrimonio (S9) e historial en SECOP (S10).
+// Proveedor validado y lo que hace falta para S2, S4 y S6: CIIU con sus rubros afines (ciiu_rubro) y su mayor contrato
+// público previo (proveedor_historial, SECOP I/II). `alAsignar`: además, patrimonio (S9) e historial en SECOP (S10).
 async function leerProveedor(c: ClickHouseClient, emergencia_id: string, nit: string, alAsignar = false): Promise<Proveedor | undefined> {
-  const r = await filas<Proveedor>(c,
-    `SELECT nit, toString(estado) AS estado, toString(fecha_inscripcion) AS fecha_inscripcion
+  const [r] = await filas<Proveedor & { score: number }>(c,
+    `SELECT nit, toString(estado) AS estado, toString(fecha_inscripcion) AS fecha_inscripcion, toUInt8(score) AS score, toString(ciiu) AS ciiu
      FROM proveedores FINAL WHERE emergencia_id = {e:String} AND nit = {n:String}`, { e: emergencia_id, n: nit });
-  if (!r[0] || !alAsignar) return r[0];
-  const [patrimonio, historial] = await Promise.all([leerPatrimonio(c, nit), leerHistorial(c, nit)]);
-  return { ...r[0], patrimonio, historial };
+  if (!r) return undefined;
+  const division = (r.ciiu ?? "").replace(/\D/g, "").slice(0, 2);
+  const [mapa, hist, patrimonio, historial] = await Promise.all([
+    filas<{ division: string; rubro: string }>(c, `SELECT division, rubro FROM ciiu_rubro FINAL`, {}),
+    filas<{ m: string }>(c, `SELECT toString(argMax(mayor_previo, version)) AS m FROM proveedor_historial WHERE nit = {n:String}`, { n: nit }),
+    alAsignar ? leerPatrimonio(c, nit) : undefined,
+    alAsignar ? leerHistorial(c, nit) : undefined,
+  ]);
+  const p: Proveedor = { ...r, score: Number(r.score), rubros_ciiu: mapa.filter((x) => x.division === division).map((x) => x.rubro),
+    rubros_mapeados: [...new Set(mapa.map((x) => x.rubro))], mayor_previo: hist.length && hist[0].m !== "" ? Number(hist[0].m) : null };
+  return alAsignar ? { ...p, patrimonio, historial } : p;
+}
+
+// D1 entre emergencias: la misma factura electrónica (CUFE) no se cobra dos veces aunque sea en otra emergencia.
+async function cufeEnOtra(c: ClickHouseClient, emergencia_id: string, cufe: string) {
+  const [r] = await filas<{ emergencia_id: string; factura_id: string; numero: string }>(c,
+    `SELECT emergencia_id, factura_id, JSONExtractString(detalle, 'numero') AS numero FROM eventos_libro
+     WHERE tipo = 'FACTURA' AND emergencia_id != {e:String}
+       AND replaceRegexpAll(upperUTF8(trimBoth(JSONExtractString(detalle, 'cufe'))), '[[:space:]]+', '') = {c:String}
+     ORDER BY ts LIMIT 1`, { e: emergencia_id, c: cufe.trim().toUpperCase().replace(/\s+/g, "") });
+  return r;
 }
 
 // Historial para S10 (PARAMETROS §5, ADR 0026): contratos del proveedor en v_score_contrato (última corrida de la
@@ -193,6 +214,8 @@ async function leerPatrimonio(c: ClickHouseClient, nit: string) {
 // registrar() lo verifica contra el libro antes de escribirlo en el `detalle` del evento: no se confía en el cliente.
 export type Pedido = Solicitud & { emergencia_id: string; proveedor_nit?: string; reenvio_de?: string };
 
+const FUENTE_PRECIO: Record<string, string> = { TVEC: "la Tienda Virtual del Estado", CCE_AMP_2026: "los acuerdos marco de Colombia Compra" };
+
 // Precio techo vigente hoy por ítem (PARAMETROS §4 referencia 3). Ítem fuera del catálogo activo: en_catalogo false
 // (la compuerta rechaza la factura, CATALOGO). Sin techo vigente: null (SIN_REFERENCIA, retiene el pago).
 async function conTecho(c: ClickHouseClient, lineas: Linea[]): Promise<Linea[]> {
@@ -201,10 +224,19 @@ async function conTecho(c: ClickHouseClient, lineas: Linea[]): Promise<Linea[]> 
             (isNull(techo_vigente_desde) OR techo_vigente_desde <= today()) AND (isNull(techo_vigente_hasta) OR techo_vigente_hasta >= today()) AS vigente
      FROM catalogo_items FINAL WHERE codigo IN {items:Array(String)} AND activo = 1`, { items: [...new Set(lineas.map((l) => l.item))] });
   const m = new Map(cat.map((r) => [r.codigo, r]));
+  // Referencia 2 (PARAMETROS §4): mediana de precios públicos del ítem en ventana_referencia_meses, con al menos
+  // n_min_mediana_local observaciones. Solo alerta (SOBREPRECIO_MERCADO).
+  const mer = await filas<{ item: string; mediana: string; n: string; fuentes: string[] }>(c,
+    `WITH (SELECT toFloat64(argMax(valor_num, version)) FROM parametros WHERE emergencia_id = '*' AND clave = 'ventana_referencia_meses') AS meses,
+          (SELECT toFloat64(argMax(valor_num, version)) FROM parametros WHERE emergencia_id = '*' AND clave = 'n_min_mediana_local') AS n_min
+     SELECT item_catalogo AS item, toString(round(quantileExact(0.5)(precio_unitario))) AS mediana, toString(count()) AS n, groupUniqArray(fuente) AS fuentes
+     FROM precios_referencia WHERE item_catalogo IN {items:Array(String)} AND precio_unitario > 0 AND fecha >= today() - toIntervalMonth(toUInt32(meses))
+     GROUP BY item_catalogo HAVING count() >= n_min`, { items: [...new Set(lineas.map((l) => l.item))] });
+  const mm = new Map(mer.map((r) => [r.item, { mediana: Number(r.mediana), n: Number(r.n), fuente: r.fuentes.map((f) => FUENTE_PRECIO[f] ?? f).join(" y ") }]));
   return lineas.map((l) => {
     const r = m.get(l.item);
     return { ...l, en_catalogo: !!r, nombre: r?.nombre ?? l.item, techo: r?.vigente && r.techo != null ? Number(r.techo) : null,
-      techo_fuente: r?.techo != null ? `techo del catálogo (${r.responsable || "sin responsable"})` : "SIN_REFERENCIA" };
+      techo_fuente: r?.techo != null ? `techo del catálogo (${r.responsable || "sin responsable"})` : "SIN_REFERENCIA", mercado: mm.get(l.item) ?? null };
   });
 }
 
@@ -229,7 +261,10 @@ async function alertasDe(c: ClickHouseClient, emergencia_id: string, filtro: str
 async function completar(c: ClickHouseClient, pedido: Pedido, estado: Estado): Promise<Solicitud> {
   const e = pedido.emergencia_id;
   if (pedido.tipo === "ASIGNACION" && pedido.proveedor_nit) return { ...pedido, proveedor: await leerProveedor(c, e, pedido.proveedor_nit, true) };
-  if (pedido.tipo === "FACTURA") return { ...pedido, lineas: await conTecho(c, pedido.lineas) };
+  if (pedido.tipo === "FACTURA") {
+    const [lineas, otra] = await Promise.all([conTecho(c, pedido.lineas), pedido.cufe ? cufeEnOtra(c, e, pedido.cufe) : undefined]);
+    return { ...pedido, lineas, cufe_en_otra: otra };
+  }
   if (pedido.tipo === "RECIBIDO") return { ...pedido, lineas: await lineasDe(c, e, pedido.factura_id) };
   if (pedido.tipo === "PAGO") {
     const nit = estado.facturas[pedido.factura_id]?.nit;
@@ -353,6 +388,16 @@ export async function rechazoPorFirma(pedido: Pedido, c: ClickHouseClient = clie
   return registrar(pedido, c);
 }
 
+// Id del próximo intento de una operación: el mismo mientras no haya rechazos (un reintento no duplica), y uno nuevo por
+// cada rechazo, para que la compuerta vuelva a evaluar cuando cambia la causa (p. ej. el proveedor queda validado).
+export async function idIntento(e: string, base: string, c: ClickHouseClient = cliente()): Promise<string> {
+  const [r] = await filas<{ n: string }>(c,
+    `SELECT count() AS n FROM eventos_libro WHERE emergencia_id = {e:String} AND tipo = 'RECHAZO' AND (id = {b:String} OR startsWith(id, {p:String}))`,
+    { e, b: base, p: `${base}:` });
+  const n = Number(r?.n ?? 0);
+  return n ? `${base}:${n + 1}` : base;
+}
+
 // Evalúa sin registrar, fuera de la cola: solo sirve para que la UI sepa si debe pedir la segunda firma antes de
 // enviar. La decisión que cuenta es la de registrar(), que vuelve a leer el estado dentro de la cola.
 export async function simular(pedido: Pedido, c: ClickHouseClient = cliente()): Promise<Decision> {
@@ -379,7 +424,7 @@ export async function registrarRechazo(pedido: Pedido, regla: string, motivo: st
   const v: Evento = {
     id: pedido.id, tipo: "RECHAZO", rubro: rubroDe(pedido), monto: montoDe(pedido),
     usuario: pedido.usuario, motivo, regla, tipo_intentado: pedido.tipo, actor_id: pedido.actor_id,
-    proveedor_nit: pedido.tipo === "ASIGNACION" ? pedido.proveedor_nit : undefined,
+    proveedor_nit: pedido.tipo === "ASIGNACION" ? pedido.proveedor_nit : pedido.tipo === "FACTURA" ? pedido.nit : undefined,
     asignacion_id: pedido.tipo === "LIBERACION" || pedido.tipo === "FACTURA" ? pedido.asignacion_id : undefined,
     factura_id: "factura_id" in pedido ? pedido.factura_id : undefined,
   };

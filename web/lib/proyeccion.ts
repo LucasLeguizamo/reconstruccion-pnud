@@ -18,3 +18,6 @@ export function proyectar(rubro: string, disponible: number, asignaciones: { mon
   return { rubro, ritmo_diario: ritmo, dias_para_agotar: d, fecha_agotamiento: fecha,
     texto: `${rubro}: al ritmo de ${cop(ritmo)}/día (últimos ${proyeccion_ventana_dias} días) el disponible de ${cop(disponible)} se agota en ~${Math.ceil(d)} días (${fecha})` };
 }
+
+// Alerta de agotamiento (PARAMETROS §25): avisa cuando al ritmo actual el rubro se agota en proyeccion_alerta_dias o menos.
+export const agotaPronto = (p: Proyeccion, proyeccion_alerta_dias: number) => p.dias_para_agotar !== null && p.dias_para_agotar <= proyeccion_alerta_dias;

@@ -114,7 +114,8 @@ export async function Cobertura() {
           {tipos.length} tipos de irregularidad: {cuenta("COBERTURA")} con cobertura, {cuenta("PARCIAL")} parciales y{" "}
           {cuenta("SIN_COBERTURA")} sin cobertura. Por regla: cuántos marca hoy y sobre qué universo. «Contratos marcados» cuenta
           los contratos SECOP distintos que marca al menos una regla del tipo. Las reglas de la compuerta (D, SOBREPRECIO, R1,
-          S9, recibido) cuentan lo que pasó por ella; hoy son emergencias de demostración, no gasto real. Un hallazgo es una razón
+          S9, recibido) cuentan lo que pasó por ella en las emergencias reales: hoy, los contratos del sismo publicados en SECOP II;
+          las de facturas siguen en cero hasta que se cargue la primera factura. Un hallazgo es una razón
           para revisar, no una prueba (NORMATIVA §7.8).
         </CardDescription>
       </CardHeader>

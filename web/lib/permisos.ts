@@ -38,6 +38,8 @@ export const ACCION_ROL = {
   firmar_pqr: "SUPERVISOR", // firmar el borrador de una PQR a la Contraloría (ADR 0012, PARAMETROS §22)
   radicar_pqr: "SUPERVISOR", // registrar el número de radicado que devolvió el canal oficial
   descartar_pqr: "SUPERVISOR", // descartar una PQR con justificación
+  responder_pqrs: "COORDINADOR", // tramitar, responder o trasladar una PQRS ciudadana dirigida a SU entidad (Ley 1755 de 2015)
+  decidir_hallazgo_sync: "COORDINADOR", // registrar en la plataforma, escalar a la Contraloría o descartar un hallazgo de SECOP
 } as const satisfies Record<string, Rol>;
 export type Accion = keyof typeof ACCION_ROL;
 
@@ -119,6 +121,14 @@ export function leerSesion(token: string | undefined, secreto: string, ahora = D
 // Los parámetros salen del propio hash, no de este archivo.
 const scrypt = (pin: string, sal: Buffer, largo: number, o: ScryptOptions) =>
   new Promise<Buffer>((ok, mal) => scryptCb(pin, sal, largo, o, (e, k) => (e ? mal(e) : ok(k))));
+
+export async function hashPin(pin: string): Promise<string> {
+  const { randomBytes } = await import("node:crypto");
+  const N = 16384, r = 8, p = 1;
+  const sal = randomBytes(16);
+  const k = await scrypt(pin, sal, 32, { N, r, p, maxmem: 256 * N * r });
+  return `scrypt$${N}$${r}$${p}$${sal.toString("hex")}$${k.toString("hex")}`;
+}
 
 export async function verificarPin(pin: string, pin_hash: string): Promise<boolean> {
   const [alg, N, r, p, sal, hash, ...resto] = pin_hash.split("$");

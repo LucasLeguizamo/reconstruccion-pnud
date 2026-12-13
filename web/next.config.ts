@@ -10,6 +10,8 @@ try {
 const nextConfig: NextConfig = {
   cacheComponents: true,
   partialPrefetching: true,
+  // Sin esto, abrir el dev server por 127.0.0.1 o la IP de red bloquea HMR y la app no hidrata.
+  allowedDevOrigins: ["127.0.0.1", "172.20.10.11"],
   // La API pública lee las consultas de ../db/queries del disco: entran en el trazado del despliegue.
   outputFileTracingRoot: join(import.meta.dirname, ".."),
   // Los paneles por actor (ADR 0029) leen el mismo 01_cuadre_actual.sql.

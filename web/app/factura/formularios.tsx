@@ -32,7 +32,7 @@ function Formulario({ accion, enviar, falta, children }: {
   return (
     <form className="flex flex-col gap-3" onSubmit={(ev) => { ev.preventDefault(); const f = new FormData(ev.currentTarget); startTransition(() => ejecutar(f)); }}>
       {children}
-      <GlassButton type="submit" size="lg" material="tinted" className="self-end bg-white text-[#0468B1]" disabled={pendiente || !!falta}>
+      <GlassButton type="submit" size="lg" material="tinted" className="self-end bg-accent text-accent-foreground" disabled={pendiente || !!falta}>
         {falta ?? (pendiente ? "Evaluando…" : enviar)}
       </GlassButton>
     </form>
@@ -167,7 +167,7 @@ export function Retenciones({ e, filas, falta, firmantes, solicitante }: {
   return (
     <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
       {filas.map((r) => (
-        <div key={r.id} className="rounded-2xl border bg-gradient-to-br from-[#0468B1] to-[#0b4f8a] p-4 text-white">
+        <div key={r.id} className="rounded-md border border-ink-foreground/15 bg-ink p-4 text-ink-foreground">
           <p className="text-base font-semibold">{r.factura} · <span className="font-mono">{r.regla}</span> · pago retenido</p>
           <p className="mt-1 text-sm text-white/85">{r.detalle}</p>
           <div className="mt-3">

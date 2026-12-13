@@ -9,7 +9,7 @@ import { rolesEn } from "@/lib/permisos.ts";
 import { cop, emergencia, entidadDe, uno, type SP } from "@/lib/paneles.ts";
 import { Card } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { Encabezado, Kpi, SinSesion, Seccion, Sello, Veredicto, boton, campo, etiqueta } from "@/components/panel";
+import { Encabezado, Kpi, Marco, SinSesion, Seccion, Sello, Veredicto, boton, campo, etiqueta } from "@/components/panel";
 import { postular } from "./acciones";
 
 export default function Page({ searchParams }: { searchParams: Promise<SP> }) {
@@ -42,12 +42,17 @@ async function Proveedores({ searchParams }: { searchParams: Promise<SP> }) {
   ]);
   const nombre = new Map(rubros.map((r) => [r.codigo, r.nombre]));
   return (
-    <>
-      <Encabezado antetitulo={`Proveedores · ${e}`} titulo="Convocatorias abiertas por rubro"
+    <Marco titulo="Proveedores" items={[
+      { href: "#conv", etiqueta: "Convocatorias" },
+      { href: "#mias", etiqueta: "Mis postulaciones" },
+      { href: `/login/registro?e=${encodeURIComponent(e)}`, etiqueta: "Registrar empresa" },
+      { href: `/transparencia?e=${encodeURIComponent(e)}`, etiqueta: "Tablero público" },
+    ]}>
+      <Encabezado embebido antetitulo={`Panel proveedores · Control previo · ${e}`} titulo="Convocatorias abiertas por rubro"
         bajada="Postúlate con el objeto del contrato y tu cotización. Solo se asigna a proveedores validados (RUES, SECOP, antecedentes).">
-        {!u && <Link href="/login?volver=/providers" className="inline-block rounded-lg bg-white px-4 py-2 text-sm font-medium text-[#0468B1]">Ingresar como proveedor</Link>}
+        {!u && <Link href={`/login?volver=${encodeURIComponent(`/providers?e=${e}`)}`} className={boton}>Ingresar como proveedor</Link>}
       </Encabezado>
-      <div className="mx-auto max-w-7xl space-y-6 px-4 py-6 sm:px-6">
+      <div className="space-y-6 px-4 py-6 sm:px-6">
         <Veredicto ok={uno(sp.ok)} err={uno(sp.err)} />
         {!puede && <SinSesion rol="PROVEEDOR" volver={`/providers?e=${e}`} />}
         {!puede && <p className="text-sm">¿Empresa nueva? <Link className="underline" href={`/login/registro?e=${encodeURIComponent(e)}`}>Registrarse con RUT y Cámara de Comercio</Link>.</p>}
@@ -94,6 +99,6 @@ async function Proveedores({ searchParams }: { searchParams: Promise<SP> }) {
           </Seccion>
         )}
       </div>
-    </>
+    </Marco>
   );
 }

@@ -39,7 +39,7 @@ export function Validar({ e, falta, costo }: { e: string; falta: string | null; 
           <GlassInputError match="valueMissing">Escribe el NIT.</GlassInputError>
           <GlassInputError match="patternMismatch">Solo números.</GlassInputError>
         </Field>
-        <GlassButton type="submit" size="lg" material="tinted" className="bg-white text-[#0468B1]" disabled={pendiente || !!falta}>
+        <GlassButton type="submit" size="lg" material="tinted" className="bg-accent text-accent-foreground" disabled={pendiente || !!falta}>
           {falta ?? (pendiente ? "Consultando…" : "Validar")}
         </GlassButton>
       </div>

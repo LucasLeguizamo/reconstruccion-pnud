@@ -8,8 +8,8 @@ import { registrarRechazoAccion } from "@/lib/libro.ts";
 import { decidir } from "@/lib/solicitudes.ts";
 import { decidirAntecedentes } from "@/lib/antecedentes.ts";
 import { antecedentesDe } from "@/lib/croma/externos.ts";
-import { transicionReporte, type EstadoReporte } from "@/lib/ciudadano.ts";
-import { aCH, alerta, entidadDe, entero, esUsuario, insertar, nuevaVersion, operador, sha256Archivo, texto, volver } from "@/lib/paneles.ts";
+import { confirmarGrave, debeSuspender, eventosDistintos, transicionReporte, type EstadoReporte } from "@/lib/ciudadano.ts";
+import { aCH, alerta, entidadDe, entero, esUsuario, insertar, marcarSimilar, nuevaVersion, operador, prm, sha256Archivo, texto, volver } from "@/lib/paneles.ts";
 
 const RUTA = "/tenant/panel";
 
@@ -33,6 +33,12 @@ export async function decidirSolicitud(f: FormData) {
     }
     volver(RUTA, e, { ok: false, regla: r.regla, motivo: r.motivo });
   }
+  const marca = texto(f.get("marca_similar"));
+  const [abierta] = await q<{ n: string }>(`SELECT count() AS n FROM alertas FINAL WHERE emergencia_id = {e:String} AND entidad_tipo = 'SOLICITUD'
+    AND entidad_id = {id:String} AND regla IN ('SIMILAR', 'SIMILAR_FRACC') AND estado = 'ABIERTA'`, { e, id });
+  if (Number(abierta?.n) > 0 && a === "APROBADA" && marca !== "COMPLEMENTARIA" && marca !== "POSIBLE_DUPLICIDAD")
+    volver(RUTA, e, { ok: false, regla: "SIMILAR", motivo: "hay una alerta de compra similar: márcala como complementaria o como posible duplicidad antes de aprobar" });
+  if (marca === "COMPLEMENTARIA" || marca === "POSIBLE_DUPLICIDAD") await marcarSimilar(e, "SOLICITUD", id, marca, u.id, texto(f.get("justificacion")));
   await nuevaVersion("solicitudes_gasto", "solicitudes_vigentes", id, { estado: a, decisor: u.id, justificacion: texto(f.get("justificacion")), evidencia,
     usuario: u.id, motivo: `${a === "APROBADA" ? "Aprobada" : "Bloqueada"} por ${u.id}` });
   volver(`${RUTA}`, e, { ok: true, motivo: `Solicitud ${id} ${a.toLowerCase()} con justificación y evidencia. ${a === "APROBADA" ? "El contratista ya puede asignarla: la compuerta decide el cupo." : ""}` });
@@ -42,6 +48,7 @@ export async function decidirSolicitud(f: FormData) {
 // que el validador decida con justificación.
 export async function revisarAntecedentes(f: FormData) {
   const e = texto(f.get("e")), nit = texto(f.get("nit"));
+  const RUTA = f.get("volver") === "/tenant/empresas" ? "/tenant/empresas" : "/tenant/panel";
   const u = await operador(ACCION_ROL.validar_proveedor, e, `revisar antecedentes de ${nit}`);
   if (!esUsuario(u)) volver(RUTA, e, { ok: false, regla: "R1", motivo: u.motivo });
   const [p] = await q<Record<string, unknown> & { razon_social: string; version: number }>(
@@ -77,17 +84,50 @@ export async function cerrarAlerta(f: FormData) {
   volver(RUTA, e, { ok: true, motivo: `Alerta ${id} ${estado.toLowerCase()} con justificación` });
 }
 
+// Revisión de un reporte ciudadano (PARAMETROS §25). Un hallazgo GRAVE no se publica con una sola firma: hace falta otra
+// confirmación de un validador distinto o reportes independientes (otros ciudadanos, otros dispositivos y otras redes).
+// «Falso» descarta y cuenta para suspender la cuenta de quien reportó.
 export async function revisarReporte(f: FormData) {
   const e = texto(f.get("e")), id = texto(f.get("reporte"));
   const u = await operador(ACCION_ROL.revisar_reporte, e, `revisar el reporte ${id}`);
   if (!esUsuario(u)) volver(RUTA, e, { ok: false, regla: "R1", motivo: u.motivo });
-  const a = texto(f.get("estado")) as EstadoReporte, motivo = texto(f.get("motivo"));
+  const pedido = texto(f.get("estado")), motivo = texto(f.get("motivo"));
+  const falso = pedido === "FALSO", a = (falso ? "DESCARTADO" : pedido) as EstadoReporte;
   if (!motivo) volver(RUTA, e, { ok: false, regla: "JUSTIFICACION", motivo: "la revisión de un reporte exige motivo" });
-  const [r] = await q<{ estado: EstadoReporte }>(`SELECT toString(estado) AS estado FROM reportes_vigentes WHERE id = {id:String}`, { id });
+  const [r] = await q<{ estado: EstadoReporte; gravedad: string; objetivo: string; ciudadano_id: string; dispositivo: string; red: string; confirmaciones: string[]; radicado: string }>(
+    `SELECT toString(estado) AS estado, toString(gravedad) AS gravedad, objetivo, ciudadano_id, dispositivo, red, confirmaciones, radicado
+     FROM reportes_vigentes WHERE id = {id:String} AND emergencia_id = {e:String}`, { id, e });
   const t = r ? transicionReporte(r.estado, a) : `el reporte ${id} no existe`;
   if (t) volver(RUTA, e, { ok: false, regla: "ESTADO", motivo: t });
-  await nuevaVersion("reportes_ciudadanos", "reportes_vigentes", id, { estado: a, revisado_por: u.id, motivo });
-  volver(RUTA, e, { ok: true, motivo: `Reporte ${id} pasa a ${a}${a === "CONFIRMADO" ? ": se publica en /transparencia sin datos de quien reportó" : ""}` });
+
+  if (a === "CONFIRMADO" && r.gravedad === "GRAVE") {
+    const p = await prm(e, ["hallazgo_grave_confirmaciones", "hallazgo_grave_reportes_independientes"] as const);
+    const otros = await q<{ id: string; dispositivo: string; red: string }>(
+      `SELECT id, dispositivo, red FROM reportes_vigentes WHERE emergencia_id = {e:String} AND objetivo = {o:String} AND id != {id:String}
+         AND ciudadano_id != {c:String} AND falso = 0 AND toString(estado) != 'DESCARTADO'
+         AND (dispositivo = '' OR dispositivo != {d:String}) AND (red = '' OR red != {r:String})`,
+      { e, o: r.objetivo, id, c: r.ciudadano_id, d: r.dispositivo, r: r.red });
+    const g = confirmarGrave({ confirmaciones: r.confirmaciones, usuario: u.id, independientes: eventosDistintos(otros), prm: p });
+    if (!g.listo) {
+      await nuevaVersion("reportes_ciudadanos", "reportes_vigentes", id, { estado: "EN_REVISION", confirmaciones: g.firmas, revisado_por: u.id, motivo });
+      volver(RUTA, e, { ok: true, motivo: `Reporte ${r.radicado}: tu confirmación quedó registrada. Falta para publicarlo: ${g.texto}` });
+    }
+    await nuevaVersion("reportes_ciudadanos", "reportes_vigentes", id, { estado: "CONFIRMADO", confirmaciones: g.firmas, revisado_por: u.id, motivo: `${motivo} · ${g.texto}` });
+    volver(RUTA, e, { ok: true, motivo: `Hallazgo grave ${r.radicado} confirmado (${g.texto}): se publica sin datos de quien reportó` });
+  }
+
+  await nuevaVersion("reportes_ciudadanos", "reportes_vigentes", id, { estado: a, revisado_por: u.id, motivo, ...(falso ? { falso: 1 } : {}) });
+  if (falso) {
+    const p = await prm("*", ["reportes_falsos_suspension"] as const);
+    const [h] = await q<{ n: string }>(`SELECT count() AS n FROM reportes_vigentes WHERE ciudadano_id = {c:String} AND falso = 1`, { c: r.ciudadano_id });
+    if (debeSuspender(Number(h?.n ?? 0), p.reportes_falsos_suspension)) {
+      await nuevaVersion("ciudadanos", "ciudadanos_vigentes", r.ciudadano_id, { estado: "SUSPENDIDO", motivo: `reporte falso ${r.radicado}: ${motivo}` });
+      await alerta(e, { regla: "REPORTE_FALSO", nivel: "INFO", entidad_tipo: "CIUDADANO", entidad_id: r.ciudadano_id, valor: Number(h?.n ?? 0),
+        umbral: p.reportes_falsos_suspension, unidad: "reportes falsos", detalle: `Cuenta suspendida por reporte falso ${r.radicado} (puede apelar el descarte)`, evidencia: { reporte: id } });
+      volver(RUTA, e, { ok: true, motivo: `Reporte ${r.radicado} descartado como falso; la cuenta de quien reportó queda suspendida (puede apelar)` });
+    }
+  }
+  volver(RUTA, e, { ok: true, motivo: `Reporte ${r.radicado} pasa a ${a}${falso ? " (falso)" : ""}${a === "CONFIRMADO" ? ": se publica sin datos de quien reportó" : ""}` });
 }
 
 export async function abrirConvocatoria(f: FormData) {

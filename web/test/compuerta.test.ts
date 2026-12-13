@@ -2,7 +2,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { patrimonioDeRues, type Rues } from "../lib/croma/senales.ts";
-import { aplicar, capacidad, evaluar, historialSecop, type Historial, normNumero, pendienteDeResolver, pideFirma, semaforo, sobregiro, tope, PPM, type Actor, type AlertaGuardada, type Estado, type Linea, type Proveedor, type Solicitud } from "../lib/compuerta.ts";
+import { aplicar, capacidad, evaluar, historialSecop, type Historial, normNumero, pendienteDeResolver, pideFirma, semaforo, sobregiro, tope, PPM, type Actor, type AlertaGuardada, type Estado, type Linea, type Proveedor, type Solicitud, senalesAsignacion, sobreprecioMercado } from "../lib/compuerta.ts";
 
 // Mismos valores que la semilla v1 de `parametros` (PARAMETROS §2, §3, §4, §5 y §8).
 const prm = {
@@ -15,6 +15,7 @@ const prm = {
   aud_capacidad_multiplo: 10, aud_capacidad_multiplo_grave: 50, aud_puntos_A17: 20, aud_puntos_A27: 40,
   // S10 historial (PARAMETROS §5, ADR 0026).
   gate_historial_nivel_min: "ALTO",
+  s2_puntos: 20, s4_puntos: 15, s6_puntos: 10, s4_multiplo: 5, s6_concentracion: 0.3, score_alerta_min: 30, score_no_validado_min: 60,
 };
 const PESOS = { AGUA: 200000, ALB: 250000, SAL: 200000, ALI: 200000, LOG: 100000, RES: 50000 };
 // Actores (PARAMETROS §8): «coop» verificado con compromiso holgado para las adiciones de los tests de recálculo.
@@ -1203,4 +1204,76 @@ test("instancia única: la compuerta no escribe en funciones de Vercel, Lambda n
   assert.match(instanciaUnica({ AWS_LAMBDA_FUNCTION_NAME: "f" }, false) ?? "", /Lambda/);
   assert.match(instanciaUnica({}, true) ?? "", /worker de cluster/);
   assert.match(instanciaUnica({ NODE_APP_INSTANCE: "0" }, false) ?? "", /worker de cluster/, "PM2 en modo cluster");
+});
+
+test("reprogramación con rubros nuevos: entra un rubro declarado; sin declararlo se rechaza; Σ sigue en 100 %", () => {
+  const e = base({ ALB: 100_000_000 });
+  const pesos = { ...PESOS, LOG: 50_000, R09: 50_000 };
+  const sin = evaluar(e, { tipo: "REPROGRAMACION", id: "n0", usuario: "coord1", motivo: "nuevo rubro", pesos });
+  assert.equal(sin.aceptado, false);
+  assert.equal(sin.regla, "PESOS");
+  const d = evaluar(e, { tipo: "REPROGRAMACION", id: "n1", usuario: "coord1", motivo: "nuevo rubro", pesos, rubros_nuevos: ["R09"] });
+  assert.ok(d.aceptado, d.motivo);
+  const despues = aplicar(e, d.eventos);
+  assert.equal(tope(despues, "R09"), 100_000_000);
+  assert.equal(Object.values(despues.pesos).reduce((a, b) => a + b, 0), PPM);
+  assert.equal(Object.values(despues.pesos_base).reduce((a, b) => a + b, 0), PPM);
+  for (const malo of ["AGUA", "GLOBAL", "r-9"])
+    assert.equal(evaluar(e, { tipo: "REPROGRAMACION", id: "n2", usuario: "coord1", motivo: "m", pesos, rubros_nuevos: [malo] }).regla, "PESOS");
+});
+
+test("distribución inicial de una emergencia nueva: todos los rubros entran como nuevos", () => {
+  const e: Estado = { ...base(), total: 0, pesos: {}, pesos_base: {} };
+  const pesos = { R01: 310_000, R02: 180_000, R03: 170_000, R04: 130_000, R05: 90_000, R06: 60_000, R07: 40_000, R08: 20_000 };
+  const d = evaluar(e, { tipo: "REPROGRAMACION", id: "i", usuario: "coord1", motivo: "distribución inicial", pesos, rubros_nuevos: Object.keys(pesos) });
+  assert.ok(d.aceptado, d.motivo);
+  assert.deepEqual(aplicar(e, d.eventos).pesos, pesos);
+  const mal = evaluar(e, { tipo: "REPROGRAMACION", id: "i2", usuario: "coord1", motivo: "m", pesos: { ...pesos, R08: 10_000 }, rubros_nuevos: Object.keys(pesos) });
+  assert.equal(mal.regla, "PESOS");
+});
+
+// ── Reglas de alertas del tablero: CUFE entre emergencias, S2/S4/S6 al asignar, sobreprecio de mercado ──────────────
+
+test("D1 entre emergencias: un CUFE ya aceptado en otra emergencia rechaza la factura con alerta enlazada", () => {
+  const d = evaluar(conAsignacion(), fac({ cufe_en_otra: { emergencia_id: "inundacion-2026", factura_id: "f-77", numero: "FE-77" } }));
+  assert.equal(d.aceptado, false);
+  assert.equal(d.regla, "D1");
+  assert.match(d.motivo, /repite el CUFE de la FE-77 \(f-77\), ya aceptada en la emergencia inundacion-2026/);
+  assert.equal(JSON.parse(d.alertas![0].evidencia!).original, "f-77");
+});
+
+test("S2, S4 y S6 al asignar: suman al score, piden segunda firma o rechazan, y sin dato no se evalúan", () => {
+  const e = base();
+  const t = tope(e, "ALB"); // 500 M
+  const p = { ...prov(), score: 0, ciiu: "4290", rubros_ciiu: ["LOG"], rubros_mapeados: ["ALB", "LOG"], mayor_previo: 1_000_000 };
+  const s = senalesAsignacion(e, { rubro: "ALB", monto: 40_000_000 }, p, t);
+  assert.deepEqual(s.map((x) => x.codigo), ["S2", "S4"]);
+  assert.match(s[1].texto, /40 veces su mayor contrato previo/);
+  assert.deepEqual(senalesAsignacion(e, { rubro: "ALB", monto: 40_000_000 }, { ...prov(), ciiu: "4290", mayor_previo: null }, t), []);
+  e.asignaciones = { x: { rubro: "ALB", proveedor_nit: "900", monto: 120_000_000, facturado: 0, causado: 0, pagado: 0, fecha: "2026-11-01" } };
+  assert.deepEqual(senalesAsignacion(e, { rubro: "ALB", monto: 40_000_000 }, prov(), t).map((x) => x.codigo), ["S6"]);
+
+  const firma = evaluar(base(), asig("ALB", 40_000_000, { proveedor: { ...p, score: 0 } })); // 0 + 20 + 15 = 35 ≥ 30
+  assert.equal(firma.regla, "FIRMAS");
+  assert.match(firma.motivo, /score del proveedor con esta asignación 35/);
+  assert.ok(evaluar(base(), asig("ALB", 40_000_000, { proveedor: { ...p, score: 0 }, aprobaciones: ["aprob1"] })).aceptado);
+  const no = evaluar(base(), asig("ALB", 40_000_000, { proveedor: { ...p, score: 25 } })); // 25 + 35 = 60
+  assert.equal(no.regla, "PROVEEDOR");
+  assert.deepEqual(no.alertas!.map((x) => x.regla), ["S2", "S4"]);
+  const ok = evaluar(base(), asig("ALB", 4_000_000, { proveedor: { ...p, rubros_ciiu: ["ALB"] } }));
+  assert.ok(ok.aceptado);
+  assert.equal(ok.alertas, undefined);
+});
+
+test("sobreprecio de mercado: mediana pública con n mínimo, alerta sin retener el pago", () => {
+  const caro = { ...carpa(20, 1_300_000), techo: 2_000_000, mercado: { mediana: 1_000_000, n: 12, fuente: "la Tienda Virtual del Estado" } };
+  assert.equal(sobreprecioMercado(base(), [caro]).length, 1);
+  assert.match(sobreprecioMercado(base(), [caro])[0].texto, /mediana de la Tienda Virtual del Estado \$1\.000\.000 \(n = 12, \+30 %\)/);
+  assert.equal(sobreprecioMercado(base(), [{ ...caro, mercado: null }]).length, 0);
+  const e = conAsignacion();
+  e.asignaciones.a1.monto = 50_000_000;
+  const d = evaluar(e, fac({ lineas: [caro] }));
+  assert.ok(d.aceptado);
+  const m = d.alertas!.find((x) => x.regla === "SOBREPRECIO_MERCADO")!;
+  assert.equal(m.nivel, "ALERTA");
 });

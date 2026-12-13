@@ -41,7 +41,7 @@ async function Parametros({ searchParams }: { searchParams: Promise<SP> }) {
   const sp = await searchParams;
   await io(); // sesión y parámetros se leen en cada petición (Cache Components)
   const lista = await emergencias();
-  const e = uno(sp.e) || String(lista.find((x) => x.id !== "observacion")?.id ?? "sismo-demo");
+  const e = uno(sp.e) || String(lista.find((x) => x.id !== "observacion")?.id ?? "");
   const clave = uno(sp.clave);
   if (!lista.some((x) => x.id === e)) return <p className="mx-auto max-w-7xl px-6 py-10">No hay emergencia «{e}».</p>;
 
@@ -72,7 +72,7 @@ async function Parametros({ searchParams }: { searchParams: Promise<SP> }) {
 
   return (
     <>
-      <section className="bg-gradient-to-br from-[#0468B1] via-[#0b4f8a] to-[#0f766e] text-white">
+      <section className="border-t-4 border-accent bg-ink text-ink-foreground">
         <div className="mx-auto max-w-7xl px-6 pt-8 pb-6">
           <p className="text-sm font-medium tracking-wide text-white/75 uppercase">Parámetros vigentes · lectura pública · {e}</p>
           <div className="mt-2 flex flex-wrap items-end justify-between gap-6">
