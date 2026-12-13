@@ -24,8 +24,8 @@ echo "== 0. base limpia"
 DB=default ch "DROP DATABASE IF EXISTS $T" >/dev/null
 "$ROOT/db/apply.sh" "$T" || exit 1
 "$ROOT/db/apply.sh" "$T" || exit 1   # idempotencia
-check "schema idempotente: 69 parametros, sin duplicar" "$(ch "SELECT count() FROM parametros")" "69"
-check "29 objetos (28 tablas y vistas + MV)" "$(ch "SELECT count() FROM system.tables WHERE database='$T'")" "29"
+check "schema idempotente: 77 parametros, sin duplicar" "$(ch "SELECT count() FROM parametros")" "77"
+check "37 objetos (36 tablas y vistas + MV)" "$(ch "SELECT count() FROM system.tables WHERE database='$T'")" "37"
 "$ROOT/db/apply.sh" "$T" "$ROOT/db/test/escenario.sql" || exit 1
 
 echo "== 1. cuadre"
@@ -157,9 +157,10 @@ check "C2 concentracion: Prov 1 tiene 91 % de E1 en 2026 (5 contratos con valor)
 check "C3 posible duplicado: k2 repite objeto y valor (+0.5 %) de k1" "$(ag C3)" "k2 0"
 ch "INSERT INTO contratos_observados (id_contrato,nit_entidad,entidad,departamento,ciudad,estado_contrato,tipo_de_contrato,justificacion,unspsc,objeto,fecha_firma,persona_natural,proveedor_id,proveedor,valor)
   SELECT concat('m', toString(number)), concat('EM', toString(number)), 'Ent', 'Choco', 'Quibdo', 'Activo', 'Compraventa', 'Urgencia manifiesta',
-         '50192100', 'Raciones', toDateTime64('2025-01-01', 3, 'UTC') + toIntervalDay(number * 40), 0, concat('M', toString(number)), 'Prov', if(number = 10, 12000000, 1000000)
+         '50192100', 'Raciones', toDateTime64('2025-01-01', 3, 'UTC') + toIntervalDay(number * 40), 0, concat('M', toString(number)), 'Prov', if(number = 10, 20000000, 1000000)
   FROM numbers(11)" >/dev/null
-check "C4 monto atipico: 12 M frente a mediana 1 M de 11 contratos del mismo UNSPSC" "$(ag C4)" "m10 12"
+check "C4 monto atipico: 20 M frente a mediana 1 M de 11 contratos del mismo UNSPSC (umbral 15x, ADR 0009)" "$(ag C4)" "m10 20"
+check "v_contratos_std: k1 (Choco, 2026-08-11, sin mencion del sismo) es CANDIDATO; m0 (2025) PRE_CRISIS" "$(ch "SELECT arrayStringConcat(groupArray(crisis_estado),',') FROM (SELECT crisis_estado FROM v_contratos_std WHERE id_contrato IN ('k1','m0') ORDER BY id_contrato)")" "CANDIDATO,PRE_CRISIS"
 check "C5 ejecucion: k5 publicado en 0 con 5 M facturado" "$(ag C5)" "k5 5000000"
 check "v_contratos: rubro sugerido por UNSPSC (56 -> ALB, 80 -> OTRO)" "$(ch "SELECT arrayStringConcat(groupArray(rubro_sugerido),',') FROM (SELECT rubro_sugerido FROM v_contratos WHERE id_contrato IN ('k1','k4') ORDER BY id_contrato)")" "ALB,OTRO"
 
@@ -185,7 +186,7 @@ check "dentro del override gana la ultima version vigente a la fecha" "$(pv prio
 ch "$PI ('*','umbral_alerta',0.90,2,'2026-05-01 00:00:00','u','global posterior al override')" async_insert=0 >/dev/null
 check "un global MAS NUEVO no tapa el override de la emergencia (el bug de C1-C4)" "$(pv prio '2026-05-15 00:00:00') / $(pv otra '2026-05-15 00:00:00')" "0.5 emergencia v1 / 0.9 global v2"
 check "una version con vigente_desde futuro no se ve antes de su fecha" "$(pv otra '2026-04-30 00:00:00')" "0.8 global v1"
-check "solo claves de la emergencia + globales: 69 claves" "$(ch "SELECT count() FROM parametros_vigentes(emergencia_id='prio', a_fecha=now64(3))")" "69"
+check "solo claves de la emergencia + globales: 77 claves" "$(ch "SELECT count() FROM parametros_vigentes(emergencia_id='prio', a_fecha=now64(3))")" "77"
 ch "$PI ('observacion','oc_fracc_min_contratos',4,2,'2026-01-01 00:00:00','u','override: C1 ahora exige 4 contratos')" async_insert=0 >/dev/null
 check "C1 respeta el override de la emergencia 'observacion' (k3 ya no completa 4 contratos)" "$(ag C1)" ""
 

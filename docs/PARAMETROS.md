@@ -162,6 +162,8 @@ Política objetivo: `z_robusto = (precio − referencia_ajustada) / (precio_mad_
 
 Toda alerta muestra **el número**: "Carpa 4 personas a $1.850.000; mediana $980.000 (+89 %)". El jurado tiene que entender la alerta sin explicación.
 
+**Respaldo en datos ([HISTORICO.md](HISTORICO.md) §7).** En 1.019 compras pre-crisis de la Tienda Virtual del Estado con cohorte homogénea (mismo ítem y misma descripción, n ≥ 5), la razón precio / mediana tiene p90 = 1,17, p95 = 1,27 y p99 = 1,77: `sobreprecio_alerta` 1,20 alerta al 7,5 % y `sobreprecio_bloqueo` 1,50 al 2,6 %. Con la cohorte por ítem sin separar presentaciones la misma regla alertaría al 38,7 %: los umbrales valen solo con cohortes equivalentes (CONTROL_PRECIOS). La prima de 1,10 queda dentro de lo observado: 18 productos comprados antes y después del sismo subieron una mediana de +13,5 % (p25 +3,7 %, p75 +17,4 %), inflación incluida.
+
 ## 5. Proveedor atípico
 
 Score de riesgo 0–100 = suma de señales. Se calcula al **validar** el proveedor (antes de asignar), no al pagar.
@@ -318,7 +320,7 @@ La ventana histórica de §4 sirve para buscar candidatos. La antigüedad máxim
 
 ## 14. Agentes de control sobre contratos observados
 
-Corren sobre el índice de contratos de urgencia manifiesta de SECOP II (`contratos_observados`, observación externa de SPEC §1.2). **Solo alertan**: nunca bloquean ni crean eventos en el libro. Valores de demo, sin calibrar. Diseño en [AGENTES_CONTROL.md](AGENTES_CONTROL.md).
+Corren sobre el índice de contratos de urgencia manifiesta de SECOP II (`contratos_observados`, observación externa de SPEC §1.2). **Solo alertan**: nunca bloquean ni crean eventos en el libro. Diseño en [AGENTES_CONTROL.md](AGENTES_CONTROL.md). `oc_concentracion` y `oc_monto_multiplo` están calibrados con el histórico pre-crisis ([ADR 0009](adr/0009-umbrales-de-observacion-calibrados-con-el-historico.md), [HISTORICO.md](HISTORICO.md) §7, `db/queries/20_calibracion_umbrales.sql`); los demás se contrastaron con el mismo histórico y se mantienen.
 
 | Regla | Criterio |
 |---|---|
@@ -331,14 +333,14 @@ Corren sobre el índice de contratos de urgencia manifiesta de SECOP II (`contra
 | Parámetro | Valor |
 |---|---|
 | `oc_fracc_ventana_dias` | 7 |
-| `oc_fracc_min_contratos` | 3 |
-| `oc_concentracion` | 0.30 |
+| `oc_fracc_min_contratos` | 3 (pre-crisis: 0,69 % de los contratos completan 3 en 7 días; se mantiene) |
+| `oc_concentracion` | 0.70 (antes 0.30: el primer proveedor pasa del 30 % en el 76,6 % de las entidades-año pre-crisis; 0.70 ≈ p85, alerta al 15 %) |
 | `oc_concentracion_min_contratos` | 5 |
 | `oc_dup_ventana_dias` | 30 |
 | `oc_dup_distancia_objeto` | 0.15 |
-| `oc_monto_multiplo` | 5 |
+| `oc_monto_multiplo` | 15 (antes 5: alertaba al 12,9 % de los contratos pre-crisis; 15 ≈ p95 de valor / mediana UNSPSC (16,5), alerta al 5,4 %) |
 | `oc_monto_min_n` | 10 |
-| `oc_monto_severidad_alta` | 100 |
+| `oc_monto_severidad_alta` | 100 (= p99 del histórico pre-crisis, 100,2) |
 
 **Severidad de C4.** Una alerta C4 es de severidad *alta* cuando su valor es ≥ `oc_monto_severidad_alta` veces la mediana de su categoría; las demás son *normal*. `/observacion` muestra por defecto solo las altas y el total de C4 aparte (con un clic se ven todas). No cambia qué se alerta, solo qué se muestra primero.
 
@@ -469,6 +471,10 @@ Dirección en que cada clave afloja (`*` = cualquier texto; misma tabla en `web/
 | `ventana_referencia_meses` | más ancha suma precios viejos, más angosta deja más ítems sin referencia |
 | `croma_creditos_tope_demo` | límite de gasto en Croma, no un control |
 | `croma_per_page` | paginación |
+| `hist_valor_absurdo_cop` | decide qué contrato sale de la línea base por error de digitación; no dispara ni retiene nada |
+| `hist_ref_min_obs` | más bajo da líneas base menos estables, más alto deja más categorías sin referencia (`suficiente = 0`) |
+| `hist_ref_min_proveedores` | idem, por diversidad de proveedores |
+| `hist_croma_presupuesto` | límite de gasto en Croma del histórico, no un control |
 
 Además, cualquier cambio de `umbral_critico` o `umbral_bloqueo` que los deje **iguales** afloja: desaparece el tramo `CRITICO` y el rubro pasa de `ALERTA` a `BLOQUEADO` sin segunda aprobación.
 
@@ -552,3 +558,28 @@ Son configuración de la app (no filas de `parametros`: no cambian ninguna regla
 | `pildora_max_caracteres` | titular 60 · frase 140 · regla 90 | más largo = la verificación lo rechaza |
 | `pildora_sello` | «Datos del libro · /api/v1» | pie de cada video |
 | `pildora_zona_horaria` | America/Bogota | qué es «el día» del resumen diario |
+
+## 20. Histórico de contratación y precios de referencia
+
+Decisiones y cifras en [HISTORICO.md](HISTORICO.md) y [ADR 0009](adr/0009-umbrales-de-observacion-calibrados-con-el-historico.md). Se leen con `parametros_vigentes(emergencia_id = 'historico', …)` (sin override, valen los globales). Las claves de texto (fecha, ámbito y patrones) no se editan desde `/parametros`: cambian por migración.
+
+**Marca de crisis** (`v_contratos_std.crisis_estado`, `es_crisis` = `CONFIRMADO` o `CANDIDATO`):
+
+| Estado | Regla |
+|---|---|
+| `CONFIRMADO` | fecha de firma (o de inicio) ≥ `hist_crisis_desde` y el objeto coincide con `hist_crisis_patron` |
+| `CANDIDATO` | desde esa fecha, objeto sin mención del sismo ni de otra emergencia, departamento del ámbito `hist_crisis_ambito` (tabla `emergencia_ambito`: Decreto Legislativo 1261 de 2026, art. 1, con el 1348) |
+| `DESCARTADO` | desde esa fecha, pero el objeto nombra otra emergencia (`hist_otra_emergencia_patron`) o el departamento está fuera del ámbito |
+| `PRE_CRISIS` / `SIN_FECHA` | firmado antes de `hist_crisis_desde` / sin fecha de firma ni de inicio |
+
+| Parámetro | Valor |
+|---|---|
+| `hist_crisis_desde` | `2026-08-10` (día del sismo, 7,4 Mw, epicentro San José del Palmar, Chocó) |
+| `hist_crisis_ambito` | `sismo-2026-08-10` (16 departamentos del Decreto Legislativo 1261 + 1348; Putumayo excluido) |
+| `hist_crisis_patron` | `(?i)sismo\|terremoto\|tel[uú]ric\|s[ií]smic\|10 de agosto de 2026` |
+| `hist_otra_emergencia_patron` | `(?i)lluvi\|invern\|inundaci\|torrencial\|desliza\|remoci[oó]n en masa\|hidrometeorol\|creciente\|incendio forestal` |
+| `hist_valor_absurdo_cop` | 500.000.000.000 (por encima, marca `VALOR_ABSURDO` y sale de la línea base: 2 contratos, uno de $1,74 billones de un municipio) |
+| `hist_ref_min_obs` | 5 (observaciones para que una línea base o una referencia de precio sea `suficiente`; mismo valor que `referencia_min_observaciones_externas` de §13) |
+| `hist_ref_min_proveedores` | 3 (proveedores distintos; mismo valor que `referencia_min_proveedores` de §13) |
+| `hist_croma_presupuesto` | 20 (créditos de Croma para la muestra del histórico; se gastaron 3) |
+
