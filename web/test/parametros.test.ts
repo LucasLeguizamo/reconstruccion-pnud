@@ -3,7 +3,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { AFLOJA, SIN_DIRECCION, aflojamientos, explicarP1, grupo, noEditable, reglaAfloja, unidadVisible, validarCambios, type Vigente } from "../lib/parametros.ts";
+import { AFLOJA, AFLOJA_TEXTO, SIN_DIRECCION, aflojamientoTexto, aflojamientos, explicarP1, grupo, noEditable, reglaAfloja, unidadVisible, validarCambios, type Vigente } from "../lib/parametros.ts";
 
 const v = (clave: string, valor_num: number, unidad: string, version_max = 1, valor_txt = ""): Vigente =>
   ({ clave, valor_num, valor_txt, unidad, version_max });
@@ -124,6 +124,20 @@ test("la tabla AFLOJA es la de PARAMETROS §16 (md y código dicen lo mismo)", (
   assert.deepEqual(filas, AFLOJA);
   const sin = [...seccion.matchAll(/^\| `([a-z0-9_]+)` \| ([^|]+?) \|$/gm)].map((m) => ({ clave: m[1], porque: m[2] }));
   assert.deepEqual(sin, SIN_DIRECCION);
+});
+
+test("claves de texto (ADR 0033): la tabla AFLOJA_TEXTO es la de PARAMETROS §16 y quitar A32 o subir el nivel afloja", () => {
+  const md = readFileSync(new URL("../../docs/PARAMETROS.md", import.meta.url), "utf8");
+  const seccion = md.split("**Claves de texto.**")[1]?.split(/\n\n(?!\|)/)[0] ?? "";
+  const filas = [...seccion.matchAll(/^\| `([a-z0-9_]+)` \| ([^|`]+?) \| ([^|]+?) \|$/gm)].map((m) => ({ clave: m[1], afloja: m[2], porque: m[3] }));
+  assert.deepEqual(filas, AFLOJA_TEXTO);
+  assert.ok(noEditable("gate_historial_reglas_firma", "", ""), "vacía sigue siendo de texto, no numérica");
+  assert.match(aflojamientoTexto("gate_historial_reglas_firma", "A32", "")[0], /quita A32/);
+  assert.equal(aflojamientoTexto("gate_historial_reglas_firma", "A32", "A32, A17").length, 0, "sumar una regla endurece");
+  assert.equal(aflojamientoTexto("gate_historial_reglas_firma", "A32, A17", "a32").length, 1, "quitar A17 afloja");
+  assert.match(aflojamientoTexto("gate_historial_nivel_min", "ALTO", "CRITICO")[0], /sube de ALTO a CRITICO/);
+  assert.equal(aflojamientoTexto("gate_historial_nivel_min", "ALTO", "MEDIO").length, 0);
+  assert.equal(aflojamientoTexto("rubro_reserva", "RES", "AGUA").length, 0);
 });
 
 // Auditoría (ADR 0008): ninguna clave sembrada y editable queda sin dirección decidida. Una clave nueva en la semilla

@@ -198,7 +198,7 @@ Score de riesgo 0–100 = suma de señales. Se calcula al **validar** el proveed
 | S7 — Matrícula mercantil no renovada / cancelada | 40 | RUES |
 | S8 — Sanciones SECOP, responsable fiscal o antecedentes disciplinarios | 100 | Croma: `secop/profile`, `contraloria/fiscal-records`, `procuraduria/disciplinary-records` |
 | S9 — Capacidad: lo asignado al proveedor en la emergencia, con la asignación nueva, > 10× su patrimonio (ALERTA) o > 50× (ALTA) | 20 / 40 | RUES vía Croma (`croma_cache`, estados financieros) + libro |
-| S10 — Historial: su peor contrato en SECOP tiene nivel de auditoría ≥ `gate_historial_nivel_min` (ALTO) | 0 (solo segunda firma) | `v_score_contrato` (auditoría del histórico, §21) |
+| S10 — Historial: su peor contrato en SECOP tiene nivel de auditoría ≥ `gate_historial_nivel_min` (ALTO), o algún contrato tiene una regla de `gate_historial_reglas_firma` (A32) | 0 (solo segunda firma) | `v_score_contrato` (auditoría del histórico, §21) |
 
 | Score | Decisión |
 |---|---|
@@ -224,15 +224,16 @@ Score de riesgo 0–100 = suma de señales. Se calcula al **validar** el proveed
 **S10 historial, al asignar** (`historialSecop()` en `web/lib/compuerta.ts`; decisión en [ADR 0026](adr/0026-historial-secop-en-la-compuerta.md)):
 
 - Lee los contratos del proveedor en `v_score_contrato` (última corrida de la auditoría, §21) y toma el de mayor score. Cruce por NIT tal cual, sin dígito de verificación o con él, y por el hash `PN-` que la ingesta guarda para la persona natural (SHA-256 del documento, 16 hex, igual que `db/ingesta_secop.sh`). La cédula usada como NIT (persona natural efectiva, §18 y ADR 0024) cruza por el documento. Ningún texto de S10 lleva NIT, cédula ni nombre: solo el contrato, el nivel, el score y las reglas que suman.
-- Dispara si algún contrato tiene nivel ≥ `gate_historial_nivel_min`. Los cortes de cada nivel en puntos son los de la auditoría (`aud_nivel_*_min`, §21), sin duplicar números; el texto dice el del umbral: «historial: CO1.PCCNTR.10044137 CRITICO 85 (A15, A21, A27); 1 de 1 contrato(s) del proveedor en SECOP con nivel ≥ ALTO (score ≥ 40)».
+- Dispara si algún contrato tiene nivel ≥ `gate_historial_nivel_min` **o** tiene una regla de `gate_historial_reglas_firma` (semilla `A32`), sin importar su nivel ([ADR 0033](adr/0033-a32-pide-segunda-firma-en-s10.md)). A32 suma 20 puntos (`MEDIO`) y con el umbral en `ALTO` una persona natural con un contrato de la crisis de $2.711 M pasaba con una firma; ahora el motivo dice «1 contrato(s) con A32 (CO1.PCCNTR.10065113, valor $2.711.270.601), regla que pide segunda firma sin importar el nivel (gate_historial_reglas_firma)»: contrato, regla y valor, nunca la cédula ni el nombre. Si dispara por nivel, cita el peor contrato; si solo por regla, el de mayor score con la regla. Los cortes de cada nivel en puntos son los de la auditoría (`aud_nivel_*_min`, §21), sin duplicar números; el texto dice el del umbral: «historial: CO1.PCCNTR.10044137 CRITICO 85 (A15, A21, A27); 1 de 1 contrato(s) del proveedor en SECOP con nivel ≥ ALTO (score ≥ 40)».
 - Efecto: el mismo de S9. La asignación exige `aprobaciones_proveedor_alerta` (2) firmas distintas de un `APROBADOR` vigente; sin ellas se rechaza con regla `S10` (`RECHAZO` en el libro con el contrato, el nivel, el score y las reglas en el motivo, y alerta `S10` con el score y el corte). Es una razón para revisar, no una prueba: **nunca rechaza por sí sola ni cambia el estado del proveedor**, y sus 0 puntos no se suman al score de validación.
-- Sin contratos en SECOP o sin ninguno en MEDIO o más, no dispara (A22 ya mira el poco historial en la auditoría). Toda evaluación queda en `proveedor_senales` (`codigo = 'S10'`, `fuente = 'SECOP'`) con `evaluacion_id` = id del pedido. `13_integridad_libro` (I5) exige las firmas a toda `ASIGNACION` con S10 disparada. `db/queries/45_gate_historial.sql` cuenta cuántos contratistas de la crisis la dispararían hoy.
+- Sin contratos en SECOP, o sin ninguno en MEDIO o más ni con una regla de la lista, no dispara (A22 ya mira el poco historial en la auditoría). Toda evaluación queda en `proveedor_senales` (`codigo = 'S10'`, `fuente = 'SECOP'`) con `evaluacion_id` = id del pedido. `13_integridad_libro` (I5) exige las firmas a toda `ASIGNACION` con S10 disparada. `db/queries/45_gate_historial.sql` cuenta cuántos contratistas de la crisis la dispararían hoy: en la corrida `ciclo-1797170960702-dd67-aud`, 19 de 897 (10 por nivel `ALTO` o más y 9 personas naturales solo por A32; antes de ADR 0033 eran 10).
 
 | Parámetro | Valor |
 |---|---|
 | `gate_historial_nivel_min` | `ALTO` (nivel de auditoría desde el que S10 pide segunda firma: `MEDIO`, `ALTO` o `CRITICO`; otro valor hace fallar la compuerta, no se adivina) |
+| `gate_historial_reglas_firma` | `A32` (reglas de auditoría de §21 que piden la segunda firma de S10 sin importar el nivel del contrato; códigos separados por coma; vacío = ninguna. Un código que no tenga la forma `A<n>` hace fallar la compuerta) |
 
-Es una clave de texto: no se edita desde `/parametros` (§16). Bajarla a `MEDIO` endurece el control; subirla a `CRITICO` lo afloja y entra con una versión nueva revisada en el mismo PR que este documento.
+Son claves de texto: no se editan desde `/parametros` (§16, «Claves de texto»). Bajar `gate_historial_nivel_min` a `MEDIO` o sumar una regla a `gate_historial_reglas_firma` endurece el control; subir el nivel a `CRITICO` o quitar una regla de la lista lo afloja y entra con una versión nueva revisada en el mismo PR que este documento.
 
 ### Inscripción tardía
 
@@ -543,6 +544,13 @@ Dirección en que cada clave afloja (`*` = cualquier texto; misma tabla en `web/
 | `aud_reputacion_cache_ttl_horas` | cada cuánto se vuelve a pagar una consulta de la reputación, no un control |
 | `aud_regla_ruidosa_pct` | solo marca en `v_tasa_regla` qué reglas no discriminan, no es un control |
 | `aud_nomina_base_meses` | más larga suaviza la línea base de A30, más corta la vuelve sensible a meses atípicos |
+
+**Claves de texto.** No se editan desde `/parametros`; cambian por semilla o migración revisada en el mismo PR que este documento, y quien revisa ese PR mira esta dirección (misma lista en `web/lib/parametros.ts`, `AFLOJA_TEXTO`, y `aflojamientoTexto()` la evalúa):
+
+| Clave de texto | Afloja si | Por qué |
+|---|---|---|
+| `gate_historial_nivel_min` | sube de nivel (MEDIO → ALTO → CRITICO) | menos contratistas con historial en SECOP piden segunda firma al asignarles (S10) |
+| `gate_historial_reglas_firma` | se quita una regla de la lista (o queda vacía) | un contrato con esa regla deja de pedir segunda firma por sí solo; con la lista vacía, una persona natural con un contrato de cuantía atípica (A32, nivel MEDIO) recibe la asignación con una sola firma |
 
 Además, cualquier cambio de `umbral_critico` o `umbral_bloqueo` que los deje **iguales** afloja: desaparece el tramo `CRITICO` y el rubro pasa de `ALERTA` a `BLOQUEADO` sin segunda aprobación.
 

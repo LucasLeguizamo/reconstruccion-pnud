@@ -10,7 +10,7 @@
 // SELECT … FOR UPDATE o Keeper) en vez de una tabla append-only.
 import type { ClickHouseClient } from "@clickhouse/client";
 import { cliente } from "./ch.ts";
-import { evaluar, montoDe, pideFirma, rangoNivel, reversoPorConcurrencia, rubroDe, NIVELES_AUDITORIA, type Actor, type Alerta, type AlertaGuardada, type Asignacion, type ContratoHistorial, type Decision, type Estado, type Evento, type Factura, type Historial, type Linea, type Prm, type Proveedor, type SenalCapacidad, type SenalHistorial, type Solicitud } from "./compuerta.ts";
+import { evaluar, montoDe, pideFirma, rangoNivel, reglasFirma, reversoPorConcurrencia, rubroDe, NIVELES_AUDITORIA, type Actor, type Alerta, type AlertaGuardada, type Asignacion, type ContratoHistorial, type Decision, type Estado, type Evento, type Factura, type Historial, type Linea, type Prm, type Proveedor, type SenalCapacidad, type SenalHistorial, type Solicitud } from "./compuerta.ts";
 import { RUES, patrimonioDeRues, type Rues } from "./croma/senales.ts";
 import { conTurno, SinTurno, TurnoVencido, type Turno } from "./turno.ts";
 
@@ -39,8 +39,8 @@ const NUM = ["umbral_alerta", "umbral_critico", "umbral_bloqueo", "aprobaciones_
   "fracc_ventana_dias", "aprobaciones_fraccionamiento", "aprobaciones_resolver_alerta",
   // S9 capacidad (PARAMETROS §5): reusa los umbrales y puntos de A17/A27 (§21), ADR 0014.
   "aud_capacidad_multiplo", "aud_capacidad_multiplo_grave", "aud_puntos_A17", "aud_puntos_A27"] as const;
-// Claves de texto. gate_historial_nivel_min: S10 historial (PARAMETROS §5, ADR 0026).
-const TXT = ["rubro_reserva", "gate_historial_nivel_min"] as const;
+// Claves de texto. gate_historial_nivel_min y gate_historial_reglas_firma: S10 historial (PARAMETROS §5, ADR 0026 y 0033).
+const TXT = ["rubro_reserva", "gate_historial_nivel_min", "gate_historial_reglas_firma"] as const;
 // Niveles que puede tomar gate_historial_nivel_min: un valor fuera de la lista no se adivina, falla cerrado.
 const NIVEL_GATE = ["MEDIO", "ALTO", "CRITICO"];
 
@@ -102,6 +102,10 @@ export async function leerEstado(c: ClickHouseClient, emergencia_id: string): Pr
   if (falta.length) throw new Error(`faltan parámetros: ${falta.join(", ")}`); // falla cerrado, nunca un default aquí
   if (!NIVEL_GATE.includes(pv.gate_historial_nivel_min.t))
     throw new Error(`gate_historial_nivel_min = «${pv.gate_historial_nivel_min.t}»: debe ser ${NIVEL_GATE.join(", ")} (PARAMETROS §5)`);
+  // Un código que no es de una regla de auditoría (A<n>) no se adivina: falla cerrado (ADR 0033). Vacío es válido.
+  const malas = reglasFirma(pv.gate_historial_reglas_firma.t).filter((r) => !/^A\d{1,3}$/.test(r));
+  if (malas.length)
+    throw new Error(`gate_historial_reglas_firma = «${pv.gate_historial_reglas_firma.t}»: ${malas.join(", ")} no es un código de regla A<n> (PARAMETROS §5)`);
   return {
     emergencia_id,
     declaratoria: emer[0].d,
@@ -134,12 +138,12 @@ function base(detalle: string | undefined): Record<string, number> | undefined {
 }
 
 // `alAsignar`: además del registro, lo que la compuerta evalúa al asignar: patrimonio (S9) e historial en SECOP (S10).
-async function leerProveedor(c: ClickHouseClient, emergencia_id: string, nit: string, alAsignar = false): Promise<Proveedor | undefined> {
+async function leerProveedor(c: ClickHouseClient, emergencia_id: string, nit: string, alAsignar = false, reglas: string[] = []): Promise<Proveedor | undefined> {
   const r = await filas<Proveedor>(c,
     `SELECT nit, toString(estado) AS estado, toString(fecha_inscripcion) AS fecha_inscripcion
      FROM proveedores FINAL WHERE emergencia_id = {e:String} AND nit = {n:String}`, { e: emergencia_id, n: nit });
   if (!r[0] || !alAsignar) return r[0];
-  const [patrimonio, historial] = await Promise.all([leerPatrimonio(c, nit), leerHistorial(c, nit)]);
+  const [patrimonio, historial] = await Promise.all([leerPatrimonio(c, nit), leerHistorial(c, nit, reglas)]);
   return { ...r[0], patrimonio, historial };
 }
 
@@ -149,11 +153,13 @@ async function leerProveedor(c: ClickHouseClient, emergencia_id: string, nit: st
 // cédula usada como NIT (persona natural efectiva, ADR 0024) cruza por el documento; el texto nunca la muestra.
 // La misma definición está en db/queries/45_gate_historial.sql. Falla cerrado: si la consulta falla, la asignación
 // falla (no se asigna sin mirar el historial).
-export async function leerHistorial(c: ClickHouseClient, nit: string): Promise<Historial> {
+// `reglas`: las de gate_historial_reglas_firma (ADR 0033). Un contrato con una de ellas entra en `marcados` aunque su
+// nivel sea menor que MEDIO, para que S10 lo vea.
+export async function leerHistorial(c: ClickHouseClient, nit: string, reglas: string[] = []): Promise<Historial> {
   const [contratos, cortes] = await Promise.all([
-    filas<{ id_contrato: string; nivel: string; score: number; reglas: string[]; periodo: string; pn: number; pn_hash: number; corrida_id: string }>(c,
+    filas<{ id_contrato: string; nivel: string; score: number; reglas: string[]; periodo: string; valor: string; pn: number; pn_hash: number; corrida_id: string }>(c,
       `WITH {n:String} AS n, if(match(n, '^[89][0-9]{9}$'), substring(n, 1, 9), n) AS n9
-       SELECT id_contrato, nivel, toUInt32(score) AS score, reglas, periodo, persona_natural_efectiva AS pn,
+       SELECT id_contrato, nivel, toUInt32(score) AS score, reglas, periodo, toInt64(valor) AS valor, persona_natural_efectiva AS pn,
               startsWith(proveedor_id, 'PN-') AS pn_hash, corrida_id
        FROM v_score_contrato
        WHERE proveedor_id IN (n, n9, concat('PN-', substring(hex(SHA256(n)), 1, 16)), concat('PN-', substring(hex(SHA256(n9)), 1, 16)))
@@ -163,8 +169,9 @@ export async function leerHistorial(c: ClickHouseClient, nit: string): Promise<H
        WHERE clave IN ('aud_nivel_medio_min', 'aud_nivel_alto_min', 'aud_nivel_critico_min')`, {}),
   ]);
   const corte = (k: string) => cortes.find((x) => x.clave === k)?.v;
-  const marcados: ContratoHistorial[] = contratos.filter((x) => rangoNivel(x.nivel) >= rangoNivel("MEDIO"))
-    .map((x) => ({ id_contrato: x.id_contrato, nivel: x.nivel as (typeof NIVELES_AUDITORIA)[number], score: Number(x.score), reglas: x.reglas, periodo: x.periodo }));
+  const marcados: ContratoHistorial[] = contratos.filter((x) => rangoNivel(x.nivel) >= rangoNivel("MEDIO") || x.reglas.some((r) => reglas.includes(r)))
+    .map((x) => ({ id_contrato: x.id_contrato, nivel: x.nivel as (typeof NIVELES_AUDITORIA)[number], score: Number(x.score), reglas: x.reglas,
+      periodo: x.periodo, valor: Number(x.valor) }));
   return {
     contratos: contratos.length, marcados, corrida_id: contratos[0]?.corrida_id ?? "",
     persona_natural: contratos.some((x) => Number(x.pn) === 1 || Number(x.pn_hash) === 1),
@@ -224,7 +231,7 @@ async function alertasDe(c: ClickHouseClient, emergencia_id: string, filtro: str
 // techo, líneas, alertas de la factura y la alerta a resolver.
 async function completar(c: ClickHouseClient, pedido: Pedido, estado: Estado): Promise<Solicitud> {
   const e = pedido.emergencia_id;
-  if (pedido.tipo === "ASIGNACION" && pedido.proveedor_nit) return { ...pedido, proveedor: await leerProveedor(c, e, pedido.proveedor_nit, true) };
+  if (pedido.tipo === "ASIGNACION" && pedido.proveedor_nit) return { ...pedido, proveedor: await leerProveedor(c, e, pedido.proveedor_nit, true, reglasFirma(estado.prm.gate_historial_reglas_firma)) };
   if (pedido.tipo === "FACTURA") return { ...pedido, lineas: await conTecho(c, pedido.lineas) };
   if (pedido.tipo === "RECIBIDO") return { ...pedido, lineas: await lineasDe(c, e, pedido.factura_id) };
   if (pedido.tipo === "PAGO") {
