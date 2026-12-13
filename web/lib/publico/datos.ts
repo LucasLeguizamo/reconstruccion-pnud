@@ -2,6 +2,7 @@
 // Reutiliza las consultas de db/queries (con parámetros de ClickHouse {x:Tipo}, nunca concatenando valores).
 import { leer, paginada, sql } from "./ch.ts";
 import { persona, proyectar, textoS5 } from "./redaccion.ts";
+import { ORDEN_PRIORIDAD, REGLA_PRIORIDAD } from "../jev/vinculacion.ts";
 
 export class ErrorApi extends Error {
   status: number;
@@ -290,4 +291,42 @@ export async function auditoriaReglas(sp: URLSearchParams) {
     WHERE h.corrida_id = (SELECT argMax(corrida_id, ts) FROM auditoria_corridas)
     GROUP BY h.regla ORDER BY toUInt8OrZero(substring(h.regla, 2))`, { periodo });
   return proyectar("reglas_auditoria", filas);
+}
+
+// A19 priorizada por un modelo System One (docs/JEV.md, ADR 0020): última corrida del caso 'vinculacion' en
+// evaluaciones_semanticas. Modo OBSERVACION: no cambia score ni hallazgos; ordena la cola del auditor. Cada fila trae la
+// elección del modelo, su distribución completa y la regla de código que la convirtió en prioridad.
+export async function auditoriaA19(sp: URLSearchParams) {
+  const pg = pagina(sp);
+  const prioridad = texto(sp, "prioridad").toUpperCase();
+  if (prioridad && !(ORDEN_PRIORIDAD as string[]).includes(prioridad)) throw new ErrorApi(400, `prioridad debe ser una de ${ORDEN_PRIORIDAD.join(", ")}`);
+  const ultima = `(SELECT argMax(corrida_id, ts) FROM evaluaciones_semanticas WHERE caso = 'vinculacion')`;
+  const base = `
+    WITH e AS (SELECT * FROM evaluaciones_semanticas WHERE caso = 'vinculacion' AND corrida_id = ${ultima}),
+         c AS (SELECT id_contrato, url, entidad_std AS entidad, departamento_std_nombre AS departamento, fecha_firma, valor, objeto
+               FROM v_contratos_std WHERE id_contrato IN (SELECT id_contrato FROM e))`;
+  const [corrida, resumen, filas] = await Promise.all([
+    leer(`SELECT corrida_id, max(ts) AS ts, any(version_preguntas) AS version_preguntas, any(proveedor) AS proveedor, any(modelo) AS modelo,
+                 count() AS contratos
+          FROM evaluaciones_semanticas WHERE caso = 'vinculacion' AND corrida_id = ${ultima} GROUP BY corrida_id`),
+    leer(`${base} SELECT e.prioridad AS prioridad, count() AS contratos, uniqExact(e.objeto_hash) AS objetos, sum(c.valor) AS valor
+          FROM e INNER JOIN c USING (id_contrato) GROUP BY prioridad`),
+    leer(`${base} SELECT e.id_contrato AS id_contrato, c.url AS url, c.entidad AS entidad, c.departamento AS departamento, c.fecha_firma AS fecha_firma,
+                 c.valor AS valor, c.objeto AS objeto, e.eleccion AS eleccion, e.probabilidad AS probabilidad, e.probabilidades AS probabilidades,
+                 e.prioridad AS prioridad, e.motivo AS motivo, e.efecto_operativo AS efecto_operativo
+          FROM e INNER JOIN c USING (id_contrato)
+          WHERE {prioridad:String} = '' OR e.prioridad = {prioridad:String}
+          ORDER BY indexOf({orden:Array(String)}, e.prioridad), c.valor DESC, e.id_contrato
+          LIMIT {limite:UInt32} OFFSET {offset:UInt32}`,
+      { prioridad, orden: ORDEN_PRIORIDAD, limite: pg.limite + 1, offset: pg.offset }),
+  ]);
+  const regla = (f: Record<string, unknown>) => ({ ...f, regla: REGLA_PRIORIDAD[f.prioridad as keyof typeof REGLA_PRIORIDAD] ?? "" });
+  const orden = (f: Record<string, unknown>) => ORDEN_PRIORIDAD.indexOf(f.prioridad as (typeof ORDEN_PRIORIDAD)[number]);
+  return {
+    modo: "OBSERVACION", efecto_operativo: "NINGUNO", prioridad: prioridad || null,
+    corrida: proyectar("a19_corrida", corrida)[0] ?? null,
+    resumen: proyectar("a19_resumen", resumen.map(regla).sort((a, b) => orden(a) - orden(b))),
+    pagina: pg.pagina, limite: pg.limite, hay_mas: filas.length > pg.limite,
+    datos: proyectar("a19_priorizada", filas.slice(0, pg.limite).map(regla)),
+  };
 }

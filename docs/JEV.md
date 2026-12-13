@@ -159,6 +159,7 @@ Las metas numéricas de calidad quedan pendientes en PARAMETROS §15. Al cambiar
 
 - **Arnés:** `pnpm jev:evaluar --caso vinculacion`. El corpus tiene 26 objetos públicos de SECOP y 3 sintéticos; las etiquetas las propuso desarrollo y faltan confirmarlas con auditores.
 - **Corrida sobre la población:** `pnpm jev:a19 [--presupuesto N]`. Hace una llamada por objeto distinto, con caché reanudable y tope duro de tokens.
+- **Persistencia y vista:** `--guardar` deja la corrida en `evaluaciones_semanticas` (append-only, una fila por contrato, sin llamadas nuevas). La leen `/auditoria/a19` y `GET /api/v1/contratos/auditoria/a19`: por contrato, objeto literal, elección, probabilidades y la regla de código (`REGLA_PRIORIDAD`).
 
 ## Extensiones después del piloto
 

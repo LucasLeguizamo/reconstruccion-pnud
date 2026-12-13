@@ -86,4 +86,9 @@ test("en vivo: ningún endpoint devuelve PII", { skip: !vivo && "sin credenciale
         ["auditoria", await d.auditoria(id, sp)], ["integridad", await d.integridad(id)]);
     for (const [r, res] of casos) assert.deepEqual(clavesProhibidas(res, r), [], `${id} ${r}`);
   }
+  // A19 priorizada: sin contratista ni PII, y siempre en modo observación.
+  const a19 = await d.auditoriaA19(new URLSearchParams("limite=500"));
+  assert.deepEqual(clavesProhibidas(a19, "a19_priorizada"), []);
+  assert.equal(a19.efecto_operativo, "NINGUNO");
+  for (const f of a19.datos) assert.ok(!("proveedor" in f) && !("nit_proveedor" in f), "A19 no expone al contratista");
 });

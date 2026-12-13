@@ -6,7 +6,9 @@
 // presupuesto duro de tokens de entrada (PARAMETROS §15 jev_presupuesto_tokens_entrada_dia; descontá lo ya gastado en
 // el día). Reanudable: las respuestas se guardan en docs/evaluaciones/jev-vinculacion-a19.cache.json y no se repiten.
 //
-// Uso (desde web/): node scripts/jev-vinculacion.ts [--presupuesto 100000] [--proveedor typesafe|subq]
+// Uso (desde web/): node scripts/jev-vinculacion.ts [--presupuesto 100000] [--proveedor typesafe|subq] [--guardar]
+// --guardar: además deja la corrida en evaluaciones_semanticas (append-only), una fila por contrato evaluado; es lo que
+// leen /auditoria/a19 y /api/v1/contratos/auditoria/a19. Sale de la caché: no hace llamadas nuevas al modelo.
 // La caché y el informe van por modelo: respuestas de Jev y de Snap nunca se mezclan en una misma corrida.
 // Lee ../.env o $ENV_FILE (ClickHouse y TYPESAFE_API_KEY/JEV_KEY).
 import { createHash } from "node:crypto";
@@ -95,7 +97,25 @@ CONEXIDAD_PLAUSIBLE no prueba la conexidad: el objeto la sugiere y los estudios 
 ${cola.map((f) => `| ${f.prioridad} | ${(f.e!.relacion.probabilities[f.e!.relacion.choice] ?? 0).toFixed(2)} | ${f.n} | ${cop(f.valor)} | ${f.entidad.trim()} | ${recorta(f.objeto).replaceAll("|", "/")} | \`${f.ids[0]}\` |`).join("\n")}
 `;
 const base = resolve(RAIZ, `docs/evaluaciones/jev-vinculacion-a19-${fecha}${proveedor === "typesafe" ? "" : `-${proveedor}`}`);
-writeFileSync(`${base}.md`, informe);
-writeFileSync(`${base}.json`, JSON.stringify(filas.map(({ ids, prioridad, e, n, valor }) => ({ ids, prioridad, n, valor, relacion: e?.relacion.choice ?? null, p: e ? e.relacion.probabilities[e.relacion.choice] : null })), null, 1));
+// Sin llamadas nuevas el informe no cambia: no pisarlo (puede tener notas de revisión manual agregadas a mano).
+const pisar = llamadas > 0 || !existsSync(`${base}.md`);
+if (pisar) writeFileSync(`${base}.md`, informe);
+if (pisar) writeFileSync(`${base}.json`, JSON.stringify(filas.map(({ ids, prioridad, e, n, valor }) => ({ ids, prioridad, n, valor, relacion: e?.relacion.choice ?? null, p: e ? e.relacion.probabilities[e.relacion.choice] : null })), null, 1));
 console.log(informe.split("## Cola")[0]);
+
+if (args.includes("--guardar")) {
+  const ts = new Date().toISOString().replace("T", " ").replace("Z", "");
+  const corrida_id = `vinculacion-${modelo}-${VERSION_PREGUNTAS}-${Date.now()}`;
+  const values = filas.filter((f) => f.e).flatMap((f) => {
+    const rel = f.e!.relacion;
+    const c = componer({ relacion: rel });
+    return f.ids.map((id_contrato) => ({
+      corrida_id, ts, caso: "vinculacion", version_preguntas: VERSION_PREGUNTAS, proveedor, modelo: f.e!.modelo, id_contrato,
+      objeto_hash: createHash("sha256").update(f.objeto).digest("hex").slice(0, 16), eleccion: rel.choice,
+      probabilidad: rel.probabilities[rel.choice] ?? 0, probabilidades: rel.probabilities, prioridad: c.recomendacion, motivo: c.motivos.join("; "),
+    }));
+  });
+  await cliente().insert({ table: "evaluaciones_semanticas", values, format: "JSONEachRow" });
+  console.log(`evaluaciones_semanticas: ${values.length} filas, corrida ${corrida_id}`);
+}
 console.log(`→ ${base}.md`);
