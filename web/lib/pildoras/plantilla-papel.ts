@@ -12,6 +12,7 @@ import { bloquesDe, duracionPapel, iniciosEscenas, palabrasDe } from "./escenas.
 import type { TextoClaude } from "./verificar.ts";
 import type { Tiempos } from "./voz.ts";
 import { comparacionDe, glosaDe, ICONOS, pasosDe } from "./explicador.ts";
+import { CSS_ENCABEZADOS, CSS_ESTILOS, encabezado, ENTRADA, temaDe } from "./tema.ts";
 
 export type VozPapel = { src: string; duracion_s: number; tiempos?: Tiempos };
 
@@ -118,7 +119,16 @@ export function htmlPapel(d: Datos, t: TextoClaude, voz?: VozPapel, sonido = fal
     comp.barras ? comp.barras.map((b) => `<div class="barra"><div class="bfila"><span>${esc(b.texto)}</span><b>${esc(b.valor)}</b></div><div class="riel"><i class="${b.tono}" style="width:${Math.round(b.ancho * 10) / 10}%"></i></div></div>`).join("")
     : comp.fichas ? `<div class="fichas">${Array.from({ length: comp.fichas.n }, () => `<span class="mini">${svg("contrato")}</span>`).join("")}</div><p class="fpie"><b>${comp.fichas.n}</b> ${esc(comp.fichas.texto)}</p>` : ""
   }</div>`;
-  const filasVisibles = comp ? (d.filas ? 3 : 4) : 99; // con gráfica, el recibo muestra solo las primeras filas
+  const tema = temaDe(d);
+  const ilus = (clase: string) => `<div class="${clase}"><svg viewBox="0 0 200 200" width="100%" height="100%">${tema.ilustracion}</svg></div>`;
+  // SECOP como noticia: quién y dónde arriba del hook; qué se compró, cuándo y el número del contrato en el recibo.
+  const fila = (k: string) => d.filas?.find(([a]) => a === k)?.[1];
+  const quien = d.tipo === "SECOP" ? [fila("Lugar"), fila("Entidad")].filter(Boolean).join(" · ") : "";
+  const objeto = d.objeto ? `<div class="objeto"><p class="oq">Qué se compró</p><p>${esc(d.objeto)}</p></div>` : "";
+  const demo = PAPEL.marca_demo && d.tipo !== "SECOP" && d.tipo !== "PANORAMA" ? `<p id="demo">Demo · datos simulados</p>` : "";
+  const filasMostradas = d.tipo === "SECOP"
+    ? filas.filter((_, i) => ["Firmado", "Contrato"].includes(d.filas![i]?.[0] ?? ""))
+    : filas.slice(0, comp ? 4 : 99); // con gráfica, el recibo muestra solo las primeras filas
   const subs = bloques
     .map((b, i) => `<p class="bloque" id="sb${i}">${b.palabras.map((p, j) => `<span id="sb${i}w${j}">${esc(p.texto)}</span>`).join(" ")}</p>`)
     .join("");
@@ -127,12 +137,15 @@ export function htmlPapel(d: Datos, t: TextoClaude, voz?: VozPapel, sonido = fal
   const fin = (i: number) => (i + 1 < inicios.length ? inicios[i + 1] : D);
   const js: string[] = [];
   inicios.forEach((s, i) => {
-    js.push(`tl.fromTo("#e${i + 1}", { opacity: 0, y: 90, rotation: ${i % 2 ? 2.5 : -2.5} }, { opacity: 1, y: 0, rotation: 0, duration: 0.3, ease: "back.out(1.7)" }, ${s});`);
+    const desde = ENTRADA[tema.estilo].replace("R", String(i % 2 ? 2.5 : -2.5));
+    js.push(`tl.fromTo("#e${i + 1}", ${desde}, { opacity: 1, x: 0, y: 0, scale: 1, rotation: 0, filter: "blur(0px)", duration: 0.32, ease: "back.out(1.5)" }, ${s});`);
     if (i + 1 < inicios.length) js.push(`tl.to("#e${i + 1}", { opacity: 0, y: -70, duration: 0.18, ease: "power2.in" }, ${Math.max(s + 0.4, fin(i) - 0.18)});`);
   });
   const [s1, s2, s3, s4] = inicios;
   js.push(
     `tl.fromTo("#e1 .marcador", { backgroundSize: "0% 100%" }, { backgroundSize: "100% 100%", duration: 0.44, ease: "power2.out" }, ${s1 + 0.22});`,
+    `tl.fromTo("#e1 .quien", { opacity: 0, x: -30 }, { opacity: 1, x: 0, duration: 0.2 }, ${s1 + 0.1});`,
+    `tl.fromTo("#e2 .objeto", { opacity: 0, y: 20 }, { opacity: 1, y: 0, duration: 0.25 }, ${s2 + 0.35});`,
     `tl.fromTo("#e1 .bajada", { opacity: 0, y: 16 }, { opacity: 1, y: 0, duration: 0.22 }, ${s1 + 0.77});`,
     `tl.fromTo("#e1 .sello", { opacity: 0, scale: 2.6 }, { opacity: 0.92, scale: 1, duration: 0.14, ease: "power4.in" }, ${s1 + 0.61});`,
     `tl.fromTo("#e1 .icono", { opacity: 0, scale: 0.4, rotation: -20 }, { opacity: 1, scale: 1, rotation: 8, duration: 0.28, ease: "back.out(2)" }, ${s1 + 0.33});`,
@@ -141,7 +154,12 @@ export function htmlPapel(d: Datos, t: TextoClaude, voz?: VozPapel, sonido = fal
     `tl.fromTo("#e2 .icono", { opacity: 0, x: 120, rotation: 30 }, { opacity: 1, x: 0, rotation: -10, duration: 0.28, ease: "back.out(1.6)" }, ${s2 + 0.33});`,
     `tl.fromTo("#e3 .subrayado path", { strokeDashoffset: 900 }, { strokeDashoffset: 0, duration: 0.39, ease: "power2.out" }, ${s3 + 0.39});`,
     `tl.fromTo("#e4 .insignia", { opacity: 0, scale: 0.6, rotation: -14 }, { opacity: 1, scale: 1, rotation: -6, duration: 0.22, ease: "back.out(2)" }, ${s4 + 0.5});`,
-    `tl.fromTo("#rayos", { rotation: 0 }, { rotation: 14, duration: ${D}, ease: "none" }, 0);`,
+    tema.gira ? `tl.fromTo("#rayos", { rotation: 0 }, { rotation: 14, duration: ${D}, ease: "none" }, 0);`
+      : `tl.fromTo("#rayos", { x: 0, y: 0 }, { x: -192, y: -96, duration: ${D}, ease: "none" }, 0);`,
+    ...(tema.estilo === "noticiero" ? [`tl.fromTo("#tk", { x: 0 }, { x: -2600, duration: ${D}, ease: "none" }, 0);`] : []),
+    `tl.fromTo(".cab", { opacity: 0, scale: 0.7 }, { opacity: 1, scale: 1, duration: 0.3, ease: "back.out(2)" }, 0.05);`,
+    `tl.fromTo("#marca", { rotation: -8, scale: 0.95 }, { rotation: 6, scale: 1.05, duration: ${D}, ease: "none" }, 0);`,
+    `tl.fromTo("#e1 .heroe", { opacity: 0, scale: 0.3, rotation: -25 }, { opacity: 1, scale: 1, rotation: 0, duration: 0.35, ease: "back.out(2)" }, ${s1 + 0.25});`,
     `tl.fromTo("#e2 .riel i", { scaleX: 0 }, { scaleX: 1, duration: 0.39, stagger: 0.19, ease: "power3.out" }, ${s2 + 0.5});`,
     `tl.fromTo("#e2 .mini", { opacity: 0, y: 30, scale: 0.6 }, { opacity: 1, y: 0, scale: 1, duration: 0.17, stagger: 0.1, ease: "back.out(2)" }, ${s2 + 0.5});`,
     `tl.fromTo("#e3 .seccion.azul", { opacity: 0, x: -40 }, { opacity: 1, x: 0, duration: 0.17 }, ${s3 + 0.5});`,
@@ -166,18 +184,20 @@ export function htmlPapel(d: Datos, t: TextoClaude, voz?: VozPapel, sonido = fal
 <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@700;900&family=Special+Elite&family=Inter:wght@800;900&display=block" rel="stylesheet" />
 <script src="https://cdn.jsdelivr.net/npm/gsap@3.15.0/dist/gsap.min.js"></script>
 <style>
-  :root { --papel: #efe4cc; --tinta: #161412; --rojo: #c4271d; --azul: #1f4e8c; --amarillo: #ffe14d; }
+  :root { --papel: ${tema.papel}; --tinta: #161412; --rojo: #c4271d; --azul: #1f4e8c; --amarillo: ${tema.resalta}; --sec: ${tema.seccion}; }
   * { margin: 0; padding: 0; box-sizing: border-box; }
   html, body { width: ${W}px; height: ${H}px; overflow: hidden; background: var(--papel); }
   #root { width: 100%; height: 100%; position: relative; color: var(--tinta); font-family: "Playfair Display", Georgia, serif;
     background-color: var(--papel); background-image: ${ruido}, radial-gradient(ellipse at 50% 40%, transparent 55%, rgba(60,40,10,.28) 100%); }
   #rayos { position: absolute; left: -40%; top: -20%; width: 180%; height: 140%; opacity: .55;
-    background: repeating-conic-gradient(from 0deg at 50% 50%, rgba(255,255,255,.55) 0deg 7deg, rgba(0,0,0,0) 7deg 14deg); }
+    background: ${tema.fondo}; }
+  #marca { position: absolute; right: -150px; bottom: 120px; width: 820px; height: 820px; opacity: .1; }
+  .heroe { width: 300px; height: 300px; filter: drop-shadow(8px 10px 0 rgba(0,0,0,.22)); }
   .clip { position: absolute; inset: 0; }
 
   /* Cabezote fijo */
   #cabezote { position: absolute; top: 172px; left: 70px; right: 70px; text-align: center; border-top: 9px double var(--tinta);
-    border-bottom: 3px solid var(--tinta); padding: 10px 0 12px; background: rgba(239,228,204,.85); }
+    border-bottom: 3px solid var(--tinta); padding: 10px 0 12px; background: color-mix(in srgb, var(--papel) 88%, transparent); }
   #cabezote h2 { font-size: 76px; font-weight: 900; letter-spacing: .02em; text-transform: uppercase; line-height: 1; }
   #cabezote p { font-family: "Special Elite", monospace; font-size: 27px; display: flex; justify-content: space-between;
     border-top: 1px solid var(--tinta); margin-top: 10px; padding-top: 8px; }
@@ -190,7 +210,7 @@ export function htmlPapel(d: Datos, t: TextoClaude, voz?: VozPapel, sonido = fal
   .recorte svg { filter: drop-shadow(0 0 6px #fff) drop-shadow(0 0 3px #fff); }
 
   /* Escena 1: hook */
-  .seccion { display: inline-block; background: var(--tinta); color: #fff; font-family: Inter, sans-serif; font-weight: 900;
+  .seccion { display: inline-block; background: var(--sec); color: #fff; font-family: Inter, sans-serif; font-weight: 900;
     font-size: 32px; letter-spacing: .12em; text-transform: uppercase; padding: 12px 22px; transform: rotate(-2deg); margin-bottom: 26px; }
   .tira { background: #fbf7ee; padding: 56px 50px 62px; }
   .titular { font-size: 100px; font-weight: 900; line-height: 1.04; letter-spacing: -.015em; }
@@ -244,6 +264,19 @@ export function htmlPapel(d: Datos, t: TextoClaude, voz?: VozPapel, sonido = fal
     box-shadow: 8px 10px 0 rgba(0,0,0,.25); transform: rotate(-6deg); opacity: 0; text-align: center; line-height: 1.15; font-size: 40px; }
   .insignia small { display: block; font-size: 22px; letter-spacing: .04em; font-weight: 800; text-transform: none; }
 
+  /* Noticia SECOP y marca de demo */
+  .quien { font-family: Inter, sans-serif; font-weight: 900; font-size: 34px; text-transform: uppercase; letter-spacing: .04em;
+    color: var(--rojo); margin: -8px 0 18px; line-height: 1.15; }
+  .objeto { margin-top: 22px; padding: 16px 20px; background: #fff3a8; border-left: 8px solid var(--tinta); }
+  .objeto p { font-size: 32px; line-height: 1.22; font-style: italic; }
+  .objeto .oq { font-family: Inter, sans-serif; font-style: normal; font-weight: 900; font-size: 26px; letter-spacing: .1em; text-transform: uppercase; margin-bottom: 4px; }
+  #demo { position: absolute; top: 318px; right: 70px; background: var(--rojo); color: #fff; font-family: Inter, sans-serif; font-weight: 900;
+    font-size: 28px; letter-spacing: .08em; text-transform: uppercase; padding: 8px 18px; transform: rotate(2deg); border: 4px solid #fff;
+    box-shadow: 5px 6px 0 rgba(0,0,0,.25); }
+
+  ${CSS_ESTILOS}
+  ${CSS_ENCABEZADOS}
+
   /* Barra de progreso tipo historia */
   #progreso { position: absolute; top: 120px; left: 70px; right: 70px; display: flex; gap: 12px; }
   #progreso span { flex: 1; height: 12px; border-radius: 6px; background: rgba(22,20,18,.18); overflow: hidden; }
@@ -279,22 +312,26 @@ export function htmlPapel(d: Datos, t: TextoClaude, voz?: VozPapel, sonido = fal
 </style>
 </head>
 <body>
-<div id="root" data-composition-id="main" data-start="0" data-duration="${D}" data-width="${W}" data-height="${H}">
-  ${clip("c-rayos", `<div id="rayos"></div>`)}
+<div id="root" class="v-${tema.estilo}" data-composition-id="main" data-start="0" data-duration="${D}" data-width="${W}" data-height="${H}">
+  ${clip("c-rayos", `<div id="rayos"></div>${ilus("marca\" id=\"marca")}`)}
   ${clip("c-progreso", `<div id="progreso">${inicios.map((_, i) => `<span><i id="pg${i + 1}"></i></span>`).join("")}</div>`)}
+  ${demo ? clip("c-demo", demo) : ""}
+  ${tema.estilo !== "periodico" ? clip("c-cab2", encabezado(tema.estilo, { caso: fila("Contrato") ?? d.nombre_regla, fecha })) : ""}
+  ${tema.estilo === "noticiero" ? clip("c-ticker", `<div id="ticker"><span id="tk">${esc([`Última hora`, quien || d.nombre_regla, `${d.cifra} ${d.etiqueta_cifra}`, "Fuente: SECOP II", "Una señal no es una prueba"].join("  ·  ")).repeat(1)}  ·  ${esc([`Última hora`, quien || d.nombre_regla, d.cifra].join("  ·  "))}</span></div>`) : ""}
   ${clip("c-cabezote", `<header id="cabezote"><h2>${esc(PAPEL.cabezote)}</h2><p><span>${esc(PAPEL.edicion)}</span><span>${esc(fecha)}</span></p></header>`)}
   ${clip("c-e1", `<section class="escena" id="e1">
-    <p class="seccion">${esc(SECCION[d.tipo])}</p>
+    <p class="seccion">${esc(SECCION[d.tipo])}</p>${quien ? `<p class="quien">${esc(quien)}</p>` : ""}
     <div class="sombra"><div class="tira" style="clip-path:${rasgado(1)}"><h1 class="titular" style="font-size:${tamTitular(d.hook || t.titular)}px"><span class="marcador">${esc(d.hook || t.titular)}</span></h1>${d.hook ? `<p class="bajada">${esc(t.titular)}</p>` : ""}</div></div>
-    <div class="pie">${icono(d.rubro, "icono")}<p class="sello">${esc(SELLO[d.tipo])}</p></div>
+    <div class="pie">${ilus("heroe")}<p class="sello">${esc(SELLO[d.tipo])}</p></div>
   </section>`)}
   ${clip("c-e2", `<section class="escena" id="e2">
     <div class="sombra"><div class="recibo" style="clip-path:${ZIGZAG}">
       <p class="maquina">— La cifra · ${d.tipo === "SECOP" || d.tipo === "PANORAMA" ? "según SECOP II" : "según el libro público"} —</p>
       <p class="cifra" style="font-size:${tamCifraPapel(d.cifra)}px">${esc(d.cifra)}</p>
       <p class="etiqueta maquina">${esc(d.etiqueta_cifra)}</p>
+      ${objeto}
       ${comp ? comparar : lineas}
-      <dl class="filas">${filas.slice(0, filasVisibles).join("")}</dl>
+      <dl class="filas">${filasMostradas.join("")}</dl>
     </div></div>
     ${icono(d.rubro, "icono")}
   </section>`)}

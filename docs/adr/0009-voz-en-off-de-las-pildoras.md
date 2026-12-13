@@ -124,3 +124,11 @@ Cada píldora suma una capa de explicación hecha por el código (`lib/pildoras/
 - **Comparación visual** (escena 2) cuando los datos la permiten: C4 barras «típico vs. este contrato», C2 «de cada 100 pesos»,
   C5 «pactado vs. cobrado de más», C1 una ficha por contrato seguido. Las barras salen de las cifras ya verificadas.
 - Barra de progreso arriba, tipo historia, para que se sepa cuánto falta.
+
+## Un estilo por noticia (lib/pildoras/tema.ts)
+
+Para que el feed no parezca el mismo video repetido, cada tipo de hecho y cada señal tiene su tema: papel, fondo,
+ilustración SVG propia y un **estilo de composición** (periódico, cartel, tabloide, expediente, pizarra, noticiero de TV)
+que cambia el encabezado, la forma de las tarjetas, la tipografía, dónde va cada cosa, cómo entra cada escena y cómo se
+ven los subtítulos. Las píldoras de SECOP se cuentan como noticia: quién y dónde arriba, «Qué se compró», fecha de firma y
+número del contrato. Las del libro llevan «Demo · datos simulados» mientras la emergencia sea de demostración.

@@ -47,9 +47,10 @@ export function contextoHablado(d: Datos, corto = false): string {
   const fila = (k: string) => d.filas?.find(([a]) => a === k)?.[1];
   if (corto) return d.tipo === "SECOP" || d.tipo === "PANORAMA" ? "Está en SECOP dos" : "Está en el libro público de la emergencia";
   if (d.tipo === "SECOP") {
-    const lugar = fila("Lugar"), firmado = fechaHablada(fila("Firmado") ?? "", true);
-    const donde = `${lugar && !/no definido/i.test(lugar) ? ` en ${lugar}` : ""}${firmado ? ` ${firmado}` : ""}`;
-    return `Lo publica SECOP dos, el portal de compras del Estado: es un contrato de urgencia${donde ? ` firmado${donde}` : ""}`;
+    const lugar = fila("Lugar"), firmado = fechaHablada(fila("Firmado") ?? "", true), entidad = fila("Entidad");
+    const en = lugar && !/no definido/i.test(lugar) ? ` en ${lugar}` : "";
+    if (entidad) return `Según SECOP dos, ${entidad}${en ? `,${en},` : ""} firmó este contrato de urgencia${firmado ? ` ${firmado}` : ""}`;
+    return `Lo publica SECOP dos, el portal de compras del Estado: es un contrato de urgencia${en || firmado ? ` firmado${en}${firmado ? ` ${firmado}` : ""}` : ""}`;
   }
   if (d.tipo === "PANORAMA") return "Son datos abiertos de SECOP dos, donde el Estado publica cada contrato";
   const cuando = fechaHablada(d.fecha);

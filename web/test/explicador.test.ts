@@ -25,3 +25,10 @@ test("explicador: las barras salen de los datos y no se inventan", () => {
   assert.equal(comparacionDe({ ...(base as object), regla: "C3" } as never), undefined);
   assert.equal(comparacionDe({ ...(base as object), tipo: "RECHAZO" } as never), undefined);
 });
+
+test("tema: cada señal de SECOP tiene su propio papel e ilustración", async () => {
+  const { temaDe } = await import("../lib/pildoras/tema.ts");
+  const temas = ["C1", "C2", "C3", "C4", "C5"].map((regla) => temaDe({ tipo: "SECOP", regla } as never));
+  assert.equal(new Set(temas.map((t) => t.papel)).size, 5);
+  assert.equal(new Set(temas.map((t) => t.ilustracion)).size, 5);
+});

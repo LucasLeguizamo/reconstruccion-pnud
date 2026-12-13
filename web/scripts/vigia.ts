@@ -13,7 +13,7 @@
 //                                        Con --mp4 graba además cada borrador como MP4 (necesita FFmpeg y Chrome);
 //                                        con --regrabar vuelve a grabar también los que ya tenían MP4; --max N limita
 //                                        cuántos (con ELEVENLABS_API_KEY cada uno se narra y gasta créditos);
-//                                        --solo-grabar no genera píldoras nuevas, solo graba las que hay
+//                                        --solo-grabar no genera píldoras nuevas, solo graba las que hay; --tipo SECOP solo esas
 // Lee ../.env o $ENV_FILE. Sin ANTHROPIC_API_KEY solo funcionan --seco, --demo y --prueba.
 import { resolve } from "node:path";
 
@@ -40,7 +40,7 @@ if (ip >= 0) {
   const redactor = process.env.ANTHROPIC_API_KEY ? redactorClaude() : redactorFijo;
   console.log(`Prueba: lee los hechos de ${process.env.PNUD_DB ?? "pnud"}, escribe las píldoras en ${db} · textos: ${redactor.modelo}`);
   try {
-    console.log(informeTexto(await prueba(db, redactor, { locutor: locutorDesdeEntorno() }, { mp4: args.includes("--mp4"), regrabar: args.includes("--regrabar"), max: args.includes("--max") ? Number(args[args.indexOf("--max") + 1]) : undefined, soloGrabar: args.includes("--solo-grabar") }), ahora()).replace("/pildoras/cola", `/pildoras/cola con PNUD_DB=${db}`));
+    console.log(informeTexto(await prueba(db, redactor, { locutor: locutorDesdeEntorno() }, { mp4: args.includes("--mp4"), regrabar: args.includes("--regrabar"), max: args.includes("--max") ? Number(args[args.indexOf("--max") + 1]) : undefined, soloGrabar: args.includes("--solo-grabar"), tipo: args.includes("--tipo") ? args[args.indexOf("--tipo") + 1] : undefined, ids: args.includes("--id") ? args[args.indexOf("--id") + 1].split(",") : undefined }), ahora()).replace("/pildoras/cola", `/pildoras/cola con PNUD_DB=${db}`));
     console.log("  HTML en web/public/pildoras/prueba/");
   } catch (err) { console.error(`La prueba falló: ${(err as Error).message}`); process.exit(1); }
   process.exit(0);

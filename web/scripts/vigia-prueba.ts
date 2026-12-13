@@ -24,6 +24,8 @@ import type { Locutor } from "../lib/pildoras/voz.ts";
 import { ronda, type Informe } from "../lib/pildoras/vigia.ts";
 import { numerosDe, type Datos, type EntradaClaude } from "../lib/pildoras/hechos.ts";
 import { elegirHook } from "../lib/pildoras/hooks.ts";
+import { objetoPantalla } from "../lib/pildoras/secop.ts";
+import { leer } from "../lib/publico/ch.ts";
 import { verificarTexto } from "../lib/pildoras/verificar.ts";
 import type { Redactor } from "../lib/pildoras/claude.ts";
 import type { TextoClaude } from "../lib/pildoras/verificar.ts";
@@ -202,20 +204,29 @@ export async function escribirFeed(c: ClickHouseClient, dir: string) {
  *   todos: también los que ya tenían MP4 (tras cambiar la plantilla, los sonidos o para ponerles voz).
  *   max:   cuántos grabar como mucho (cada voz gasta créditos); primero uno de cada tipo, para ver variedad.
  */
-export async function grabarMp4(c: ClickHouseClient, dir: string, o: { todos?: boolean; locutor?: Locutor; max?: number; textosFijos?: boolean } = {}) {
+export async function grabarMp4(c: ClickHouseClient, dir: string, o: { todos?: boolean; locutor?: Locutor; max?: number; textosFijos?: boolean; tipo?: string; ids?: string[] } = {}) {
+  // Una por tipo y señal primero (así --max N da variedad), luego el resto. --tipo SECOP deja solo esas.
   const filas = await q<{ id: string; tipo: string }>(
-    `SELECT id, JSONExtractString(datos, 'tipo') AS tipo FROM pildoras_vigentes
-     WHERE estado = 'BORRADOR' AND mp4 LIKE {patron:String} ORDER BY ts DESC`,
-    { patron: o.todos ? "/pildoras/prueba/%" : "/pildoras/prueba/%.html" }, c);
+    `SELECT id, concat(JSONExtractString(datos, 'tipo'), ':', JSONExtractString(datos, 'regla')) AS tipo FROM pildoras_vigentes
+     WHERE estado = 'BORRADOR' AND mp4 LIKE {patron:String} AND ({t:String} = '' OR JSONExtractString(datos, 'tipo') = {t:String}) ORDER BY ts DESC`,
+    { patron: o.todos ? "/pildoras/prueba/%" : "/pildoras/prueba/%.html", t: o.tipo ?? "" }, c);
   const vistos = new Set<string>();
   const orden = [...filas.filter((f) => !vistos.has(f.tipo) && vistos.add(f.tipo)), ...filas.filter((f) => !vistos.has(`${f.tipo}|${f.id}`) && vistos.add(`${f.tipo}|${f.id}`))];
-  const lista = [...new Map(orden.map((f) => [f.id, f])).values()].slice(0, o.max ?? Infinity);
+  const lista = [...new Map(orden.map((f) => [f.id, f])).values()].filter((f) => !o.ids?.length || o.ids.includes(f.id)).slice(0, o.max ?? Infinity);
   const sonidos = adjuntosSonido();
   let n = 0;
   for (const f of lista) {
     const p = await leerPildora(f.id, c);
     if (!p) continue;
     let datos: Datos = JSON.parse(p.datos);
+    // SECOP grabada antes del «qué se compró»: se completa con el objeto del contrato (pnud, solo lectura).
+    const contrato = datos.filas?.find(([k]) => k === "Contrato")?.[1];
+    if (datos.tipo === "SECOP" && !datos.objeto && contrato) {
+      const [k] = await leer<{ objeto: string; pn: number }>(
+        `SELECT objeto, toUInt8(persona_natural) AS pn FROM v_contratos WHERE id_contrato = {id:String} LIMIT 1`, { id: contrato });
+      const objeto = k && !Number(k.pn) ? objetoPantalla(k.objeto) : "";
+      if (objeto) datos = { ...datos, objeto };
+    }
     let texto: TextoClaude = { titular: p.titular, frase: p.frase, regla_en_claro: p.regla_en_claro };
     // Textos fijos: se renuevan con los de hoy (hooks incluidos) y pasan otra vez por el verificador; si no pasan, quedan los de antes.
     if (o.textosFijos) {
@@ -252,7 +263,7 @@ export async function grabarMp4(c: ClickHouseClient, dir: string, o: { todos?: b
   }
 }
 
-export async function prueba(db: string, redactor: Redactor, extra: Partial<Deps> = {}, opciones: { mp4?: boolean; regrabar?: boolean; max?: number; soloGrabar?: boolean } = {}): Promise<Informe> {
+export async function prueba(db: string, redactor: Redactor, extra: Partial<Deps> = {}, opciones: { mp4?: boolean; regrabar?: boolean; max?: number; soloGrabar?: boolean; tipo?: string; ids?: string[] } = {}): Promise<Informe> {
   const app = process.env.PNUD_DB ?? "pnud";
   if (db === app) throw new Error(`--prueba escribe en una base distinta de la de la app (${app})`);
   const c = cliente(db);
@@ -283,7 +294,7 @@ export async function prueba(db: string, redactor: Redactor, extra: Partial<Deps
     // Una píldora por formato: hasta cinco tipos de evento, cinco reglas de SECOP, un resumen y el panorama.
     const inf: Informe = opciones.soloGrabar ? { plan: [], resultados: [], omitidos: [], pendientes: 0 }
       : await ronda(leer, (p) => generar(p, deps), { ...VIGIA, max_por_ronda: 12, max_secop_por_ronda: 5 });
-    if (opciones.mp4 || opciones.regrabar) await grabarMp4(c, dir, { todos: opciones.regrabar, locutor: extra.locutor, max: opciones.max, textosFijos: redactor === redactorFijo });
+    if (opciones.mp4 || opciones.regrabar) await grabarMp4(c, dir, { todos: opciones.regrabar, locutor: extra.locutor, max: opciones.max, textosFijos: redactor === redactorFijo, tipo: opciones.tipo, ids: opciones.ids });
     await escribirFeed(c, dir);
     return inf;
   } finally {

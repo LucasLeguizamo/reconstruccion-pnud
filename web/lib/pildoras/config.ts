@@ -26,7 +26,7 @@ export const VOZ = {
   estilo: 0.2, // exageración del estilo de la voz: un poco, para que no suene a lectura plana
   velocidad: 1.2, // ritmo de video corto (1,2 es el máximo de ElevenLabs)
   refuerzo_locutor: true, // use_speaker_boost: más parecido a la voz original
-  max_caracteres_guion: 340, // ≈ 15-18 s de voz a velocidad 1,2; más largo = sin voz y con aviso
+  max_caracteres_guion: 400, // ≈ 18-20 s de voz a velocidad 1,2; más largo = sin voz y con aviso
   margen_final_s: 0.5, // el video dura lo que la voz + este margen
   duracion_max_s: 30,
   tope_ms: 60_000, // espera máxima de la llamada a ElevenLabs
@@ -39,7 +39,8 @@ export const PAPEL = {
   inicios_mudos_s: [0, 2.2, 5.2, 8.2], // …y cuándo entra cada escena
   duracion_min_con_voz_s: 8, // con voz: lo que dure la voz + VOZ.margen_final_s, entre este mínimo y VOZ.duracion_max_s
   adelanto_escena_s: 0.1, // la escena entra un poco antes de que la voz empiece su parte
-  palabras_por_subtitulo: 3, // palabras por bloque de subtítulo (también corta en puntuación)
+  palabras_por_subtitulo: 3,
+  marca_demo: true, // las píldoras del libro (no SECOP) llevan «DEMO · datos simulados»: la emergencia es de demostración // palabras por bloque de subtítulo (también corta en puntuación)
   cabezote: "Boletín del gasto",
   edicion: "Edición ciudadana",
 } as const;
@@ -49,6 +50,7 @@ export const PILDORA_SECOP = {
   emergencia: "observacion", // la pseudo-emergencia de los agentes C1–C5 (lib/publico/datos.ts OBSERVACION)
   mostrar_entidad: true, // la entidad pública que contrata aparece en el tiquete; el proveedor nunca
   max_caracteres_objeto: 160, // objeto del contrato que ve Claude, ya sin cifras
+  max_caracteres_objeto_pantalla: 120, // «Qué se compró» en el video (escena 2), cortado en palabra
   ventana_panorama_dias: 30,
   orden_reglas: ["C5", "C4", "C3", "C1", "C2"], // qué señales se proponen primero como píldora
 } as const;

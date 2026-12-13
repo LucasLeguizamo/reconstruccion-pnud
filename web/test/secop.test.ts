@@ -88,7 +88,8 @@ test("voz y plantilla: guion sin dígitos; tiquete y nota del código; ficha «L
   assert.match(g, /SECOP dos/, "la voz dice de dónde sale el dato");
   const html = htmlPapel(datos, texto);
   assert.match(html, /Lupa a SECOP/);
-  assert.match(html, /<dt>Entidad<\/dt><span class="puntos"><\/span><dd>Municipio de Ejemplo/);
+  assert.match(html, /<p class="quien">Mocoa, Putumayo · Municipio de Ejemplo/, "quién y dónde, arriba del hook");
+  assert.match(html, /<dt>Contrato<\/dt>/, "el número del contrato, para comprobarlo");
   assert.match(html, /<h3>La señal<span>Monto fuera de lo común<\/span>/);
   assert.match(html, /<p class="nota">Una señal no es una prueba/);
   assert.match(html, /Fuente: SECOP II, datos abiertos/);

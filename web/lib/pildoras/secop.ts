@@ -79,6 +79,13 @@ export function objetoLimpio(objeto: string, max: number = PILDORA_SECOP.max_car
   return corte.slice(0, Math.max(corte.lastIndexOf(" "), 1)).trim();
 }
 
+/** Objeto del contrato para la pantalla: en minúscula con mayúscula inicial, cortado en palabra con «…». */
+export function objetoPantalla(objeto: string, max: number = PILDORA_SECOP.max_caracteres_objeto_pantalla): string {
+  const s = objeto.replace(/\s+/g, " ").trim().toLowerCase();
+  if (!s) return "";
+  const corto = s.length <= max ? s : `${s.slice(0, s.slice(0, max).lastIndexOf(" ") > 0 ? s.slice(0, max).lastIndexOf(" ") : max).replace(/[\s,.;:-]+$/, "")}…`;
+  return corto.charAt(0).toUpperCase() + corto.slice(1);
+}
 const decimal = (x: number, d = 1) => x.toLocaleString("es-CO", { maximumFractionDigits: d });
 
 export function datosDeSecop(a: AlertaSecop): { datos: Datos; entrada: EntradaClaude; prohibidos: { nit: string; razon_social: string }[] } {
@@ -111,7 +118,7 @@ export function datosDeSecop(a: AlertaSecop): { datos: Datos; entrada: EntradaCl
     tipo: "SECOP", emergencia_id: PILDORA_SECOP.emergencia, regla: a.regla, nombre_regla: NOMBRE_SENAL[a.regla], rubro: k.rubro,
     cifra: cop(monto), etiqueta_cifra: ETIQUETA[a.regla], lineas: linea[a.regla] ? [linea[a.regla]!] : [],
     fecha: fechaColombia(a.abierta_ts), fuente: `/api/v1/emergencias/${PILDORA_SECOP.emergencia}/alertas?regla=${a.regla}`,
-    filas, nota: NOTA_SENAL, pie_fuente: `SECOP II, datos abiertos (datos.gov.co) · contrato ${k.id_contrato}`,
+    filas, nota: NOTA_SENAL, ...(!k.persona_natural && objetoPantalla(k.objeto) ? { objeto: objetoPantalla(k.objeto) } : {}), pie_fuente: `SECOP II, datos abiertos (datos.gov.co) · contrato ${k.id_contrato}`,
   };
   const objeto = k.persona_natural ? "" : objetoLimpio(k.objeto);
   const entrada: EntradaClaude = {

@@ -561,7 +561,7 @@ Son configuración de la app (no filas de `parametros`: no cambian ninguna regla
 | `voz_id` | `ELEVENLABS_VOICE_ID` (respaldo `JBFqnCBsd6RMkjVDRZzb`) | voz de la Voice Library; elegir una en español latinoamericano |
 | `voz_formato` | `mp3_44100_128` | audio que se mezcla en el MP4 |
 | `voz_ajustes` | estabilidad 0,45 · similitud 0,8 · estilo 0,2 · refuerzo del locutor sí · velocidad 1,2 | `voice_settings` de ElevenLabs: entonación viva y ritmo de red social (1,2 es el máximo), sin sonar inestable |
-| `voz_max_caracteres_guion` | 340 | ≈ 15–18 s de voz a velocidad 1,2; más largo = sin voz y con aviso |
+| `voz_max_caracteres_guion` | 400 | ≈ 18–20 s de voz a velocidad 1,2; más largo = sin voz y con aviso |
 | `voz_margen_final_s` | 0,5 | el video dura lo que la voz más este margen… |
 | `voz_duracion_max_s` | 30 | …sin pasar de este tope ni bajar de `pildora_duracion_s` |
 | `voz_tope_ms` | 60000 | espera máxima de la llamada a ElevenLabs |
@@ -575,6 +575,7 @@ Son configuración de la app (no filas de `parametros`: no cambian ninguna regla
 | `papel_duracion_min_con_voz_s` | 8 | con voz: mínimo (el tope es `voz_duracion_max_s`) |
 | `papel_adelanto_escena_s` | 0,1 | la escena entra un poco antes de que la voz empiece su parte |
 | `papel_palabras_por_subtitulo` | 3 | palabras por bloque de subtítulo (también corta en puntuación) |
+| `papel_marca_demo` | sí | las píldoras del libro llevan «Demo · datos simulados» mientras la emergencia sea de demostración |
 | `papel_cabezote` | «Boletín del gasto» · «Edición ciudadana» | nombre del periódico en el cabezote |
 
 **Píldoras desde SECOP (ADR 0009).** Señales C1–C5 sobre contratos reales de urgencia manifiesta y el panorama de lo contratado. Copia en `PILDORA_SECOP` de `web/lib/pildoras/config.ts`.
@@ -583,6 +584,7 @@ Son configuración de la app (no filas de `parametros`: no cambian ninguna regla
 |---|---|---|
 | `pildora_secop_mostrar_entidad` | sí | la entidad pública aparece en el tiquete; el proveedor nunca |
 | `pildora_secop_max_caracteres_objeto` | 160 | largo del objeto del contrato que ve Claude, ya sin cifras |
+| `pildora_secop_max_caracteres_objeto_pantalla` | 120 | «Qué se compró» en el video: el objeto del contrato tal cual, cortado en palabra |
 | `pildora_secop_ventana_panorama_dias` | 30 | días que resume la píldora de panorama |
 | `pildora_secop_orden_reglas` | C5 · C4 · C3 · C1 · C2 | qué señales se proponen primero como píldora |
 
