@@ -11,7 +11,7 @@
   },
   "devDependencies": {
     "hyperframes": "0.10.40",
-    "playwright-core": "1.66.0"
+    "playwright-core": "1.66.1"
   },
   "license": "MIT"
 }
