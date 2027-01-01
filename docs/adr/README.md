@@ -42,6 +42,7 @@ Decisiones difíciles de revertir, con su contexto y las alternativas descartada
 | [0035](0035-reputacion-de-contratistas-historicos.md) | Reputación de las 100 empresas contratistas de antes del sismo con Croma: mismo embudo de 0023, tope propio en el ledger y jobs 202 | Aceptada | 2026-12-13 |
 | [0036](0036-voz-en-off-de-las-pildoras.md) | Voz en off de las píldoras con ElevenLabs: la cifra se dice en palabras desde el libro, nunca desde un modelo | Propuesta (enmienda 0004) | 2026-12-12 |
 | [0037](0037-plataforma-por-actor.md) | Paneles por actor (validador, contratista, proveedor, ciudadano, público) sobre la misma compuerta, entidad por usuario y Croma con respaldo rotulado | Aceptada (demo) | 2026-12-12 |
+| [0038](0038-contratos-de-bogota-en-lenguaje-sencillo.md) | Contratos de Bogotá en lenguaje sencillo (`/bogota`): todos los del Distrito, en una tabla aparte de la auditoría | Aceptada | 2026-12-31 |
 
 ## Cómo agregar una
 

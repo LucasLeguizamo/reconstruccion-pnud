@@ -4,7 +4,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import {
-  Bell, Building2, Siren, Clapperboard, Eye, FolderKanban, Gauge, HandCoins, HardHat, Inbox, LayoutDashboard, ListChecks, LogIn, MapPinned, Menu,
+  Bell, Building2, Siren, Clapperboard, Eye, FolderKanban, Gauge, HandCoins, HardHat, Inbox, LayoutDashboard, ListChecks, LogIn, Landmark, MapPinned, Menu,
   MessageSquareText, MessageSquareWarning, RefreshCw, PieChart, Scale, ScrollText, Search, ShieldCheck, Truck, UserCheck, Wallet, X,
 } from "lucide-react";
 
@@ -17,6 +17,7 @@ type Perfil = "publico" | "proveedor" | "contratista" | "revisor";
 const MENUS: Record<Perfil, Grupo[]> = {
   publico: [
     { titulo: "Ciudadanía", items: [
+      { href: "/bogota", etiqueta: "Contratos de Bogotá", icono: Landmark },
       { href: "/proyectos", etiqueta: "Proyectos", icono: MapPinned },
       { href: "/pqrs", etiqueta: "PQRS", icono: MessageSquareText },
       { href: "/ciudadano/reportes", etiqueta: "Aportar evidencia", icono: MessageSquareWarning },
@@ -40,6 +41,7 @@ const MENUS: Record<Perfil, Grupo[]> = {
       { href: "/providers", etiqueta: "Convocatorias", icono: Truck },
     ] },
     { titulo: "Público", items: [
+      { href: "/bogota", etiqueta: "Contratos de Bogotá", icono: Landmark },
       { href: "/transparencia", etiqueta: "Transparencia", icono: Eye },
       { href: "/proyectos", etiqueta: "Proyectos", icono: MapPinned },
       { href: "/", etiqueta: "Inicio", icono: LayoutDashboard },
@@ -52,6 +54,7 @@ const MENUS: Record<Perfil, Grupo[]> = {
       { href: "/contractors", etiqueta: "Solicitudes de gasto", icono: HardHat },
     ] },
     { titulo: "Público", items: [
+      { href: "/bogota", etiqueta: "Contratos de Bogotá", icono: Landmark },
       { href: "/transparencia", etiqueta: "Transparencia", icono: Eye },
       { href: "/proyectos", etiqueta: "Proyectos", icono: MapPinned },
       { href: "/", etiqueta: "Inicio", icono: LayoutDashboard },
@@ -59,6 +62,7 @@ const MENUS: Record<Perfil, Grupo[]> = {
   ],
   revisor: [
     { titulo: "Ciudadanía", items: [
+      { href: "/bogota", etiqueta: "Contratos de Bogotá", icono: Landmark },
       { href: "/proyectos", etiqueta: "Proyectos", icono: MapPinned },
       { href: "/ciudadano/reportes", etiqueta: "Reportes", icono: MessageSquareWarning },
       { href: "/pildoras", etiqueta: "Píldoras", icono: Clapperboard },
@@ -117,6 +121,7 @@ const TITULOS: [string, string][] = [
   ["/tenant", "Validadores"],
   ["/contractors", "Contratistas"],
   ["/providers", "Proveedores"],
+  ["/bogota", "Contratos de Bogotá"],
   ["/transparencia", "Transparencia"],
   ["/ciudadano/reportes", "Reportes ciudadanos"],
   ["/ciudadano/registro", "Registro ciudadano"],
@@ -236,6 +241,7 @@ export function Chrome({ sesion, children }: { sesion: ReactNode; children: Reac
 
   if (portada) {
     const anclas: [string, string][] = [
+      ["#bogota", "Bogotá"],
       ["#que-es", "¿Qué es?"],
       ["#proyectos", "Proyectos"],
       ["#impacto", "Impacto"],
