@@ -4,8 +4,8 @@
 //
 // Dos fases, una por entrada del cron (una función de Vercel tiene tope de duración, PARAMETROS §21):
 //   ingesta   — 1 schema (OMITIDO: el cron no corre DDL), 2 fngrd, 3 secop_contratos, 4 secop_procesos, 5 tvec, 6 amp,
-//               7 historico, 8 historial_proveedor. Tres carriles en paralelo, que no se leen entre sí:
-//               fngrd → secop_contratos → historial_proveedor · secop_procesos · tvec → amp → historico.
+//               7 historico, 8 historial_proveedor, 13 bogota (ADR 0038). Cuatro carriles en paralelo, que no se leen entre sí:
+//               fngrd → secop_contratos → historial_proveedor · secop_procesos · tvec → amp → historico · bogota.
 //   auditoria — 9 agentes, 10 croma_contratistas, 11 reputacion, 12 auditoria y el delta contra la corrida anterior.
 //   todo      — las dos seguidas (a mano, o en un plan con más duración).
 // Cada paso deja en ciclo_corridas una fila INICIADO y otra OK / ERROR / OMITIDO. El ciclo entero, una fila paso = 'ciclo'
@@ -195,7 +195,9 @@ async function ingesta(x: Ctx) {
       await paso(x, 7, "historico", conteoTvec, "precios_referencia", () => correrSql(c, "db/ingesta/historico_precios.sql"));
     else await omitir(x, 7, "historico", `sin ordenes nuevas de la TVEC: los ${pt} precios unitarios TVEC siguen vigentes`);
   };
-  await Promise.all([carrilSecop(), carrilProcesos(), carrilTvec()]);
+  const carrilBogota = () => paso(x, 13, "bogota", "SELECT count() FROM contratos_bogota FINAL", "contratos_bogota",
+    () => correrSql(c, "db/ingesta/bogota_contratos.sql"));
+  await Promise.all([carrilSecop(), carrilProcesos(), carrilTvec(), carrilBogota()]);
 }
 
 // ----------------------------------------------------------------------------------------------- auditoria (pasos 9-12)

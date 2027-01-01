@@ -244,6 +244,7 @@ export const SIN_DIRECCION: { clave: string; porque: string }[] = [
   { clave: "croma_creditos_tope_demo", porque: "límite de gasto en Croma, no un control" },
   { clave: "croma_per_page", porque: "paginación" },
   { clave: "vigia_hora", porque: "a qué hora corre el vigía de prensa, no cuánto control hay" },
+  { clave: "bog_ventana_dias", porque: "cuántos días de contratos de Bogotá se muestran a la ciudadanía; no decide ningún bloqueo" },
   { clave: "sim_peso_unspsc", porque: "reparte el puntaje de compra similar entre criterios; el umbral decide cuánto control hay" },
   { clave: "sim_peso_objeto", porque: "reparte el puntaje de compra similar entre criterios; el umbral decide cuánto control hay" },
   { clave: "sim_peso_items", porque: "reparte el puntaje de compra similar entre criterios; el umbral decide cuánto control hay" },

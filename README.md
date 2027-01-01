@@ -86,6 +86,7 @@ Validador, contratista, proveedor, ciudadano y público sobre **la misma compuer
 | Ruta | Quién | Qué |
 |---|---|---|
 | `/` | todos | portada: emergencias activas, accesos por rol, PQRS y píldoras |
+| `/bogota` | público | contratos recientes del Distrito en lenguaje sencillo: cuánto, para qué, a quién y cómo se escogió; filtro por localidad, tema y fecha (ADR 0038) |
 | `/transparencia` | público | cuadre tope / asignado / ejecutado / saldo, alertas, bloqueos, excepciones, línea de tiempo, donaciones, hallazgos confirmados, huella diaria y CSV sin PII. Se actualiza cada 15 s |
 | `/tenant` → `/tenant/panel` | validadores (PNUD, UNGRD; Contraloría solo lectura) | proveedores y antecedentes, rubros y topes, solicitudes con compra similar lado a lado, alertas con justificación, reportes ciudadanos, bitácora y «sincronizar ahora» |
 | `/tenant/presupuesto` | `COORDINADOR` + `APROBADOR` de otra entidad | adición, reducción, traslado y cambio de % con vista previa; ningún rubro queda bajo lo comprometido |

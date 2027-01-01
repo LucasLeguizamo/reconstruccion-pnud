@@ -22,6 +22,10 @@ export function indexable(env: Record<string, string | undefined> = process.env)
 }
 
 export const PAGINAS = {
+  '/bogota': {
+    titulo: '¿En qué se gasta la plata de Bogotá? Contratos del Distrito',
+    descripcion: 'Mira en lenguaje sencillo los contratos recientes de Bogotá: para qué son, a quién se contrató, cuánto cuestan y cómo se escogió. Busca por tu localidad.',
+  },
   '/cuadre': {
     titulo: 'Control previo y cupos del gasto de emergencias',
     descripcion: 'Consulta el cuadre por rubro, el total vigente y los movimientos del libro. La compuerta registra cada asignación y cada rechazo con su regla.',

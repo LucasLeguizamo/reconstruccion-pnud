@@ -5,6 +5,8 @@ import { ArrowUpRight } from "lucide-react";
 import { io } from "next/cache";
 import { leer } from "@/lib/publico/ch.ts";
 import { mill, VISIBLES } from "@/lib/paneles.ts";
+import { fecha, LOCALIDADES, plata } from "@/lib/bogota.ts";
+import { boton, campo, etiqueta } from "@/components/panel";
 import {
   Aparece, PortadaHero, Preguntas, Relato,
   type ProyectoResumen,
@@ -13,6 +15,7 @@ import { PieInicio } from "@/components/pie-inicio";
 import { ReelsAlDia } from "@/components/reels-al-dia";
 
 const ACCESOS: [string, string, string, string][] = [
+  ["Contratos de Bogotá", "En qué se gasta la plata de la ciudad, en lenguaje sencillo y por localidad. Sin cuenta.", "/bogota", "Ver los contratos"],
   ["Validadores", "PNUD y UNGRD deciden. Contraloría entra en solo lectura.", "/tenant", "Ingresar"],
   ["Contratistas", "Piden gasto, comparan cotizaciones y cargan factura con recibido.", "/login?volver=/contractors", "Ingresar"],
   ["Proveedores", "Ven licitaciones por rubro y se postulan con cotización.", "/login?volver=/providers", "Ingresar"],
@@ -119,6 +122,22 @@ export default function Inicio() {
           </Suspense>
         }
       />
+
+      <section id="bogota" aria-labelledby="bogota-titulo" className="mx-auto max-w-7xl scroll-mt-20 px-5 pb-20 md:px-8">
+        <div className="grid gap-8 rounded-[1.75rem] border bg-card p-6 md:grid-cols-2 md:items-center md:p-10">
+          <div>
+            <h2 id="bogota-titulo" className="text-3xl font-extrabold md:text-4xl">¿En qué se gasta la plata de Bogotá?</h2>
+            <Suspense fallback={<p className="mt-4 text-muted-foreground">Leyendo los contratos…</p>}><ResumenBogota /></Suspense>
+          </div>
+          <form action="/bogota" className="grid gap-4">
+            <label className={etiqueta}>Tu localidad
+              <select name="localidad" className={campo}><option value="">Toda Bogotá</option>{LOCALIDADES.map((l) => <option key={l}>{l}</option>)}</select></label>
+            <label className={etiqueta}>¿Qué quieres buscar? (opcional)
+              <input name="q" type="search" maxLength={100} className={campo} placeholder="Ej.: parque, comedor, vías" /></label>
+            <button className={boton}>Ver los contratos</button>
+          </form>
+        </div>
+      </section>
 
       <Relato />
 
@@ -230,6 +249,22 @@ export default function Inicio() {
 
       <PieInicio />
     </main>
+  );
+}
+
+async function ResumenBogota() {
+  await io();
+  let r: { contratos: number; total: number; hasta: string } | undefined;
+  try {
+    [r] = await leer<{ contratos: number; total: number; hasta: string }>(
+      "SELECT count() AS contratos, sum(valor) AS total, toString(toDate(max(fecha_firma))) AS hasta FROM v_contratos_bogota WHERE fecha_firma >= now() - toIntervalDay(30)");
+  } catch {}
+  if (!r?.contratos) return <p className="mt-4 leading-7">Mira qué contratan la Alcaldía, las alcaldías locales y los hospitales públicos, explicado en lenguaje sencillo.</p>;
+  return (
+    <p className="mt-4 text-lg leading-8">
+      En el último mes las entidades del Distrito firmaron <strong>{r.contratos.toLocaleString("es-CO")} contratos</strong> por <strong>{plata(r.total)}</strong>.
+      <span className="mt-2 block text-sm text-muted-foreground">Fuente: SECOP II, contratos firmados hasta el {fecha(r.hasta)}.</span>
+    </p>
   );
 }
 

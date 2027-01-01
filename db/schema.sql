@@ -2806,7 +2806,7 @@ CREATE TABLE IF NOT EXISTS ciclo_corridas
 (
     ciclo_id        String,                                    -- ciclo-<epoch ms>
     orden           UInt8,                                     -- posicion del paso en el ciclo
-    paso            LowCardinality(String),                    -- schema, secop_contratos, secop_procesos, tvec, amp, historico, historial_proveedor, agentes, croma_contratistas, auditoria
+    paso            LowCardinality(String),                    -- schema, secop_contratos, secop_procesos, tvec, amp, historico, historial_proveedor, agentes, croma_contratistas, auditoria, bogota
     estado          Enum8('INICIADO' = 1, 'OK' = 2, 'ERROR' = 3, 'OMITIDO' = 4),
     ts              DateTime64(3, 'UTC') DEFAULT now64(3),
     inicio          DateTime64(3, 'UTC'),
@@ -3540,3 +3540,73 @@ FROM values('clave String, valor_num Float64, valor_txt String, unidad String, s
     ('vigia_noticias_dias', 365, '', 'dias', '§27'),
     ('vigia_hora', 6, '', 'hora', '§27'))
 WHERE clave NOT IN (SELECT clave FROM parametros WHERE emergencia_id = '*' AND version = 1);
+
+-- -----------------------------------------------------------------------------
+-- Contratos de Bogota para la ciudadania (ADR 0038, PARAMETROS §28): todos los contratos de las entidades del Distrito que
+-- publica SECOP II, no solo los de urgencia manifiesta. Tabla aparte de contratos_observados a proposito: la linea base, los
+-- agentes C1-C5 y el score de auditoria estan calibrados con contratos de emergencia y no deben mezclarse con los ordinarios.
+-- Ley 1581 (ADR 0024): si el contratista es una persona, no se guarda ni su documento ni su nombre (tampoco un hash).
+-- ReplacingMergeTree por id_contrato: reingestar actualiza estado y pagos sin duplicar. ~40.000 filas: sin particiones.
+-- -----------------------------------------------------------------------------
+INSERT INTO parametros (emergencia_id, clave, valor_num, valor_txt, unidad, version, vigente_desde, usuario, motivo, fuente)
+SELECT '*', clave, valor_num, valor_txt, unidad, 1, toDateTime64('1970-01-01 00:00:01', 3, 'UTC'), 'sistema',
+       'Valor por defecto de docs/PARAMETROS.md', concat('PARAMETROS.md ', seccion)
+FROM values('clave String, valor_num Decimal(18, 6), valor_txt String, unidad String, seccion String',
+    ('bog_ventana_dias', 180, '', 'dias', '§28'),
+    ('bog_entidad_patron', 0, 'distrit|bogota|alcaldia local|desarrollo local|subred integrada|transmilenio|idrd|idep$|uaecd|idiger|idipron|caja de la vivienda popular|canal capital|jardin botanico jose celestino|instituto de desarrollo urbano|especial de servicios publicos|rehabilitacion y mantenimiento vial|gilberto alzate|terminal de transporte|cesantias y pensiones|gestion administrativa y tecnica|colegio| ied$', 'regex', '§28'),
+    ('bog_entidad_excluye_patron', 0, 'cundinamarca|inpec', 'regex', '§28'))
+WHERE clave NOT IN (SELECT clave FROM parametros WHERE emergencia_id = '*' AND version = 1);
+
+CREATE TABLE IF NOT EXISTS contratos_bogota
+(
+    id_contrato         String,
+    entidad             String,
+    sector              LowCardinality(String),
+    estado_contrato     LowCardinality(String),
+    tipo_de_contrato    LowCardinality(String),
+    modalidad           LowCardinality(String),
+    objeto              String,
+    fecha_firma         DateTime64(3, 'UTC'),
+    fecha_fin           Nullable(DateTime64(3, 'UTC')),
+    persona_natural     UInt8,
+    proveedor           String,                                -- 'Persona natural' si persona_natural = 1
+    proveedor_nit       String,                                -- '' si persona_natural = 1
+    valor               Int64,                                 -- COP
+    valor_pagado        Int64,                                 -- COP, lo que la entidad reporto en SECOP
+    url                 String,
+    ingestado_ts        DateTime64(3, 'UTC') DEFAULT now64(3)
+)
+ENGINE = ReplacingMergeTree(ingestado_ts)
+ORDER BY id_contrato;
+
+-- v_contratos_bogota: lo que lee /bogota. Agrega tema (en que se gasta) y localidad (solo alcaldias y fondos de desarrollo
+-- local: es la localidad que contrata; SECOP no dice en que barrio se ejecuta). Solo los ultimos bog_ventana_dias.
+CREATE OR REPLACE VIEW v_contratos_bogota AS
+WITH
+    (SELECT toUInt32(valor_num) FROM parametros_vigentes(emergencia_id = 'historico', a_fecha = now64(3)) WHERE clave = 'bog_ventana_dias') AS p_dias,
+    trimBoth(replaceRegexpAll(lower(replaceRegexpAll(normalizeUTF8NFD(c.entidad), '\\p{Mn}', '')), '[^a-z]+', ' ')) AS ent
+SELECT c.*,
+    if(match(ent, 'alcaldia local|desarrollo local'),
+       tupleElement(arrayFirst(l -> position(ent, l.1) > 0,
+         [('usaquen', 'Usaquén'), ('chapinero', 'Chapinero'), ('santa fe', 'Santa Fe'), ('san cristobal', 'San Cristóbal'), ('usme', 'Usme'),
+          ('tunjuelito', 'Tunjuelito'), ('bosa', 'Bosa'), ('kennedy', 'Kennedy'), ('fontibon', 'Fontibón'), ('engativa', 'Engativá'),
+          ('suba', 'Suba'), ('barrios unidos', 'Barrios Unidos'), ('teusaquillo', 'Teusaquillo'), ('martires', 'Los Mártires'),
+          ('antonio narino', 'Antonio Nariño'), ('puente aranda', 'Puente Aranda'), ('candelaria', 'La Candelaria'),
+          ('rafael uribe', 'Rafael Uribe Uribe'), ('ciudad bolivar', 'Ciudad Bolívar'), ('sumapaz', 'Sumapaz')]), 2), '') AS localidad,
+    multiIf(
+        localidad != '', 'Barrios y localidades',
+        match(ent, 'colegio|secretaria de educacion| ied$|^idep$') OR startsWith(c.sector, 'Educaci'), 'Educación',
+        startsWith(c.sector, 'Inclusi') OR match(ent, 'idipron|secretaria distrital de la mujer'), 'Ayuda social',
+        match(ent, 'bienestar animal'), 'Ambiente, aseo y alumbrado',
+        match(ent, 'bomberos|idiger'), 'Seguridad y emergencias',
+        match(ent, 'gestion administrativa y tecnica'), 'Administración de la ciudad',
+        startsWith(c.sector, 'Salud'), 'Salud',
+        match(ent, 'instituto de desarrollo urbano|mantenimiento vial|transmilenio|metro de bogota|terminal de transporte') OR c.sector = 'Transporte', 'Vías y transporte',
+        c.sector IN ('Cultura', 'deportes'), 'Cultura, deporte y parques',
+        startsWith(c.sector, 'Ambiente') OR match(ent, 'especial de servicios publicos'), 'Ambiente, aseo y alumbrado',
+        startsWith(c.sector, 'Vivienda'), 'Vivienda',
+        c.sector IN ('defensa', 'interior', 'Ley de Justicia'), 'Seguridad y emergencias',
+        c.sector IN ('Industria', 'agricultura'), 'Empleo y negocios',
+        'Administración de la ciudad') AS tema
+FROM (SELECT * FROM contratos_bogota FINAL) AS c
+WHERE c.fecha_firma >= now() - toIntervalDay(p_dias);

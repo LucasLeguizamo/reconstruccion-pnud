@@ -147,6 +147,7 @@ if quiere auditoria; then
   CORRIDA="$CICLO-aud"; CORRIDA_PASO="$CORRIDA"
   paso auditoria "SELECT count() FROM hallazgos_contrato WHERE corrida_id = '$CORRIDA'" hallazgos_contrato "$ROOT/db/auditoria/correr.sh" "$DB" "$CORRIDA"
 fi
+quiere bogota && paso bogota "SELECT count() FROM contratos_bogota FINAL" contratos_bogota "$ROOT/db/ingesta_bogota.sh" "$DB"
 
 # Resumen: pasos y delta contra la corrida anterior (v_auditoria_delta, db/queries/44_auditoria_delta_resumen.sql).
 {

@@ -576,6 +576,7 @@ Dirección en que cada clave afloja (`*` = cualquier texto; misma tabla en `web/
 | `croma_creditos_tope_demo` | límite de gasto en Croma, no un control |
 | `croma_per_page` | paginación |
 | `vigia_hora` | a qué hora corre el vigía de prensa, no cuánto control hay |
+| `bog_ventana_dias` | cuántos días de contratos de Bogotá se muestran a la ciudadanía; no decide ningún bloqueo |
 | `sim_peso_unspsc` | reparte el puntaje de compra similar entre criterios; el umbral decide cuánto control hay |
 | `sim_peso_objeto` | reparte el puntaje de compra similar entre criterios; el umbral decide cuánto control hay |
 | `sim_peso_items` | reparte el puntaje de compra similar entre criterios; el umbral decide cuánto control hay |
@@ -1232,3 +1233,19 @@ Una vez al día por emergencia (salvo las escenas de prueba generadas, de nombre
 | `vigia_busquedas_max` | 5 |
 | `vigia_noticias_dias` | 365 |
 | `vigia_hora` | 6 |
+
+## 28. Contratos de Bogotá para la ciudadanía
+
+`/bogota` muestra en lenguaje sencillo **todos** los contratos que publican en SECOP II las entidades del Distrito, no solo los de emergencia ([ADR 0038](adr/0038-contratos-de-bogota-en-lenguaje-sencillo.md)). La ingesta (`db/ingesta/bogota_contratos.sql`, paso 13 del ciclo) usa datos abiertos y no gasta créditos de Croma.
+
+| Parámetro | Valor |
+|---|---|
+| `bog_ventana_dias` | 180 |
+| `bog_entidad_patron` | `distrit\|bogota\|alcaldia local\|desarrollo local\|subred integrada\|transmilenio\|idrd\|idep$\|uaecd\|idiger\|idipron\|caja de la vivienda popular\|canal capital\|jardin botanico jose celestino\|instituto de desarrollo urbano\|especial de servicios publicos\|rehabilitacion y mantenimiento vial\|gilberto alzate\|terminal de transporte\|cesantias y pensiones\|gestion administrativa y tecnica\|colegio\| ied$` |
+| `bog_entidad_excluye_patron` | `cundinamarca\|inpec` |
+
+- **Qué es una entidad del Distrito.** SECOP pone `departamento = Distrito Capital` también a la Nación y a la Gobernación de Cundinamarca, que solo tienen su sede en Bogotá. Entran las de `orden = Territorial` cuyo nombre (en minúsculas, sin tildes) cumple `bog_entidad_patron` y no `bog_entidad_excluye_patron`. Una entidad nueva con otro nombre no aparece hasta ampliar el patrón.
+- **Localidad.** Es la alcaldía o el fondo de desarrollo local que firma. SECOP no dice en qué barrio se ejecuta lo que contratan las demás entidades.
+- **Períodos de la página:** 30, 90 y 180 días; el último no puede pasar de `bog_ventana_dias`. 20 contratos por página.
+- **Persona natural:** sin documento, nombre ni hash (§18). La cifra de contratos con personas cuenta los que SECOP registra así.
+- **Valor:** lo firmado, no lo pagado. Incluye convenios entre entidades públicas, que pueden contar dos veces la misma plata.
